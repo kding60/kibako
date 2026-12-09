@@ -40,6 +40,11 @@ describe("@core/db public API", () => {
         "authSchema",
         "closeDb",
         "createDb",
+        // Public demo (spec 09): owner-connection queries on Better Auth's tables.
+        "deleteExpiredDemoSessions",
+        "demoSessionEntriesSince",
+        "findUserEmail",
+        "findUserIdByEmail",
         "listUserIds",
       ].sort(),
     );

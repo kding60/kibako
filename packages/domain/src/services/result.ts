@@ -46,7 +46,22 @@ export type ServiceError =
    */
   | { code: "CONFLICT"; message: string; newerRevisions?: RevisionSummary[]; newerCount?: number }
   /** The actor may not do this at all (e.g. an agent approving pending changes). Addition, M3 review. */
-  | { code: "FORBIDDEN"; message: string };
+  | { code: "FORBIDDEN"; message: string }
+  /** The principal is read-only (the public demo, spec 09 D5). Nothing was changed. */
+  | ReadOnlyRefusal;
+
+/** Spec 09 D5: the one refusal every write path returns for a read-only principal. */
+export interface ReadOnlyRefusal {
+  code: "READ_ONLY_DEMO";
+  message: string;
+}
+
+/** The copy the dashboard shows for `READ_ONLY_DEMO`. */
+export const READ_ONLY_DEMO_MESSAGE = "This is a demo — sign up to make your own Kibako.";
+
+export function readOnlyRefusal(): ReadOnlyRefusal {
+  return { code: "READ_ONLY_DEMO", message: READ_ONLY_DEMO_MESSAGE };
+}
 
 /**
  * Error of an approval (`approve` / `resolve` / `approveAll` items). `pendingStatus` = the pending

@@ -2,6 +2,7 @@ import "server-only";
 import { createMcpRouteHandler } from "@/lib/mcp/http";
 import { type Auth, getAuth, mcpResourceUrl } from "./auth.ts";
 import { getServices } from "./container.ts";
+import { isReadOnlyUserId } from "./demo/service.ts";
 import { getEnv } from "./env.ts";
 
 /** OAuth client display names by client_id (bounded; names rarely change). */
@@ -37,7 +38,9 @@ export function getMcpRoute(): ReturnType<typeof createMcpRouteHandler> {
     route = createMcpRouteHandler({
       auth,
       resource: mcpResourceUrl(env.APP_URL),
-      services: getServices(),
+      // A token's user is never a session: write access is decided per user (spec 09 D13).
+      services: getServices({ readOnly: false }),
+      readOnly: { services: getServices({ readOnly: true }), isReadOnlyUser: isReadOnlyUserId },
       appUrl: env.APP_URL,
       oauthClientName: clientNameLookup(auth),
     });

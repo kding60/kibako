@@ -113,10 +113,13 @@ Then run `/mcp`, choose Authenticate, sign in and approve. Claude.ai, Claude Des
 
 Kibako runs on Vercel with a Neon Postgres database and a private Cloudflare R2 bucket for photos. The [deploy guide](docs/deploying.md) walks through all three, including the database roles, environment variables and the daily photo clean-up.
 
+You can also offer a read-only public demo: visitors open `/demo` and look around a sample account without signing up, and nothing they do changes it. See [public demo](docs/public-demo.md).
+
 ## Learn more
 
 - [Architecture](docs/architecture.md): how the pieces fit together, the write path, the MCP tools and the security model.
 - [Deploying](docs/deploying.md): Vercel, Neon and Cloudflare R2, step by step.
+- [Public demo](docs/public-demo.md): let visitors look around a read-only sample account.
 - [Development](docs/development.md): commands, tests, demo data and how to contribute.
 - [Connecting an assistant](docs/mcp-setup.md): Claude Code, Claude.ai and other MCP clients.
 - [Specs](docs/specs/00-overview-and-adrs.md): the binding design documents, starting with the overview and decisions.

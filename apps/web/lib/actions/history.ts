@@ -24,7 +24,7 @@ export async function revertRevisionAction(input: z.input<typeof revertInput>): 
   const user = await requireUser();
   const parsed = revertInput.safeParse(input);
   if (!parsed.success) return badInput(parsed.error);
-  const result = await getServices().history.revert(user.id, USER_ACTOR, parsed.data);
+  const result = await getServices(user).history.revert(user.id, USER_ACTOR, parsed.data);
   if (result.ok) revalidatePath("/", "layout");
   return mapResult(result, (v) => ({
     revisionId: v.revisionId ?? null,

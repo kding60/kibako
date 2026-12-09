@@ -11,6 +11,7 @@ import { useMountedRef } from "@/lib/use-mounted";
 import type { FormSectionModel } from "@/lib/view-utils/form-layout";
 import { type SchemaNode, topLevelMergePatch } from "@/lib/view-utils/schema-form";
 import { useConfirm } from "./confirm-dialog";
+import { useDemo } from "./demo";
 import { SchemaForm, type SchemaFormProps } from "./schema-form";
 import { useLeaveGuard } from "./use-leave-guard";
 
@@ -79,6 +80,7 @@ export function EditRecordForm({
   const [pending, startTransition] = useTransition();
   const [dirty, setDirty] = useState(false);
   const [dialog, confirm] = useConfirm();
+  const demo = useDemo();
   const mounted = useMountedRef();
   const recordHref = `/records/${recordId}`;
   const onlySection = only ? sections?.find((s) => s.id === only) : undefined;
@@ -165,6 +167,8 @@ export function EditRecordForm({
               const res = await updateRecordAction({ packType, id: recordId, patch });
               if (!mounted.current) return; // left the page meanwhile: nothing to update
               if (!res.ok) {
+                // Reached by URL in the demo (spec 09): the dialog explains, the form stays as typed.
+                if (demo.refused(res.error)) return;
                 setErrors(res.error.fieldErrors ?? []);
                 setMessage(res.error.fieldErrors?.length ? null : res.error.message);
                 return;

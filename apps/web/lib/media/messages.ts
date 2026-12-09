@@ -108,6 +108,8 @@ export function mediaErrorMessage(error: MediaError): string {
       return `That's a lot of photos at once. Try again in ${Math.max(1, error.retryAfterSeconds)} seconds.`;
     case "NOT_FOUND":
       return "That photo no longer exists.";
+    case "READ_ONLY_DEMO":
+      return error.message;
   }
 }
 

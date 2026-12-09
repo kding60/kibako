@@ -5,6 +5,7 @@ import { useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { updateUserSettingsAction } from "@/lib/actions/settings";
+import { useDemo } from "./demo";
 
 /**
  * Opt-in for approving suggestions from an MCP Apps chat card (resolve_pending). Off by default:
@@ -15,6 +16,7 @@ export function ChatApprovalsSetting({ enabled }: { enabled: boolean }) {
   const id = useId();
   const [pending, startTransition] = useTransition();
   const [on, setOn] = useState(enabled);
+  const demo = useDemo();
 
   return (
     <div className="flex items-start justify-between gap-8">
@@ -40,12 +42,13 @@ export function ChatApprovalsSetting({ enabled }: { enabled: boolean }) {
           readOnly={pending}
           aria-busy={pending || undefined}
           onCheckedChange={(checked) => {
+            if (demo.readOnly) return demo.prompt();
             setOn(checked);
             startTransition(async () => {
               const res = await updateUserSettingsAction({ allowChatApprovals: checked });
               if (!res.ok) {
                 setOn(!checked);
-                toast.error(res.error.message);
+                if (!demo.refused(res.error)) toast.error(res.error.message);
                 return;
               }
               router.refresh();

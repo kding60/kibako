@@ -39,6 +39,7 @@ export const uploadResponseSchema: z.ZodType<UploadResponse> = z.union([
         "UNAUTHENTICATED",
         "FORBIDDEN",
         "BAD_REQUEST",
+        "READ_ONLY_DEMO",
       ]),
       message: z.string().max(500),
       usage: usageSchema.optional(),

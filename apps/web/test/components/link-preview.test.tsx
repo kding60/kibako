@@ -215,7 +215,8 @@ describe("refresh control states", () => {
     fireEvent.click(screen.getByRole("button", { name: "Refresh preview" }));
     expect(await screen.findByText("Try again in 20 seconds.")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Try again in 20 seconds.");
-    fireEvent.click(screen.getByRole("button", { name: "Refresh preview" }));
+    // Under load the transition can still be pending right after the text appears.
+    fireEvent.click(await screen.findByRole("button", { name: "Refresh preview" }));
     expect(await screen.findByText(/couldn't be read just now/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Pad Thai/ })).toBeInTheDocument();
     expect(screen.getByText("Preview from Dec 6")).toBeInTheDocument();

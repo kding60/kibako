@@ -9,6 +9,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { revertRevisionAction } from "@/lib/actions/history";
 import { archiveRecordAction, restoreRecordAction } from "@/lib/actions/records";
 import { useConfirm } from "./confirm-dialog";
+import { useDemo } from "./demo";
 import { takeReturnFocus } from "./record-edit";
 
 export interface ToolbarRevision {
@@ -36,12 +37,13 @@ export function RecordToolbar({
   }, [recordId]);
   const [pending, startTransition] = useTransition();
   const [dialog, confirm] = useConfirm();
+  const demo = useDemo();
 
   const undo = (revisionId: string, label: "Undone" | "Redone") =>
     startTransition(async () => {
       const res = await revertRevisionAction({ recordId, revisionId });
       if (!res.ok) {
-        toast.error(res.error.message);
+        if (!demo.refused(res.error)) toast.error(res.error.message);
         return;
       }
       router.refresh();
@@ -69,8 +71,9 @@ export function RecordToolbar({
     if (!ok) return;
     startTransition(async () => {
       const res = await archiveRecordAction({ id: recordId });
-      if (!res.ok) toast.error(res.error.message);
-      else {
+      if (!res.ok) {
+        if (!demo.refused(res.error)) toast.error(res.error.message);
+      } else {
         toast.success(`Archived ${title}.`);
         router.refresh();
       }
@@ -80,8 +83,9 @@ export function RecordToolbar({
   const restore = () =>
     startTransition(async () => {
       const res = await restoreRecordAction({ id: recordId });
-      if (!res.ok) toast.error(res.error.message);
-      else {
+      if (!res.ok) {
+        if (!demo.refused(res.error)) toast.error(res.error.message);
+      } else {
         toast.success(`Restored ${title}.`);
         router.refresh();
       }
@@ -93,6 +97,7 @@ export function RecordToolbar({
         <Link
           ref={editRef}
           href={`/records/${recordId}/edit`}
+          onClick={demo.guardLink}
           className={buttonVariants({ variant: "outline", size: "sm" })}
         >
           <PencilIcon aria-hidden /> Edit
@@ -102,7 +107,7 @@ export function RecordToolbar({
         <Button
           variant="ghost"
           size="sm"
-          onClick={() => undo(latestRevision.id, "Undone")}
+          onClick={demo.guard(() => undo(latestRevision.id, "Undone"))}
           busy={pending}
           title={`Undo: ${latestRevision.summary}`}
         >
@@ -116,11 +121,11 @@ export function RecordToolbar({
         <HistoryIcon aria-hidden /> History
       </Link>
       {status === "active" ? (
-        <Button variant="ghost" size="sm" onClick={archive} busy={pending}>
+        <Button variant="ghost" size="sm" onClick={demo.guard(archive)} busy={pending}>
           <ArchiveIcon aria-hidden /> Archive
         </Button>
       ) : (
-        <Button variant="outline" size="sm" onClick={restore} busy={pending}>
+        <Button variant="outline" size="sm" onClick={demo.guard(restore)} busy={pending}>
           <ArchiveRestoreIcon aria-hidden /> Restore
         </Button>
       )}

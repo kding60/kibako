@@ -14,7 +14,11 @@ export async function saveViewOverrideAction(input: z.input<typeof saveInput>): 
   const user = await requireUser();
   const parsed = saveInput.safeParse(input);
   if (!parsed.success) return badInput(parsed.error);
-  const result = await getServices().views.saveOverride(user.id, parsed.data.packType, parsed.data.override);
+  const result = await getServices(user).views.saveOverride(
+    user.id,
+    parsed.data.packType,
+    parsed.data.override,
+  );
   if (result.ok) revalidatePath(`/packs/${parsed.data.packType}`);
   return mapResult(result, () => ({}));
 }
@@ -25,7 +29,7 @@ export async function resetViewOverrideAction(input: z.input<typeof resetInput>)
   const user = await requireUser();
   const parsed = resetInput.safeParse(input);
   if (!parsed.success) return badInput(parsed.error);
-  const result = await getServices().views.resetOverride(user.id, parsed.data.packType);
+  const result = await getServices(user).views.resetOverride(user.id, parsed.data.packType);
   if (result.ok) revalidatePath(`/packs/${parsed.data.packType}`);
   return mapResult(result, () => ({}));
 }

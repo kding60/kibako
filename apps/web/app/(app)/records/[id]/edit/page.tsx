@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 
 const loadRecord = cache(async (id: string) => {
   const user = await requireUser();
-  return { user, recordR: await getServices().records.get(user.id, id) };
+  return { user, recordR: await getServices(user).records.get(user.id, id) };
 });
 
 function param(v: string | string[] | undefined): string | undefined {
@@ -44,7 +44,7 @@ export default async function EditRecordPage({ params, searchParams }: PageProps
   const record = recordR.value;
   // An archived record is restored from its page before it can be edited.
   if (record.status !== "active") redirect(`/records/${record.id}`);
-  const services = getServices();
+  const services = getServices(user);
   const [viewR, schemaR] = await Promise.all([
     services.views.getView(user.id, record.packType),
     services.records.getSchema(user.id, record.packType),
@@ -53,7 +53,7 @@ export default async function EditRecordPage({ params, searchParams }: PageProps
   const schema = unwrap(schemaR);
   const packDef = defaultPacks.find((p) => p.type === record.packType);
   const sections = resolveFormSections(schema.schema, view.form);
-  const photos = await photoOptionsFor(user.id, schema.schema);
+  const photos = await photoOptionsFor(user, schema.schema);
   const section = param(sp.section);
   const only = sections.some((s) => s.id === section) ? section : undefined;
   // Only a list pointer ("/touchpoints") inside the section being edited.
