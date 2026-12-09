@@ -147,7 +147,7 @@ export function getMediaConfig(): MediaConfig {
       flags.__localMediaWarned = true;
       console.warn(
         "[media] MEDIA_STORE=local in production: photos are written to the server's disk, which serverless " +
-          "hosts discard. Fine for a local preview only; set MEDIA_STORE=r2 for a real deployment (README).",
+          "hosts discard. Fine for a local preview only; set MEDIA_STORE=r2 for a real deployment (docs/deploying.md).",
       );
     }
   }

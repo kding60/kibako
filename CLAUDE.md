@@ -27,6 +27,6 @@ Kibako — AI-managed structured second brain: agents write typed records into D
 
 ## Design skills (project-level, `.claude/skills/`)
 
-- `impeccable`: critique / polish / quieter / typeset / harden / audit playbooks for existing UI. Installed **without** its launcher binary and hooks, so follow its "Launcher unavailable" path: read DESIGN.md / PRODUCT.md if present. For screenshots, use Playwright headless against an isolated `db:dev` + `next dev` (see README; never the user's :3000/:5433). Read `reference/craft-floor.md` before any UI edit.
+- `impeccable`: critique / polish / quieter / typeset / harden / audit playbooks for existing UI. Installed **without** its launcher binary and hooks, so follow its "Launcher unavailable" path: read DESIGN.md / PRODUCT.md if present. For screenshots, use Playwright headless against an isolated `db:dev` + `next dev` (see `docs/development.md`, "Screenshots of the running app"; never the user's :3000/:5433). Read `reference/craft-floor.md` before any UI edit.
 - `web-design-guidelines` (Vercel): run as a pre-ship review of changed UI files; findings in `file:line` form.
 - Both are third-party markdown pinned at the commit in each folder's `UPSTREAM_COMMIT`. The app's own rules (CLAUDE.md, specs, `globals.css` tokens) win where they conflict.
