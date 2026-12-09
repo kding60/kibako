@@ -2,7 +2,10 @@
 
 Kibako (木箱, "wooden box") is a second brain that your AI assistant keeps for you. Tell Claude, ChatGPT or any other MCP client about a friend's new job or a recipe you loved, and it files a tidy, typed record: the people in your life, with follow-ups and contact details, and the recipes you cook, with more kinds of records to come. You browse, edit, approve and undo everything in a calm dashboard that feels like a recipe box on the kitchen table.
 
-![A recipe page in Kibako: a photo of pad thai beside its title, prep and cook times, nutrition per serving and a cooking mode button, with the ingredients and numbered method below.](docs/screenshots/recipe-page.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/recipe-page-dark.png">
+  <img alt="A recipe page in Kibako: a photo of pad thai beside its title, prep and cook times, nutrition per serving and a cooking mode button, with the ingredients and numbered method below." src="docs/screenshots/recipe-page.png">
+</picture>
 
 ## What it does
 
@@ -10,7 +13,10 @@ Kibako (木箱, "wooden box") is a second brain that your AI assistant keeps for
 
 Mention something in a chat and your assistant files it in the right place, with the right fields, instead of losing it in a chat history. Kibako checks every record against its schema and tells the assistant exactly what to fix, so what lands in your box is clean. Home shows what was filed recently, what is waiting for you, and who is worth a message this week.
 
-![Home in dark mode: four changes waiting for review, recent activity from Claude and from you, and a "Worth a look" column with overdue follow-ups and upcoming birthdays.](docs/screenshots/home-dark.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/home-dark.png">
+  <img alt="Home: four changes waiting for review, recent activity from Claude and from you, and a &quot;Worth a look&quot; column with overdue follow-ups and upcoming birthdays." src="docs/screenshots/home.png">
+</picture>
 
 ### You stay in control
 
@@ -18,7 +24,10 @@ Mention something in a chat and your assistant files it in the right place, with
 - **Every change can be undone**, from the dashboard or by asking your assistant. Undoing is itself a change, so you can undo that too.
 - **History shows who changed what**: you, Claude, or Claude with your approval, with the values before and after.
 
-![The Inbox: a queue of four suggested changes on the left, and on the right Claude's suggested edit to Marcus Lee's role, with the old value struck through, the new one below, and Approve, Edit & approve and Reject buttons.](docs/screenshots/inbox-review.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/inbox-review-dark.png">
+  <img alt="The Inbox: a queue of four suggested changes on the left, and on the right Claude's suggested edit to Marcus Lee's role, with the old value struck through, the new one below, and Approve, Edit &amp; approve and Reject buttons." src="docs/screenshots/inbox-review.png">
+</picture>
 
 ![The history of Sarah Jenkins's record: an update by Claude that you approved, showing the changed follow-ups, contact date and touchpoints, with a "Revert to before this" button.](docs/screenshots/history-undo.png)
 
@@ -30,7 +39,10 @@ Each person gets a page with what you said you would do for them, the conversati
 
 Contact details are handled politely. Assistants are told to save only what you give them (or what is in your own mail and calendar when you ask), never to search the web or social networks for someone, and never to store sensitive traits. When you ask it to forget something, it removes it.
 
-![Lukas Weber's page: an open follow-up due tomorrow and a finished one, a timeline of two touchpoints with a quiet gap between them, and a "Things to remember" panel with his email, LinkedIn, how you met and his interests.](docs/screenshots/person-page.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/person-page-dark.png">
+  <img alt="Lukas Weber's page: an open follow-up due tomorrow and a finished one, a timeline of two touchpoints with a quiet gap between them, and a &quot;Things to remember&quot; panel with his email, LinkedIn, how you met and his interests." src="docs/screenshots/person-page.png">
+</picture>
 
 ![The Relationships collection: people with follow-ups as cards at the top, then everyone else in an A to Z index.](docs/screenshots/people.png)
 
@@ -42,7 +54,10 @@ Contact details are handled politely. Assistants are told to save only what you 
 - **Link previews**: save a recipe's source link and Kibako shows a short preview of the page. If the recipe has no photo yet, it uses the one the page offers.
 - Your own tweaks sit beside the method like a note in the margin.
 
-![The recipes collection as a grid of cards, each with a photo, cuisine, time, calories, rating, tags and a short note such as "Has your tweaks".](docs/screenshots/recipes-grid.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/recipes-grid-dark.png">
+  <img alt="The recipes collection as a grid of cards, each with a photo, cuisine, time, calories, rating, tags and a short note such as &quot;Has your tweaks&quot;." src="docs/screenshots/recipes-grid.png">
+</picture>
 
 ![Kimchi fried rice in cooking mode, scaled to serve 4: the first step ticked off, the current step lifted as a card, doubled ingredient quantities, and a preview of the source recipe on Maangchi's site.](docs/screenshots/cooking-mode.png)
 
