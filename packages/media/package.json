@@ -1,0 +1,25 @@
+{
+  "name": "@core/media",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@core/domain": "workspace:*",
+    "aws4fetch": "1.0.20",
+    "parse5": "8.1.1",
+    "sharp": "0.35.6",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

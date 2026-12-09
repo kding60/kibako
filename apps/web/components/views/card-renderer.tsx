@@ -1,0 +1,142 @@
+import { type CardSpec, getField } from "@core/domain";
+import { cn } from "@/lib/utils";
+import { coverFace, subtitleText } from "@/lib/view-utils/card";
+import { scalarText } from "@/lib/view-utils/format";
+import { CoverBand } from "./cover-band";
+import { ElementList, ElementRenderer } from "./elements";
+import { defaultDetailHref, type ViewActions, type ViewRecord } from "./types";
+
+export interface CardRendererProps {
+  data: ViewRecord;
+  config: CardSpec;
+  actions?: ViewActions;
+  now?: Date;
+  /** The viewer's IANA zone: "today" for the signal line. UTC when missing. */
+  timeZone?: string;
+  className?: string;
+  /** Heading level of the card title: h2 in a collection grid, h3 under a board column's h2. */
+  titleAs?: "h2" | "h3";
+  /** Load the cover photo now rather than lazily (cards in the first row, above the fold). */
+  eagerCover?: boolean;
+  /** Fetch the cover photo first (the first card: likely the page's largest paint). */
+  priorityCover?: boolean;
+}
+
+/**
+ * CardSpec → card. No hooks and no client-only APIs: renders in RSC, in client trees, and with
+ * `renderToStaticMarkup` (MCP Apps preview, M5). Without `actions.onAction` the non-link buttons are
+ * disabled; open_detail / open_url are plain links.
+ */
+export function CardRenderer({
+  data: record,
+  config,
+  actions,
+  now,
+  timeZone,
+  className,
+  titleAs: Title = "h2",
+  eagerCover = false,
+  priorityCover = false,
+}: CardRendererProps) {
+  const title = scalarText(getField(record.data, config.header.title)) ?? record.title ?? "Untitled";
+  const subtitle = subtitleText(record.data, config.header.subtitle);
+  const cover = config.cover;
+  const href = (actions?.detailHref ?? defaultDetailHref)(record);
+  const shared = { record, actions, now, timeZone };
+  const hasFooter = (config.footer?.left?.length ?? 0) + (config.footer?.right?.length ?? 0) > 0;
+
+  return (
+    <article
+      className={cn(
+        "group/card relative flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-card text-card-foreground shadow-(--shadow-card) transition-[border-color,box-shadow] focus-within:border-ring hover:border-foreground/25 hover:shadow-(--shadow-card-hover)",
+        className,
+      )}
+      data-record-id={record.id}
+    >
+      {cover ? (
+        <CoverBand
+          face={coverFace(cover, record.data, title)}
+          variant="card"
+          eager={eagerCover}
+          priority={priorityCover}
+          className="border-(--cover-ink)/10 border-b"
+        >
+          {/* The bookmark sits on the cover: a solid card-stock disc with a shadow, so it keeps its
+              shape and contrast on any photo as well as on a tint. In dark mode the disc is dark too, so
+              its ring is light: the disc keeps its edge on a dark photo. */}
+          <div className="absolute top-2 right-2 [&_a]:rounded-full [&_a]:bg-card [&_button]:size-10 [&_button]:justify-center [&_button]:rounded-full [&_button]:bg-card [&_button]:px-0 [&_button]:shadow-(--shadow-card) [&_button]:ring-1 [&_button]:ring-(--scrim)/25 [&_button]:hover:bg-card dark:[&_button]:ring-foreground/40 sm:[&_button]:size-8">
+            <ElementList
+              elements={config.header.right}
+              record={record}
+              actions={actions}
+              now={now}
+              timeZone={timeZone}
+            />
+          </div>
+        </CoverBand>
+      ) : null}
+      <header className={cn("flex items-center gap-3 px-4", cover ? "pt-3" : "pt-3.5")}>
+        <ElementList
+          elements={config.header.left}
+          record={record}
+          actions={actions}
+          now={now}
+          timeZone={timeZone}
+        />
+        <div className="min-w-0 flex-1">
+          <Title className="t-title text-balance">
+            {/* Stretched link: the whole card opens the record; buttons sit above it (z-10). */}
+            <a
+              href={href}
+              className="outline-none after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:underline"
+            >
+              {title}
+            </a>
+          </Title>
+          {subtitle ? (
+            <p className="mt-0.5 truncate text-muted-foreground text-sm first-letter:uppercase">{subtitle}</p>
+          ) : null}
+        </div>
+        {cover ? null : (
+          <ElementList
+            elements={config.header.right}
+            record={record}
+            actions={actions}
+            now={now}
+            timeZone={timeZone}
+            className="-mt-0.5 -mr-1.5 shrink-0"
+          />
+        )}
+      </header>
+      {config.body.length > 0 ? (
+        <div className="flex flex-1 flex-col gap-2.5 px-4 pt-2.5 pb-3.5">
+          {config.body.map((el, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: positional config
+            <ElementRenderer key={i} element={el} {...shared} />
+          ))}
+        </div>
+      ) : (
+        <div className="pb-3.5" />
+      )}
+      {hasFooter ? (
+        <footer className="mt-auto flex items-center justify-between gap-2 border-border border-t border-dashed px-4 py-1.5">
+          <ElementList
+            elements={config.footer?.left}
+            record={record}
+            actions={actions}
+            now={now}
+            timeZone={timeZone}
+          />
+          <ElementList
+            elements={config.footer?.right}
+            record={record}
+            actions={actions}
+            now={now}
+            timeZone={timeZone}
+            className="-mr-2 ml-auto"
+          />
+        </footer>
+      ) : null}
+    </article>
+  );
+}

@@ -1,0 +1,292 @@
+import { getField, type ViewAction, type ViewElement } from "@core/domain";
+import { cn } from "@/lib/utils";
+import { factValue, initialsOf, tintStyle } from "@/lib/view-utils/card";
+import { formatNumber, humanize, scalarText, toFiniteNumber } from "@/lib/view-utils/format";
+import { SAFE_LINK_REL, safeHref } from "@/lib/view-utils/links";
+import { evaluateSignals } from "@/lib/view-utils/signals";
+import { BadgeField } from "./fields/badge";
+import { FieldRenderer } from "./fields/field-renderer";
+import { LineIcon, ViewIcon } from "./icons";
+import { defaultDetailHref, type ViewActions, type ViewRecord } from "./types";
+
+export interface ElementProps {
+  element: ViewElement;
+  record: ViewRecord;
+  actions?: ViewActions;
+  now?: Date;
+  /** The viewer's IANA zone: "today" for signal lines. UTC when missing. */
+  timeZone?: string;
+}
+
+const buttonClass =
+  "relative z-10 inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 aria-pressed:text-primary [&_svg]:size-4";
+
+function isToggleOn(action: ViewAction, record: ViewRecord): boolean | undefined {
+  if (action.type !== "patch_field" || !("toggle" in action)) return undefined;
+  return getField(record.data, action.field) === true;
+}
+
+/** Card button: links for open_detail/open_url (work without JS), buttons for the rest. */
+export function ActionButton({
+  element,
+  record,
+  actions,
+}: {
+  element: Extract<ViewElement, { type: "button" }>;
+  record: ViewRecord;
+  actions?: ViewActions;
+}) {
+  const { action, label, icon } = element;
+  const iconOnly = icon !== undefined;
+  const pressed = isToggleOn(action, record);
+  const content = (
+    <>
+      <ViewIcon name={icon} filled={pressed === true} />
+      {label ? <span className={cn(iconOnly && "sr-only")}>{label}</span> : null}
+    </>
+  );
+  if (action.type === "open_detail") {
+    const href = (actions?.detailHref ?? defaultDetailHref)(record);
+    return (
+      <a href={href} className={cn(buttonClass, "text-foreground")}>
+        {content}
+      </a>
+    );
+  }
+  if (action.type === "open_url") {
+    const href = safeHref(getField(record.data, action.field));
+    if (!href) return null;
+    return (
+      <a href={href} target="_blank" rel={SAFE_LINK_REL} className={buttonClass}>
+        {content}
+      </a>
+    );
+  }
+  const onAction = actions?.onAction;
+  return (
+    <button
+      type="button"
+      className={buttonClass}
+      aria-pressed={pressed}
+      disabled={!onAction}
+      title={iconOnly ? label : undefined}
+      onClick={onAction ? () => void onAction(action, record) : undefined}
+    >
+      {content}
+    </button>
+  );
+}
+
+function MetricRow({
+  element,
+  record,
+}: {
+  element: Extract<ViewElement, { type: "metric_row" }>;
+  record: ViewRecord;
+}) {
+  const metrics = element.metrics.flatMap((m) => {
+    const value = getField(record.data, m.field);
+    if (value === undefined || value === null || value === "") return [];
+    return [{ ...m, value }];
+  });
+  if (metrics.length === 0) return null;
+  return (
+    <dl className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+      {metrics.map((m) => {
+        const n = toFiniteNumber(m.value);
+        return (
+          <div key={m.field} className="flex items-baseline gap-1">
+            <dt className="text-muted-foreground">{m.label}</dt>
+            <dd className="tabular font-medium">
+              {m.renderer && m.renderer !== "number" ? (
+                <FieldRenderer value={m.value} renderer={m.renderer} display={{ unit: m.unit }} />
+              ) : n !== undefined ? (
+                <>
+                  {formatNumber(n)}
+                  {m.unit ? <span className="font-normal text-muted-foreground">{m.unit}</span> : null}
+                </>
+              ) : null}
+            </dd>
+          </div>
+        );
+      })}
+    </dl>
+  );
+}
+
+/**
+ * Initials in a tinted circle; the tint follows `tint_field` (e.g. relationship type) or the name.
+ * Exported for the record page header, which reuses the card's avatar at a larger size.
+ */
+export function Avatar({
+  element,
+  record,
+  className,
+}: {
+  element: Extract<ViewElement, { type: "avatar" }>;
+  record: ViewRecord;
+  className?: string;
+}) {
+  const name = scalarText(getField(record.data, element.field)) ?? record.title ?? "";
+  const initials = initialsOf(name);
+  if (!initials) return null;
+  const tint = (element.tint_field && scalarText(getField(record.data, element.tint_field))) || name;
+  return (
+    <span
+      aria-hidden
+      style={tintStyle(tint)}
+      className={cn(
+        "flex size-11 shrink-0 items-center justify-center rounded-full bg-(--cover-bg) font-heading font-medium text-(--cover-ink) text-lg",
+        className,
+      )}
+    >
+      {initials}
+    </span>
+  );
+}
+
+/** Icon + value facts ("25 min", "610 kcal", stars). Missing values are skipped. */
+function Facts({
+  element,
+  record,
+}: {
+  element: Extract<ViewElement, { type: "facts" }>;
+  record: ViewRecord;
+}) {
+  const items = element.items.flatMap((item) => {
+    const value = factValue(record.data, item.field);
+    if (value === undefined || value === null || value === "") return [];
+    return [{ item, value }];
+  });
+  if (items.length === 0) return null;
+  return (
+    <ul className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-sm">
+      {items.map(({ item, value }, i) => {
+        const n = item.renderer === undefined ? toFiniteNumber(value) : undefined;
+        const text = typeof value === "string" && item.renderer === undefined ? humanize(value) : undefined;
+        return (
+          // biome-ignore lint/suspicious/noArrayIndexKey: positional config
+          <li key={i} className="inline-flex min-w-0 items-start gap-1.5" title={item.label}>
+            <LineIcon name={item.icon} className="size-3.5 text-muted-foreground" />
+            <span className="sr-only">{item.label}: </span>
+            {n !== undefined ? (
+              <span className="tabular">
+                {formatNumber(n)}
+                {item.unit ? <span className="text-muted-foreground">{`\u00a0${item.unit}`}</span> : null}
+              </span>
+            ) : text !== undefined ? (
+              <span className="inline-block max-w-full truncate first-letter:uppercase">{text}</span>
+            ) : (
+              <FieldRenderer
+                value={value}
+                renderer={item.renderer}
+                display={{ label: item.label, unit: item.unit, format: item.format }}
+              />
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export const SIGNAL_TONE = {
+  accent: "text-primary",
+  warn: "text-pending-foreground",
+  neutral: "text-muted-foreground",
+} as const;
+
+/** "Why this matters now": the first matching rule(s), pinned to the bottom of the card body. */
+function SignalLine({
+  element,
+  record,
+  now,
+  timeZone,
+}: {
+  element: Extract<ViewElement, { type: "signal" }>;
+  record: ViewRecord;
+  now?: Date;
+  timeZone?: string;
+}) {
+  const signals = evaluateSignals(element.rules, record, { now: now ?? new Date(), timeZone }, element.max);
+  if (signals.length === 0) return null;
+  return (
+    <ul className="-mx-4 mt-auto flex flex-col gap-0.5 border-border border-t border-dashed px-4 pt-3 text-sm">
+      {signals.map((s, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: two rules may produce the same text
+        <li key={i} className={cn("flex items-start gap-1.5 font-medium", SIGNAL_TONE[s.tone])}>
+          <LineIcon name={s.icon} />
+          {/* Relative to "now": may differ by a day between server and browser. Two lines at most:
+              a follow-up's due date comes last and must not be cut off. */}
+          <span className="line-clamp-2 first-letter:uppercase" suppressHydrationWarning>
+            {s.text}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** One card element. Unknown element types render nothing. */
+export function ElementRenderer({ element, record, actions, now, timeZone }: ElementProps) {
+  switch (element.type) {
+    case "badge_list":
+      return <BadgeField value={getField(record.data, element.field)} max={element.max} />;
+    case "metric_row":
+      return <MetricRow element={element} record={record} />;
+    case "field": {
+      const value = getField(record.data, element.display.field);
+      if (value === undefined || value === null || value === "") return null;
+      return (
+        <span className="inline-flex min-w-0 items-baseline gap-1 text-sm">
+          {element.display.label ? (
+            <span className="text-muted-foreground">{element.display.label}</span>
+          ) : null}
+          <FieldRenderer
+            value={value}
+            renderer={element.display.renderer}
+            display={element.display}
+            now={now}
+          />
+        </span>
+      );
+    }
+    case "button":
+      return <ActionButton element={element} record={record} actions={actions} />;
+    case "avatar":
+      return <Avatar element={element} record={record} />;
+    case "facts":
+      return <Facts element={element} record={record} />;
+    case "signal":
+      return <SignalLine element={element} record={record} now={now} timeZone={timeZone} />;
+    default:
+      return null;
+  }
+}
+
+export function ElementList({
+  elements,
+  record,
+  actions,
+  now,
+  timeZone,
+  className,
+}: {
+  elements: ViewElement[] | undefined;
+  record: ViewRecord;
+  actions?: ViewActions;
+  now?: Date;
+  timeZone?: string;
+  className?: string;
+}) {
+  if (!elements || elements.length === 0) return null;
+  const shared = { record, actions, now, timeZone };
+  return (
+    <div className={cn("flex min-w-0 flex-wrap items-center gap-2", className)}>
+      {elements.map((el, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: positional config
+        <ElementRenderer key={i} element={el} {...shared} />
+      ))}
+    </div>
+  );
+}

@@ -1,0 +1,70 @@
+import "server-only";
+import { assertRuntimeRoleSafe, createDb, type Db, DrizzleUnitOfWork } from "@core/db";
+import type { TenantRepos, UnitOfWork } from "@core/domain";
+import { type Env, getEnv } from "./env.ts";
+
+/**
+ * Database singletons (spec 02 §3, ADR-3), created lazily on first use.
+ *
+ *  - app db (`DATABASE_URL`, role app_user): tenant data, only ever through `UnitOfWork.forTenant`.
+ *  - auth db (`DATABASE_URL_MIGRATIONS ?? DATABASE_URL`, owner): Better Auth tables, which app_user
+ *    has no privileges on (spec 02 "Decision"). Locally both may be the same URL.
+ */
+let appDb: Db | undefined;
+let authDb: Db | undefined;
+let roleCheck: Promise<void> | undefined;
+
+export function getAppDb(): Db {
+  appDb ??= createDb({ url: getEnv().DATABASE_URL });
+  return appDb;
+}
+
+export function getAuthDb(): Db {
+  const env = getEnv();
+  authDb ??= createDb({ url: env.DATABASE_URL_MIGRATIONS ?? env.DATABASE_URL });
+  return authDb;
+}
+
+/** Whether the runtime-role guard must run: production only, unless explicitly waived. */
+export function shouldAssertRuntimeRole(env: Pick<Env, "NODE_ENV" | "ALLOW_UNSAFE_DB_ROLE">): boolean {
+  return env.NODE_ENV === "production" && env.ALLOW_UNSAFE_DB_ROLE !== "1";
+}
+
+/**
+ * Runs `assertRuntimeRoleSafe` once per process (memoized; a failure stays failed, so every tenant
+ * transaction fails closed instead of running RLS-bypassing queries).
+ */
+function ensureRuntimeRoleSafe(db: Db): Promise<void> {
+  if (!shouldAssertRuntimeRole(getEnv())) return Promise.resolve();
+  roleCheck ??= assertRuntimeRoleSafe(db).catch((error: unknown) => {
+    console.error("[db] runtime role check failed:", error instanceof Error ? error.message : error);
+    throw error;
+  });
+  return roleCheck;
+}
+
+/**
+ * A UnitOfWork that awaits a one-time precondition before the first tenant transaction.
+ * Exported for tests; the app uses `getAppUnitOfWork()`.
+ */
+export class GuardedUnitOfWork implements UnitOfWork {
+  constructor(
+    private readonly inner: UnitOfWork,
+    private readonly guard: () => Promise<void>,
+  ) {}
+
+  async forTenant<T>(userId: string, fn: (repos: TenantRepos) => Promise<T>): Promise<T> {
+    await this.guard();
+    return this.inner.forTenant(userId, fn);
+  }
+}
+
+let uow: UnitOfWork | undefined;
+
+export function getAppUnitOfWork(): UnitOfWork {
+  if (!uow) {
+    const db = getAppDb();
+    uow = new GuardedUnitOfWork(new DrizzleUnitOfWork(db), () => ensureRuntimeRoleSafe(db));
+  }
+  return uow;
+}

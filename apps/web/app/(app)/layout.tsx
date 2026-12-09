@@ -1,0 +1,55 @@
+import { MobileNav } from "@/components/app/mobile-nav";
+import { BrandMark, Sidebar } from "@/components/app/sidebar";
+import { getServices } from "@/lib/server/container";
+import { requireUser } from "@/lib/server/session";
+import { unwrap } from "@/lib/view-utils/result";
+
+// Every dashboard page reads the session and tenant data per request.
+export const dynamic = "force-dynamic";
+
+export default async function AppLayout({ children }: LayoutProps<"/">) {
+  const user = await requireUser();
+  const services = getServices();
+  const [settings, counts, pending] = await Promise.all([
+    services.packSettings.list(user.id),
+    services.records.countsByPack(user.id),
+    services.pending.countPending(user.id),
+  ]);
+  const countMap = unwrap(counts);
+  const packs = unwrap(settings).packs.map((p) => ({
+    type: p.packType,
+    displayName: p.displayName,
+    icon: p.icon,
+    enabled: p.enabled,
+    count: countMap[p.packType] ?? 0,
+  }));
+
+  const sidebar = (
+    <Sidebar packs={packs} pendingCount={unwrap(pending)} userLabel={user.email || user.name} />
+  );
+
+  return (
+    <div className="flex min-h-svh flex-col lg:flex-row">
+      <a
+        href="#main"
+        className="sr-only z-50 rounded-md bg-card px-3 py-2 text-sm shadow-(--shadow-card-hover) focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        Skip to content
+      </a>
+      <div className="sticky top-0 z-30 flex h-14 items-center justify-between border-sidebar-border border-b bg-sidebar px-4 text-sidebar-foreground lg:hidden">
+        <BrandMark />
+        <MobileNav>{sidebar}</MobileNav>
+      </div>
+      <aside className="hidden border-sidebar-border border-r bg-sidebar lg:sticky lg:top-0 lg:block lg:h-svh lg:w-60 lg:shrink-0 lg:overflow-y-auto">
+        {sidebar}
+      </aside>
+      <main
+        id="main"
+        tabIndex={-1}
+        className="min-w-0 flex-1 px-4 pt-7 pb-16 outline-none sm:px-8 lg:px-12 lg:pt-11 xl:px-16"
+      >
+        <div className="mx-auto w-full max-w-[70rem]">{children}</div>
+      </main>
+    </div>
+  );
+}

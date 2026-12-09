@@ -1,0 +1,110 @@
+// HTTP face of the MCP server (spec 04 §2): Streamable HTTP, stateless, behind Better Auth.
+//
+//  request ──requireMcpAuth (JWT via in-process JWKS; 401 + RFC 9728 WWW-Authenticate if missing/invalid)
+//          ──createMcpHandler (fresh McpServer per request; 2026-07-28 and 2025-era clients)
+//          ──registerTools (services as the token's `sub`)
+//
+// Built from injected dependencies so route tests run it without Next or env vars.
+import { requireMcpAuth } from "@better-auth/mcp";
+import type { Services } from "@core/domain";
+import { type AuthInfo, createMcpHandler } from "@modelcontextprotocol/server";
+import { corsPreflight, withCors } from "../server/cors.ts";
+import { createMcpServer } from "./server.ts";
+import { loadChatApprovalsAllowed, type ResolvedUser } from "./tools.ts";
+
+type RequireMcpAuthAuth = Parameters<typeof requireMcpAuth>[0];
+
+export interface McpRouteDeps {
+  auth: RequireMcpAuthAuth;
+  /** Canonical protected-resource URL, `${APP_URL}/api/mcp` (the tokens' audience). */
+  resource: string;
+  services: Pick<Services, "records" | "history" | "pending" | "views" | "userSettings">;
+  appUrl: string;
+  /** OAuth client display name for an access token's `azp` (actor fallback). */
+  oauthClientName?: (clientId: string) => Promise<string | null>;
+  logError?: (message: string, error: unknown) => void;
+}
+
+export type RouteHandler = (request: Request) => Promise<Response>;
+
+/** Methods MCP clients use on the endpoint; GET/DELETE get the SDK's 405 in stateless mode. */
+export const MCP_CORS_METHODS = "GET, POST, DELETE, OPTIONS";
+
+function bearerToken(request: Request): string {
+  const header = request.headers.get("authorization") ?? "";
+  const [, token = ""] = header.match(/^\s*(?:Bearer|DPoP)\s+(\S+)/i) ?? [];
+  return token;
+}
+
+/** The verified user behind an AuthInfo built by `createMcpRouteHandler`. */
+function userIdOf(authInfo: AuthInfo | undefined): string {
+  const userId = authInfo?.extra?.userId;
+  if (typeof userId !== "string" || userId === "") throw new Error("MCP request without a verified user");
+  return userId;
+}
+
+export function createMcpRouteHandler(deps: McpRouteDeps): { handle: RouteHandler; preflight: RouteHandler } {
+  const logError = deps.logError ?? ((message, error) => console.error(message, error));
+
+  const mcp = createMcpHandler(
+    ({ authInfo }) => {
+      const userId = userIdOf(authInfo);
+      const clientId = authInfo?.clientId ?? "";
+      return createMcpServer({
+        services: deps.services,
+        appUrl: deps.appUrl,
+        chatApprovalsAllowed: authInfo?.extra?.chatApprovalsAllowed === true,
+        logError,
+        resolveUser: async (): Promise<ResolvedUser> => ({
+          userId,
+          oauthClientName: clientId && deps.oauthClientName ? await deps.oauthClientName(clientId) : null,
+        }),
+      });
+    },
+    {
+      // Serve 2025-era clients too (per-request, no sessions): many MCP clients still speak it.
+      legacy: "stateless",
+      onerror: (error) => logError("[mcp] request rejected", error.message),
+    },
+  );
+
+  const authed = requireMcpAuth(
+    deps.auth,
+    async (request, claims) => {
+      if (typeof claims.sub !== "string" || claims.sub === "") {
+        return new Response(JSON.stringify({ error: "invalid_token" }), { status: 401 });
+      }
+      const authInfo: AuthInfo = {
+        token: bearerToken(request),
+        clientId: typeof claims.azp === "string" ? claims.azp : "",
+        scopes: typeof claims.scope === "string" ? claims.scope.split(" ").filter(Boolean) : [],
+        ...(typeof claims.exp === "number" ? { expiresAt: claims.exp } : {}),
+        resource: new URL(deps.resource),
+        // Loaded per request, after auth (the factory below is synchronous): gates resolve_pending.
+        extra: {
+          userId: claims.sub,
+          chatApprovalsAllowed: await loadChatApprovalsAllowed(deps.services, claims.sub),
+        },
+      };
+      return mcp.fetch(request, { authInfo });
+    },
+    { resource: deps.resource },
+  );
+
+  return {
+    handle: async (request) => {
+      try {
+        return withCors(await authed(request));
+      } catch (error) {
+        logError("[mcp] unhandled error", error);
+        return withCors(
+          Response.json(
+            { jsonrpc: "2.0", error: { code: -32603, message: "Internal error" }, id: null },
+            { status: 500 },
+          ),
+        );
+      }
+    },
+    preflight: async (request) => corsPreflight(request, MCP_CORS_METHODS),
+  };
+}

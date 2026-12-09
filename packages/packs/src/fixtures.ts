@@ -1,0 +1,134 @@
+// Realistic, schema-valid records in stored (parsed) form: every default is present, so each fixture is
+// both a valid upsert payload and what the database would hold (except the Pad Thai photo, whose upload
+// does not exist: as an upsert it is refused as unknown_media, spec 07). Reused by dashboard component tests.
+import type { RecipeData } from "./recipes/index.ts";
+import type { RelationshipData } from "./relationships/index.ts";
+
+const sarahJenkins: RelationshipData = {
+  name: "Sarah Jenkins",
+  relationship_type: "colleague",
+  company: "Acme Robotics",
+  role: "VP Engineering",
+  location: "Lisbon, Portugal",
+  met_at: "React Summit 2025",
+  emails: ["sarah@acme-robotics.example"],
+  phone: "+351 912 345 678",
+  links: [{ label: "LinkedIn", url: "https://www.linkedin.com/in/sarah-jenkins-example" }],
+  birthday: "1988-04-12",
+  dietary_restrictions: ["vegetarian", "no shellfish"],
+  interests: ["bouldering", "jazz", "distributed systems"],
+  gift_ideas: [
+    { idea: "Signed copy of Project Hail Mary", purchased: false },
+    { idea: "Chalk bag", purchased: true },
+  ],
+  last_contact_date: "2026-11-20",
+  touchpoints: [
+    {
+      date: "2025-06-14",
+      summary: "Met at React Summit; talked about hiring for her platform team.",
+      channel: "event",
+    },
+    { date: "2026-02-03", summary: "Video call about a possible consulting engagement.", channel: "video" },
+    {
+      date: "2026-11-20",
+      summary: "Lunch; she just got back from a climbing trip in Kalymnos.",
+      channel: "in_person",
+    },
+  ],
+  follow_ups: [
+    { what: "Send her the platform team article", due: "2026-12-04", done: false, created: "2026-11-20" },
+    { what: "Intro her to Dev about the consulting gig", done: false, created: "2026-11-20" },
+    { what: "Share the Kalymnos photos", done: true, created: "2026-11-20" },
+  ],
+  notes: "Prefers async communication. **Ask about** the platform team reorg next time.",
+};
+
+const tomOkafor: RelationshipData = {
+  name: "Tom Okafor",
+  dietary_restrictions: [],
+  interests: [],
+  emails: [],
+  links: [],
+  gift_ideas: [],
+  touchpoints: [],
+  follow_ups: [],
+};
+
+const mum: RelationshipData = {
+  name: "Mum",
+  relationship_type: "family",
+  location: "Manchester, UK",
+  emails: [],
+  links: [],
+  birthday: "--09-30",
+  dietary_restrictions: ["gluten-free"],
+  interests: ["gardening", "crime novels"],
+  gift_ideas: [{ idea: "Rose bush for the front garden", purchased: false }],
+  last_contact_date: "2026-11-29",
+  touchpoints: [
+    { date: "2026-11-29", summary: "Sunday call; the greenhouse is finally finished.", channel: "call" },
+  ],
+  follow_ups: [],
+};
+
+const padThai: RecipeData = {
+  title: "Weeknight Pad Thai",
+  cuisine: "thai",
+  tags: ["weeknight", "noodles", "quick"],
+  servings: 2,
+  prep_time_minutes: 15,
+  cook_time_minutes: 10,
+  macros: { calories: 610, protein_g: 24, carbs_g: 82, fat_g: 19 },
+  ingredients: [
+    { item: "rice noodles", quantity: 200, unit: "g" },
+    { item: "eggs", quantity: 2 },
+    { item: "fish sauce", quantity: 2, unit: "tbsp" },
+    { item: "tamarind paste", quantity: 1, unit: "tbsp" },
+    { item: "palm sugar", quantity: 1, unit: "tsp", note: "or brown sugar" },
+    { item: "roasted peanuts", quantity: 30, unit: "g", note: "roughly chopped" },
+    { item: "lime", note: "to serve" },
+  ],
+  instructions: [
+    "Soak the rice noodles in warm water until pliable, then drain.",
+    "Whisk the fish sauce, tamarind paste and sugar together.",
+    "Scramble the eggs in a hot wok and push them to one side.",
+    "Add the noodles and sauce and toss until coated and glossy.",
+    "Top with peanuts and serve with lime wedges.",
+  ],
+  personal_tweaks: "- Double the tamarind if it tastes flat.\n- Works well with tofu instead of eggs.",
+  source_url: "https://example.com/recipes/weeknight-pad-thai",
+  rating: 4,
+  bookmarked: true,
+  photo: {
+    src: "/media/0b9e5c1a-3f4d-4e8a-9c2b-7d6e5f4a3b21", // an uploaded photo (spec 07); rendering only
+    alt: "Pad thai with lime and peanuts",
+    credit: {
+      author: "A. Photographer",
+      license: "CC BY 2.0",
+      source_url: "https://commons.wikimedia.org/wiki/File:Example_pad_thai.jpg",
+    },
+  },
+};
+
+const overnightOats: RecipeData = {
+  title: "Overnight Oats",
+  tags: [],
+  ingredients: [
+    { item: "rolled oats", quantity: 0.5, unit: "cup" },
+    { item: "milk", quantity: 0.5, unit: "cup" },
+    { item: "honey", note: "to taste" },
+  ],
+  instructions: ["Stir everything together in a jar.", "Refrigerate overnight."],
+  bookmarked: false,
+};
+
+export interface PackFixtures {
+  relationships: readonly RelationshipData[];
+  recipes: readonly RecipeData[];
+}
+
+/** Valid records per pack type. Treat as read-only; structuredClone before mutating. */
+export const fixtures: PackFixtures = {
+  relationships: [sarahJenkins, tomOkafor, mum],
+  recipes: [padThai, overnightOats],
+};

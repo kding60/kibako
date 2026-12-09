@@ -1,0 +1,31 @@
+{
+  "name": "kibako",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@9.14.4",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @app/web dev",
+    "build": "pnpm --filter @app/web build",
+    "test": "pnpm -r --workspace-concurrency=1 test",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "check": "biome check . && pnpm typecheck && pnpm test",
+    "e2e": "pnpm --filter @app/web e2e",
+    "db:dev": "pnpm --filter @core/db db:dev",
+    "db:generate": "pnpm --filter @core/db db:generate",
+    "db:migrate": "pnpm --filter @core/db db:migrate",
+    "db:seed": "pnpm --filter @core/db db:seed",
+    "packs:export": "pnpm --filter @core/packs packs:export",
+    "media:gc": "pnpm --filter @core/db media:gc"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@types/node": "^26.6.11",
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.2"
+  }
+}
