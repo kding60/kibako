@@ -181,7 +181,7 @@ Live signature acceptance by R2 (PUT, presigned GET, DELETE), R2 returning the s
 - **Browser re-encode quality steps** are 0.88 / 0.78 / 0.66 at 2400 px instead of "q0.9, then 2000 px at q0.8": a 2400 px photo at q0.88 is normally well under 4 MiB, and lowering quality before resolution keeps the detail the 1600 px size needs.
 - **CSP in `next.config.ts`** reads `MEDIA_STORE` / `R2_ACCOUNT_ID` / `R2_BUCKET` from `process.env` itself (duplicating `r2Origin`'s two regexes, with a test that the hosts match): the config is loaded outside the server bundle and must not import sharp. It also allows `blob:` for the control's local preview of the file being sent.
 - **Route handlers are factories** (`createUploadHandler`, `createServeHandler`) with the session and service injected, so their status codes and headers are unit-tested without a server.
-- **Not added:** in-app account deletion (gap documented in §4.7 and the README).
+- **Not added:** in-app account deletion (gap documented in §4.7 and `docs/deploying.md`, "Deleting an account").
 - **Review fixes (2026-12-08):** rate/quota pre-check and reservation before decoding, rejected attempts counted (§4.1); conditional `attach` and `markCollectable` against the GC/attach race (§4.2, §4.6); the daily cron route (§4.6); discarding unsaved uploads (§4.6); no Remove on archived records (§5). The 30-day hold deviation above stands on these.
 - **Optional, not done:** when a revert drops a photo GC already deleted, the History/Undo UI does not yet say so (the revert's diff shows the photo removed).
 
