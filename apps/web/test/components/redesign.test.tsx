@@ -62,12 +62,12 @@ describe("collection sections (spec 01 collection.sections)", () => {
 
   it("Follow-ups: everyone with an open follow-up, overdue first, then soonest due, then undated", () => {
     const groups = groupBySignals(sections.groups, people, { now: NOW });
-    expect(groups.map((g) => g.title)).toEqual(["Follow-ups"]);
+    expect(groups.map((g) => g.title)).toEqual(["Things you said you'd do"]);
     expect(groups[0]?.items.map((i) => i.record.id)).toEqual(["mum", "priya", "elena"]);
     expect(groups[0]?.items.map((i) => i.signal.text)).toEqual([
-      "Follow up: Call about Christmas · was due 3 days ago",
-      "Follow up: Send the glaze link · due Friday",
-      "Follow up: Lend her the book",
+      "Call about Christmas · was due 3 days ago",
+      "Send the glaze link · due Friday",
+      "Lend her the book",
     ]);
   });
 
@@ -86,7 +86,7 @@ describe("collection sections (spec 01 collection.sections)", () => {
         now={NOW}
       />,
     );
-    const group = screen.getByRole("region", { name: /Follow-ups/ });
+    const group = screen.getByRole("region", { name: /Things you said you'd do/ });
     expect(
       within(group)
         .getAllByRole("article")
@@ -115,7 +115,7 @@ describe("collection sections (spec 01 collection.sections)", () => {
         now={NOW}
       />,
     );
-    const followUps = screen.getByRole("region", { name: /Follow-ups/ });
+    const followUps = screen.getByRole("region", { name: /Things you said you'd do/ });
     expect(within(followUps).getAllByRole("article")).toHaveLength(3);
     expect(screen.queryByRole("region", { name: /Coming up|catch-up/ })).not.toBeInTheDocument();
     const everyone = screen.getByRole("region", { name: /Everyone/ });
@@ -141,7 +141,7 @@ describe("collection sections (spec 01 collection.sections)", () => {
         now={NOW}
       />,
     );
-    expect(screen.queryByRole("region", { name: /Follow-ups/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /Things you said you'd do/ })).not.toBeInTheDocument();
     expect(screen.getAllByRole("article")).toHaveLength(people.length);
     rerender(
       <CollectionRenderer

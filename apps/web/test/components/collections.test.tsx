@@ -205,7 +205,7 @@ describe("starter packs: default views render every fixture record", () => {
         now={new Date("2026-12-06T00:00:00Z")}
       />,
     );
-    const touchpoints = screen.getByRole("region", { name: "Touchpoints" });
+    const touchpoints = screen.getByRole("region", { name: "Conversations" });
     // Entries carry a <time>; "Today" and the quiet gaps between entries do not.
     const items = within(touchpoints)
       .getAllByRole("listitem")
@@ -261,7 +261,7 @@ describe("detail page: sparse records collapse cleanly (bug sweep 2026-12-07)", 
         now={new Date("2026-12-06T00:00:00Z")}
       />,
     );
-    expect(screen.getByRole("region", { name: "Touchpoints" })).toHaveTextContent("Sunday call.");
+    expect(screen.getByRole("region", { name: "Conversations" })).toHaveTextContent("Sunday call.");
     expect(screen.getByText("Lives in").nextSibling).toHaveTextContent("Manchester, UK");
     for (const absent of ["How you met", "Birthday", "Notes", "Dietary needs", "Interests", "Gift ideas"]) {
       expect(screen.queryByText(absent)).not.toBeInTheDocument();
@@ -276,13 +276,13 @@ describe("detail page: sparse records collapse cleanly (bug sweep 2026-12-07)", 
       <DetailPageRenderer data={person(sarah)} config={detail} now={new Date("2026-12-06T00:00:00Z")} />,
     );
     for (const section of [
-      "Follow-ups",
-      "Touchpoints",
+      "Things you said you'd do",
+      "Conversations",
       "Notes",
       "Dietary needs",
       "Interests",
       "Gift ideas",
-      "Contact",
+      "Ways to reach them",
     ]) {
       expect(screen.getByRole("region", { name: section })).toBeInTheDocument();
     }
@@ -290,9 +290,9 @@ describe("detail page: sparse records collapse cleanly (bug sweep 2026-12-07)", 
       expect(screen.getByText(label)).toBeInTheDocument();
     }
     // The last contact on record is in the "why now" strip, worded for what the app can know.
-    expect(container).toHaveTextContent(/Last contact on record: 2 weeks ago/);
+    expect(container).toHaveTextContent(/Last noted 2 weeks ago, as far as Kibako knows/);
     expect(container).not.toHaveTextContent(/Last spoke|catch-up/);
-    expect(container).toHaveTextContent(/Follow up: Send her the platform team article · was due 2 days ago/);
+    expect(container).toHaveTextContent(/Send her the platform team article · was due 2 days ago/);
     expect(container).toHaveTextContent(String(sarah.company));
     expect(container).toHaveTextContent(String(sarah.role));
     expect(screen.getByRole("heading", { name: "Things to remember", level: 2 })).toBeInTheDocument();
@@ -313,9 +313,9 @@ describe("detail page: sparse records collapse cleanly (bug sweep 2026-12-07)", 
         now={new Date("2026-12-08T00:00:00Z")}
       />,
     );
-    expect(screen.getByText("Follow up: Send the glaze link · due Thursday")).toBeInTheDocument();
+    expect(screen.getByText("Send the glaze link · due Thursday")).toBeInTheDocument();
     expect(screen.getByText("Birthday Friday · 1 gift idea")).toBeInTheDocument();
-    expect(screen.getByText("Last contact on record: 8 weeks ago")).toBeInTheDocument();
+    expect(screen.getByText("Last noted 8 weeks ago, as far as Kibako knows")).toBeInTheDocument();
     // The gift idea is already on the birthday line.
     expect(screen.queryByText("1 gift idea to buy")).not.toBeInTheDocument();
   });
@@ -337,7 +337,7 @@ describe("detail page: sparse records collapse cleanly (bug sweep 2026-12-07)", 
         now={new Date("2026-12-07T12:00:00Z")}
       />,
     );
-    const list = screen.getByRole("region", { name: "Follow-ups" });
+    const list = screen.getByRole("region", { name: "Things you said you'd do" });
     const rows = Array.from(list.querySelectorAll("li")).map((li) => li.textContent);
     expect(rows).toEqual([
       "Intro to Devwas due 3 days ago",
@@ -371,7 +371,9 @@ describe("detail page: sparse records collapse cleanly (bug sweep 2026-12-07)", 
       { what: "Intro to Dev", due: "2026-12-04", done: true },
     ]);
     // Done items move to the end of the list, struck through.
-    const rows = Array.from(screen.getByRole("region", { name: "Follow-ups" }).querySelectorAll("li"));
+    const rows = Array.from(
+      screen.getByRole("region", { name: "Things you said you'd do" }).querySelectorAll("li"),
+    );
     expect(rows.map((li) => li.textContent)).toEqual(["Book the table", "Intro to Dev"]);
   });
 
@@ -390,7 +392,7 @@ describe("detail page: sparse records collapse cleanly (bug sweep 2026-12-07)", 
         config={detail}
       />,
     );
-    const contact = screen.getByRole("region", { name: "Contact" });
+    const contact = screen.getByRole("region", { name: "Ways to reach them" });
     const links = within(contact).getAllByRole("link");
     expect(links.map((a) => a.getAttribute("href"))).toEqual([
       "mailto:sam@example.com",
@@ -414,9 +416,7 @@ describe("detail page: sparse records collapse cleanly (bug sweep 2026-12-07)", 
         addEntry={<button type="button">Add a touchpoint</button>}
       />,
     );
-    expect(screen.getByRole("region", { name: "Touchpoints" })).toHaveTextContent(
-      "No touchpoints logged yet.",
-    );
+    expect(screen.getByRole("region", { name: "Conversations" })).toHaveTextContent("Nothing noted yet.");
     expect(screen.getByRole("button", { name: "Add a touchpoint" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Notes" })).toBeInTheDocument();
   });

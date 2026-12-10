@@ -36,7 +36,8 @@ export const relationshipsSchema = z
     relationship_type: z
       .enum(relationshipTypes)
       .optional()
-      .describe('How the user knows this person. Use "other" rather than guessing.'),
+      .describe('How the user knows this person. Use "other" rather than guessing.')
+      .meta({ title: "Relationship" }),
     company: z.string().max(200).optional().describe("Current employer or organisation."),
     role: z.string().max(200).optional().describe('Job title or role, e.g. "VP Engineering".'),
     location: z
@@ -127,6 +128,7 @@ export const relationshipsSchema = z
       .describe("Gift ideas for this person. Send the full list (existing + new) on update."),
     last_contact_date: isoDate
       .optional()
+      .meta({ title: "Last caught up" })
       .describe(
         "Date (YYYY-MM-DD) of the most recent contact the user mentioned but you are not logging as a touchpoint. The dashboard shows the later of this and the newest touchpoint, so there is no need to update it when you add a touchpoint. Overwriting an existing value is staged for review.",
       ),
@@ -148,7 +150,8 @@ export const relationshipsSchema = z
       .default([])
       .describe(
         "Log of interactions, oldest first. To add one, send the existing touchpoints plus the new one (append-only updates apply immediately).",
-      ),
+      )
+      .meta({ title: "Conversations" }),
     follow_ups: z
       .array(
         z
@@ -176,7 +179,8 @@ export const relationshipsSchema = z
       .default([])
       .describe(
         "Open loops: things the user said they would do for or with this person. To add one, send the existing follow-ups plus the new one (append-only updates apply immediately).",
-      ),
+      )
+      .meta({ title: "Promises" }),
     notes: z
       .string()
       .max(20000)

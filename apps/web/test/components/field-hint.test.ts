@@ -1,7 +1,15 @@
 import { packJsonSchema } from "@core/domain";
 import { recipesPack, relationshipsPack } from "@core/packs";
 import { describe, expect, it } from "vitest";
-import { fieldHint, fieldKind, fieldLabel, plainError, singularLabel } from "@/lib/view-utils/schema-form";
+import {
+  fieldHint,
+  fieldKind,
+  fieldLabel,
+  fieldLabels,
+  plainError,
+  pointerLabel,
+  singularLabel,
+} from "@/lib/view-utils/schema-form";
 
 describe("form labels and hints (display only)", () => {
   it("labels carry units and proper nouns instead of raw key suffixes", () => {
@@ -79,5 +87,25 @@ describe("form labels and hints (display only)", () => {
     expect(plainError("Required field is missing (expected array).")).toBe("This is required.");
     expect(plainError("Invalid input (expected number). Did you send it as 'kcal'?")).toBe("Invalid input.");
     expect(plainError("Use an http:// or https:// URL")).toBe("Use an http:// or https:// URL");
+  });
+});
+
+describe("pack field titles in diffs and the activity feed (2026-12-09)", () => {
+  const labels = fieldLabels(packJsonSchema(relationshipsPack.schema));
+
+  it("names People fields by their schema titles, not their keys", () => {
+    expect(labels).toMatchObject({
+      touchpoints: "Conversations",
+      follow_ups: "Promises",
+      relationship_type: "Relationship",
+      last_contact_date: "Last caught up",
+      name: "Name",
+    });
+  });
+
+  it("pointerLabel uses the title for the top-level field only", () => {
+    expect(pointerLabel("/touchpoints/2/summary", labels)).toBe("Conversations › 3 › Summary");
+    expect(pointerLabel("/touchpoints")).toBe("Touchpoints");
+    expect(pointerLabel("", labels)).toBe("Record");
   });
 });

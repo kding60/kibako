@@ -130,9 +130,11 @@ test("an MCP client connects through OAuth (DCR, consent, PKCE) and writes recor
 test("relationships: grouped by attention → detail → inline edit → Undo restores the value", async () => {
   await page.goto("/packs/relationships");
   // People with open follow-ups are grouped first (2026-12-07); everyone is in the A–Z index below.
-  const followUps = page.getByRole("region", { name: /Follow-ups/ }).locator("article[data-record-id]");
+  const followUps = page
+    .getByRole("region", { name: /Things you said you'd do/ })
+    .locator("article[data-record-id]");
   await expect(followUps).toContainText(["Bartholomew"]);
-  await expect(followUps.first()).toContainText("Follow up: Send him the reading list");
+  await expect(followUps.first()).toContainText("Send him the reading list");
   await expect(page.getByText(/Last spoke|catch-up/)).toHaveCount(0);
   const card = page
     .getByRole("region", { name: /Everyone/ })
@@ -179,10 +181,10 @@ test("forms: quick add asks before discarding; the edit page asks before leaving
   await page.waitForURL(/\/records\//);
   await expect(page.getByRole("heading", { name: "Ada Lovelace", level: 1 })).toBeVisible();
 
-  // No touchpoints yet: the shortcut opens only the touchpoints section with a new row.
-  await page.getByRole("link", { name: "Add a touchpoint" }).click();
-  await page.waitForURL(/\/edit\?section=touchpoints/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ada Lovelace: touchpoints");
+  // No conversations yet: the shortcut opens only the conversations section with a new row.
+  await page.getByRole("link", { name: "Add a conversation" }).click();
+  await page.waitForURL(/\/edit\?section=conversations/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ada Lovelace: conversations");
   await expect(page.getByLabel(/^Name/)).toHaveCount(0);
   await expect(page.getByLabel("Date", { exact: false }).first()).toBeFocused();
   // Leaving through the sidebar with unsaved work asks first.
@@ -225,7 +227,7 @@ test("recipes: an MCP suggestion waits in the Inbox review desk; approving moves
 
 test("follow-ups: the person page lists them with an overdue note; ticking one off saves it", async () => {
   await page.goto(`/records/${ids["Bartholomew Alexander Fitzgerald-Montgomery III"]}`);
-  const list = page.getByRole("region", { name: "Follow-ups" });
+  const list = page.getByRole("region", { name: "Things you said you'd do" });
   await expect(list).toContainText("Send him the reading list");
   await expect(list).toContainText(/was due/);
   const box = list.getByRole("checkbox", { name: /Send him the reading list/ });
@@ -235,7 +237,7 @@ test("follow-ups: the person page lists them with an overdue note; ticking one o
   await page.reload();
   await expect(
     page
-      .getByRole("region", { name: "Follow-ups" })
+      .getByRole("region", { name: "Things you said you'd do" })
       .getByRole("checkbox", { name: /Send him the reading list/ }),
   ).toBeChecked();
 });
@@ -438,7 +440,7 @@ test("table on a phone: the sideways scroller is a labelled, focusable region; o
   const errors = watchConsole(phone);
   await phone.goto("/packs/relationships?layout=table");
   const region = phone.getByRole("region", {
-    name: "Relationships table. Scroll sideways for more columns.",
+    name: "People table. Scroll sideways for more columns.",
   });
   await expect(region).toBeVisible();
   await region.focus();

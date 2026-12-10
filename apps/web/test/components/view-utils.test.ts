@@ -209,7 +209,7 @@ describe("packLead (the line under a pack's page title)", () => {
   it("uses the pack's own words for people, never the assistant-facing description", () => {
     expect(packLead(recipesPack)).toBe("Dishes you cook or want to try, with your own tweaks and ratings.");
     expect(packLead(relationshipsPack)).toBe(
-      "The people in your life: who they are, what they told you, and what you said you would do.",
+      "Remember what matters to the people you care about, and keep the small promises you make them.",
     );
     for (const pack of [recipesPack, relationshipsPack]) {
       expect(packLead(pack)).not.toBe(userFacingDescription(pack.description));

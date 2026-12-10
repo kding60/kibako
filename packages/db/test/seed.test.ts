@@ -110,6 +110,7 @@ describe("seedDemo", () => {
     const byName = Object.fromEntries(rows.map((r) => [r.name, r]));
     expect(byName["Priya Raman"]?.follow_ups).toEqual([
       { what: "Send her the ultra training plan", due: "2026-12-04", done: false, created: "2026-10-12" },
+      { what: "Ask how Mira is settling in at school", done: false, created: "2026-11-08" },
     ]);
     expect(byName["Marcus Lee"]?.follow_ups).toMatchObject([{ due: "2026-12-11", done: false }]);
     expect(byName["Sarah Jenkins"]?.follow_ups).toEqual([
@@ -120,15 +121,20 @@ describe("seedDemo", () => {
     expect(withEmail.sort()).toEqual([
       "Dev Kapoor",
       "Elena García",
-      "Lukas Weber",
-      "Marcus Lee",
       "Nora Lindqvist",
       "Sam Rivera",
       "Sarah Jenkins",
     ]);
-    expect(byName["Marcus Lee"]?.links).toEqual([
-      { label: "LinkedIn", url: "https://www.linkedin.com/in/marcus-lee-example" },
+    expect(byName["Lukas Weber"]?.links).toEqual([
+      { label: "SoundCloud", url: "https://soundcloud.com/lukas-weber-example" },
     ]);
+    // Mostly friends and family, never a sales pipeline (2026-12-09).
+    const types = await t.ownerDb.execute(
+      sql`select data->>'relationship_type' as type from records where pack_type = 'relationships'`,
+    );
+    const kinds = rowsOf<{ type: string }>(types).map((r) => r.type);
+    expect(kinds).not.toContain("client");
+    expect(kinds.filter((k) => k === "friend" || k === "family").length).toBeGreaterThan(kinds.length / 2);
   });
 
   it("is idempotent: a second run with the same email changes nothing", async () => {

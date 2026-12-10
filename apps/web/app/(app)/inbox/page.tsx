@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils";
 import { resolveFormSections } from "@/lib/view-utils/form-layout";
 import { OPERATION_LABEL, PENDING_REASON } from "@/lib/view-utils/pending";
 import { unwrap } from "@/lib/view-utils/result";
-import { properties } from "@/lib/view-utils/schema-form";
+import { fieldLabels, properties } from "@/lib/view-utils/schema-form";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Inbox" };
@@ -270,6 +270,7 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
               diff={item.diff}
               variant={item.operation === "create" ? "new" : "changes"}
               order={order}
+              labels={schema ? fieldLabels(schema) : undefined}
             />
           )}
         </InboxItemActions>

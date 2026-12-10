@@ -478,7 +478,7 @@ describe("CardRenderer with the pack designs", () => {
         }}
       />,
     );
-    const due = screen.getByText("Follow up: Send the article · was due 2 days ago");
+    const due = screen.getByText("Send the article · was due 2 days ago");
     expect(due.closest("li")?.className).toContain("text-pending-foreground");
   });
 

@@ -154,11 +154,14 @@ export function DiffView({
   className,
   variant = "changes",
   order,
+  labels,
 }: {
   diff: DiffEntry[];
   className?: string;
   variant?: "changes" | "new";
   order?: string[];
+  /** Top-level field labels from the pack schema (`fieldLabels`); else derived from the key. */
+  labels?: Record<string, string> | undefined;
 }) {
   if (diff.length === 0) return <p className="text-muted-foreground">No field changes.</p>;
   const rank = (path: string) => {
@@ -184,7 +187,7 @@ export function DiffView({
         return (
           <div key={d.path} className="contents">
             <dt className="pt-0.5 text-muted-foreground max-sm:mt-2 max-sm:text-xs">
-              {pointerLabel(d.path)}
+              {pointerLabel(d.path, labels)}
             </dt>
             <dd className="flex min-w-0 flex-col items-start gap-1">
               {before !== "" ? (

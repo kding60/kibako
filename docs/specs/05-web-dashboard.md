@@ -328,3 +328,10 @@ From the reviewer's re-check of round 3. Supersedes round 3's breakpoint and the
 - New routes: `GET /demo` (entry), `/demo/unavailable` (rate-limited / not set up). "Look around the demo" on sign-in and sign-up (a plain `<a rel="nofollow">`, never prefetched).
 - App layout for a demo session: `DemoBanner` at the top of the paper, `DemoProvider` (the one dialog), robots `noindex`, sidebar "Sign out" reads "Exit demo".
 - Every write control stays visible and goes through `useDemo()`: `guard(fn)` for buttons and switches, `guardLink` for Edit / Add links, `refused(error)` for a `READ_ONLY_DEMO` that comes back from the server anyway (record edit, photo upload, new record, checklist, link-preview refresh, inbox, settings, customize view). Inbox keyboard shortcuts click the same guarded buttons. Settings render as they are; their controls prompt.
+
+## Change (2026-12-09): Home "Coming up"; People wording
+
+- Home's highlights column is headed **"Coming up"** (was "Worth a look"): over people it read as "people worth your attention". Same rules, data and layout.
+- The People pack's user-facing wording changed (spec 01, "Change (2026-12-09)"): "Things you said you'd do", "Conversations", "Ways to reach them", no "Follow up:" prefix on signal lines. Tests and the e2e smoke follow the new names.
+- Field names in the Inbox and History diffs and in the activity feed come from the pack schema's titles (`fieldLabels`). Home and Activity read them with `loadFieldLabels` (cached `loadPackSchema` per pack) inside their existing tenant batch; History reads the record's pack schema in parallel with its revisions.
+- README screenshots retaken (all 13, light and dark) on the new demo set.

@@ -67,7 +67,7 @@ describe("resolveFormSections", () => {
 
   it("links a list shortcut to its section", () => {
     expect(editListHref("r1", "data.touchpoints", personSections)).toBe(
-      "/records/r1/edit?section=touchpoints&add=%2Ftouchpoints",
+      "/records/r1/edit?section=conversations&add=%2Ftouchpoints",
     );
   });
 
@@ -178,14 +178,14 @@ describe("full form (edit page)", () => {
       <SchemaForm
         schema={personSchema}
         sections={personSections}
-        only="touchpoints"
+        only="conversations"
         index
         initialValues={sarah}
         submitLabel="Save changes"
         onSubmit={vi.fn()}
       />,
     );
-    expect(screen.getByRole("button", { name: "Add touchpoint" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add conversation" })).toBeInTheDocument();
     expect(screen.queryByLabelText(/^Name/)).not.toBeInTheDocument();
     expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
   });

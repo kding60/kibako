@@ -1,5 +1,6 @@
 import "server-only";
 import { cache } from "react";
+import { fieldLabels } from "@/lib/view-utils/schema-form";
 import { getServices } from "./container.ts";
 import type { SessionUser } from "./session.ts";
 
@@ -47,4 +48,21 @@ export function loadPackView(user: Pick<SessionUser, "id" | "readOnly">, packTyp
 
 export function loadPackSchema(user: Pick<SessionUser, "id" | "readOnly">, packType: string) {
   return cachedPackSchema(user.id, user.readOnly, packType);
+}
+
+/**
+ * Field labels per pack (`fieldLabels`: schema titles included), for views that only hold field names:
+ * the activity feed. A pack whose schema cannot be read falls back to labels derived from the keys.
+ */
+export async function loadFieldLabels(
+  user: Pick<SessionUser, "id" | "readOnly">,
+  packTypes: readonly string[],
+): Promise<Record<string, Record<string, string>>> {
+  const entries = await Promise.all(
+    packTypes.map(async (type) => {
+      const r = await loadPackSchema(user, type);
+      return [type, r.ok ? fieldLabels(r.value.schema) : {}] as const;
+    }),
+  );
+  return Object.fromEntries(entries);
 }
