@@ -3,7 +3,8 @@ import { DemoProvider } from "@/components/app/demo";
 import { DemoBanner } from "@/components/app/demo-banner";
 import { MobileNav } from "@/components/app/mobile-nav";
 import { BrandMark, Sidebar } from "@/components/app/sidebar";
-import { getServices } from "@/lib/server/container";
+import { withTenantBatch } from "@/lib/server/db";
+import { loadCountsByPack, loadPackSettings, loadPendingCount } from "@/lib/server/reads";
 import { getSessionUser, requireUser } from "@/lib/server/session";
 import { unwrap } from "@/lib/view-utils/result";
 
@@ -18,12 +19,9 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const user = await requireUser();
-  const services = getServices(user);
-  const [settings, counts, pending] = await Promise.all([
-    services.packSettings.list(user.id),
-    services.records.countsByPack(user.id),
-    services.pending.countPending(user.id),
-  ]);
+  const [settings, counts, pending] = await withTenantBatch(user.id, () =>
+    Promise.all([loadPackSettings(user), loadCountsByPack(user), loadPendingCount(user)]),
+  );
   const countMap = unwrap(counts);
   const packs = unwrap(settings).packs.map((p) => ({
     type: p.packType,

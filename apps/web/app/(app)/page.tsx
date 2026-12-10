@@ -9,6 +9,8 @@ import { buttonVariants } from "@/components/ui/button";
 import { LineIcon } from "@/components/views/icons";
 import { RecordMark } from "@/components/views/record-mark";
 import { getServices } from "@/lib/server/container";
+import { withTenantBatch } from "@/lib/server/db";
+import { loadCountsByPack, loadPackSettings, loadPackView, loadPendingCount } from "@/lib/server/reads";
 import { requireUser } from "@/lib/server/session";
 import { getTimeZone } from "@/lib/server/time-zone";
 import { cn } from "@/lib/utils";
@@ -24,35 +26,42 @@ const PENDING_SHOWN = 4;
 export default async function HomePage() {
   const user = await requireUser();
   const services = getServices(user);
-  const [settingsR, countsR, pendingR, pendingListR, activityR] = await Promise.all([
-    services.packSettings.list(user.id),
-    services.records.countsByPack(user.id),
-    services.pending.countPending(user.id),
-    services.pending.list(user.id, { status: "pending", limit: PENDING_SHOWN }),
-    services.history.recentActivity(user.id, 10),
-  ]);
-  const packs = unwrap(settingsR).packs;
-  const counts = unwrap(countsR);
-  const pending = unwrap(pendingR);
-  const waiting = unwrap(pendingListR).items;
-  const activity = unwrap(activityR).items;
+  const { packs, counts, pending, waiting, activity, timeZone, sources } = await withTenantBatch(
+    user.id,
+    async () => {
+      const [settingsR, countsR, pendingR, pendingListR, activityR, timeZone] = await Promise.all([
+        loadPackSettings(user),
+        loadCountsByPack(user),
+        loadPendingCount(user),
+        services.pending.list(user.id, { status: "pending", limit: PENDING_SHOWN }),
+        services.history.recentActivity(user.id, 10),
+        getTimeZone(),
+      ]);
+      const packs = unwrap(settingsR).packs;
+      const counts = unwrap(countsR);
+      const pending = unwrap(pendingR);
+      const waiting = unwrap(pendingListR).items;
+      const activity = unwrap(activityR).items;
+      // "Worth a look": each enabled pack's own `collection.highlights` rules (Relationships: follow-ups
+      // overdue or due this week, birthdays in the next two), over every active record of the pack, with
+      // "today" in the viewer's zone.
+      const sources = await Promise.all(
+        packs
+          .filter((p) => p.enabled && (counts[p.packType] ?? 0) > 0)
+          .map(async (p) => {
+            const { view } = unwrap(await loadPackView(user, p.packType));
+            const rules = view.collection.highlights?.rules;
+            const records = rules ? unwrap(await services.records.listActive(user.id, p.packType)).items : [];
+            return { packType: p.packType, cards: view.collection.cards, rules, records };
+          }),
+      );
+      return { packs, counts, pending, waiting, activity, timeZone, sources };
+    },
+  );
   const packMap = Object.fromEntries(
     packs.map((p) => [p.packType, { displayName: p.displayName, icon: p.icon }]),
   );
-  // "Worth a look": each enabled pack's own `collection.highlights` rules (Relationships: follow-ups
-  // overdue or due this week, birthdays in the next two), over every active record of the pack, with
-  // "today" in the viewer's zone.
-  const clock = { now: new Date(), timeZone: await getTimeZone() };
-  const sources = await Promise.all(
-    packs
-      .filter((p) => p.enabled && (counts[p.packType] ?? 0) > 0)
-      .map(async (p) => {
-        const { view } = unwrap(await services.views.getView(user.id, p.packType));
-        const rules = view.collection.highlights?.rules;
-        const records = rules ? unwrap(await services.records.listActive(user.id, p.packType)).items : [];
-        return { packType: p.packType, cards: view.collection.cards, rules, records };
-      }),
-  );
+  const clock = { now: new Date(), timeZone };
   const highlights = collectHighlights(sources, clock, 6);
   const cardsOf = Object.fromEntries(sources.map((s) => [s.packType, s.cards]));
   const total = packs.reduce((n, p) => n + (counts[p.packType] ?? 0), 0);

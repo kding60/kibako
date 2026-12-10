@@ -3,23 +3,25 @@
 // the write path uses to find photos in record data (pack-agnostic: no pack is named here).
 import { z } from "zod";
 import { escapePointerToken, isPlainObject } from "../json.ts";
+import {
+  LEGACY_PHOTO_SRC_PATTERN,
+  MEDIA_SRC_PATTERN,
+  mediaIdOf,
+  PHOTO_SRC_PATTERN,
+  type PhotoValue,
+  readPhoto,
+  readRenderablePhoto,
+} from "./photo-read.ts";
 
-/**
- * An uploaded photo (spec 07): `/media/<uuid>`, served by the app's authenticated media route. The
- * id is a lowercase canonical UUID; nothing else (no query, fragment, `..`, host) can get through.
- */
-export const MEDIA_SRC_PATTERN = /^\/media\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
-
-/**
- * Legacy bundled demo photo path (`/recipe-photos/<file>.jpg`, 2026-12-07). Still accepted in stored
- * data so databases seeded before uploads keep validating, but inert (spec 07 D9): renderers ignore
- * it and no write may introduce one.
- */
-export const LEGACY_PHOTO_SRC_PATTERN =
-  /^\/recipe-photos\/[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?\.(?:jpg|jpeg|png|webp)$/;
-
-/** Every `src` a stored photo may have: an uploaded photo, or an inert legacy path. */
-export const PHOTO_SRC_PATTERN = new RegExp(`${MEDIA_SRC_PATTERN.source}|${LEGACY_PHOTO_SRC_PATTERN.source}`);
+export {
+  LEGACY_PHOTO_SRC_PATTERN,
+  MEDIA_SRC_PATTERN,
+  mediaIdOf,
+  PHOTO_SRC_PATTERN,
+  type PhotoValue,
+  readPhoto,
+  readRenderablePhoto,
+};
 
 const httpUrl = z.url({ protocol: /^https?$/, error: "Use an http:// or https:// URL" });
 
@@ -59,25 +61,6 @@ export const photoValueSchema = z.strictObject({
    */
   origin: z.literal("source_link").optional().describe("Set by the server only."),
 });
-
-export type PhotoValue = z.infer<typeof photoValueSchema>;
-
-/** The stored value as a photo (uploaded or legacy), or undefined when it is not a valid one. Never throws. */
-export function readPhoto(value: unknown): PhotoValue | undefined {
-  const parsed = photoValueSchema.safeParse(value);
-  return parsed.success ? parsed.data : undefined;
-}
-
-/** The media id of an uploaded photo's `src`, else undefined (legacy paths and anything else). */
-export function mediaIdOf(src: string): string | undefined {
-  return MEDIA_SRC_PATTERN.exec(src)?.[1];
-}
-
-/** A photo a page can show: an uploaded one. Legacy bundled paths are no longer served (spec 07 D9). */
-export function readRenderablePhoto(value: unknown): PhotoValue | undefined {
-  const photo = readPhoto(value);
-  return photo && mediaIdOf(photo.src) ? photo : undefined;
-}
 
 export interface FoundPhoto {
   /** JSON Pointer into the record data, e.g. "/photo". */

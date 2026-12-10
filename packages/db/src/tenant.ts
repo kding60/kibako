@@ -35,8 +35,11 @@ export function assertValidUserId(userId: unknown): asserts userId is string {
 export async function withTenant<T>(db: Db, userId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
   assertValidUserId(userId);
   return db.transaction(async (tx) => {
-    await tx.execute(sql`set local role app_user`);
-    await tx.execute(sql`select set_config('app.current_user_id', ${userId}, true)`);
+    // One round-trip for both transaction-local GUCs (equivalent to `SET LOCAL ROLE app_user` +
+    // `set_config('app.current_user_id', userId, true)`).
+    await tx.execute(
+      sql`select set_config('role', 'app_user', true), set_config('app.current_user_id', ${userId}, true)`,
+    );
     return fn(tx);
   });
 }

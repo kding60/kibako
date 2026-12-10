@@ -7,7 +7,9 @@ import { PageHeader } from "@/components/app/page-header";
 import { StorageSettings } from "@/components/app/storage-settings";
 import { usageDto } from "@/lib/media/messages";
 import { getMediaService, getServices } from "@/lib/server/container";
+import { withTenantBatch } from "@/lib/server/db";
 import { getEnv } from "@/lib/server/env";
+import { loadPackSettings } from "@/lib/server/reads";
 import { requireUser, type SessionUser } from "@/lib/server/session";
 import { packLead } from "@/lib/view-utils/format";
 import { unwrap } from "@/lib/view-utils/result";
@@ -18,12 +20,10 @@ export const metadata: Metadata = { title: "Settings" };
 export default async function SettingsPage() {
   const user = await requireUser();
   const services = getServices(user);
-  const [packsR, settingsR] = await Promise.all([
-    services.packSettings.list(user.id),
-    services.userSettings.get(user.id),
-  ]);
+  const [packsR, settingsR, storage] = await withTenantBatch(user.id, () =>
+    Promise.all([loadPackSettings(user), services.userSettings.get(user.id), loadStorage(user)]),
+  );
   const packs = unwrap(packsR).packs;
-  const storage = await loadStorage(user);
   const settings = unwrap(settingsR);
   const endpoint = `${getEnv().APP_URL}/api/mcp`;
 

@@ -1,6 +1,7 @@
 // ActionHandler (spec 05 §3): turns a ViewAction into side effects through injected dependencies,
 // so the logic is testable and the renderers stay pure.
-import { getField, type ViewAction } from "@core/domain";
+import type { ViewAction } from "@core/domain";
+import { getField } from "@core/domain/client";
 import { scalarText } from "@/lib/view-utils/format";
 import { safeHref } from "@/lib/view-utils/links";
 import { defaultDetailHref, type ViewRecord } from "./types";

@@ -1,6 +1,7 @@
 // Uploaded photo URLs (spec 07 §4.3): a record stores `/media/<id>`; the browser asks for one of the
 // three stored sizes, `?size=s|m|l` (480 / 1200 / 1600 px wide, never enlarged).
-import { MEDIA_SIZES, MEDIA_WIDTHS, type MediaSize } from "@core/domain";
+import type { MediaSize } from "@core/domain";
+import { MEDIA_SIZES, MEDIA_WIDTHS } from "@core/domain/client";
 
 export function mediaUrl(src: string, size: MediaSize): string {
   return `${src}?size=${size}`;

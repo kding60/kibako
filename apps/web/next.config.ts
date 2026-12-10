@@ -50,6 +50,9 @@ const nextConfig: NextConfig = {
   // The image optimizer is not used: uploaded photos are stored in three sizes and drawn with a plain
   // <img srcset> from /media/<id> (spec 07). Empty patterns: /_next/image serves nothing.
   images: { localPatterns: [], remotePatterns: [] },
+  experimental: {
+    optimizePackageImports: ["lucide-react", "@base-ui/react"],
+  },
   async headers() {
     return [{ source: "/:path*", headers: SECURITY_HEADERS }];
   },

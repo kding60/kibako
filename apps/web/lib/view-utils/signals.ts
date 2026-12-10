@@ -13,4 +13,4 @@ export {
   type Signal,
   type SignalClock,
   type SignalRecord,
-} from "@core/domain";
+} from "@core/domain/client";

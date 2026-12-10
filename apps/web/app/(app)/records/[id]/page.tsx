@@ -1,8 +1,9 @@
-import { ChevronLeftIcon, InboxIcon } from "lucide-react";
+import { InboxIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { cache } from "react";
 import { AddEntryButton } from "@/components/app/add-entry-button";
+import { BackLink } from "@/components/app/back-link";
 import { Provenance } from "@/components/app/provenance";
 import { RecordNotFoundMessage } from "@/components/app/record-not-found";
 import { RecordToolbar } from "@/components/app/record-toolbar";
@@ -12,6 +13,8 @@ import { RecordMark } from "@/components/views/record-mark";
 import { refreshLinkPreviewAction } from "@/lib/actions/link-previews";
 import { patchFieldAction } from "@/lib/actions/records";
 import { getLinkPreviewService, getServices } from "@/lib/server/container";
+import { withTenantBatch } from "@/lib/server/db";
+import { loadPackSchema, loadPackView } from "@/lib/server/reads";
 import { requireUser } from "@/lib/server/session";
 import { getTimeZone } from "@/lib/server/time-zone";
 import { coverFace } from "@/lib/view-utils/card";
@@ -36,7 +39,6 @@ export async function generateMetadata({ params }: PageProps<"/records/[id]">): 
 export default async function RecordPage({ params }: PageProps<"/records/[id]">) {
   const { id } = await params;
   const { user, recordR } = await loadRecord(id);
-  const services = getServices(user);
   if (!recordR.ok) {
     if (recordR.error.code === "NOT_FOUND") {
       // Rendered inline, not via notFound(): see RecordNotFoundMessage (HTML must carry the text).
@@ -46,18 +48,21 @@ export default async function RecordPage({ params }: PageProps<"/records/[id]">)
     return null;
   }
   const record = recordR.value;
-  const [viewR, schemaR, previewR] = await Promise.all([
-    services.views.getView(user.id, record.packType),
-    services.records.getSchema(user.id, record.packType),
-    // The stored preview of the source link (spec 08): a read, never a fetch.
-    getLinkPreviewService(user).get(user.id, record.id),
-  ]);
+  const [viewR, schemaR, previewR, timeZone] = await withTenantBatch(user.id, () =>
+    Promise.all([
+      loadPackView(user, record.packType),
+      loadPackSchema(user, record.packType),
+      // The stored preview of the source link (spec 08): a read, never a fetch.
+      getLinkPreviewService(user).get(user.id, record.id),
+      getTimeZone(),
+    ]),
+  );
   const linkPreview = previewR.ok ? previewR.value : null;
   const { view } = unwrap(viewR);
   const schema = unwrap(schemaR);
   const latest = record.recentRevisions[0];
   // "Today" for the strip, due dates and the timeline is the viewer's calendar day.
-  const clock = { now: new Date(), timeZone: await getTimeZone() };
+  const clock = { now: new Date(), timeZone };
   const pendingCount = record.pendingChanges.length;
   // The card's "why now" lines (an overdue follow-up) lead the detail page too.
   // Only the ones with a tone: neutral lines restate what the page below already shows.
@@ -129,15 +134,7 @@ export default async function RecordPage({ params }: PageProps<"/records/[id]">)
         addEntry={addEntry}
         now={clock.now}
         timeZone={clock.timeZone}
-        meta={
-          <Link
-            href={`/packs/${record.packType}`}
-            className="-my-1 inline-flex min-h-8 items-center gap-1 rounded-sm outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <ChevronLeftIcon aria-hidden className="-ml-1 size-4" />
-            {schema.display_name}
-          </Link>
-        }
+        meta={<BackLink href={`/packs/${record.packType}`}>{schema.display_name}</BackLink>}
         // Who touched the record last: the dashboard's promise is that every change is attributed.
         footer={
           <p className="flex flex-wrap items-baseline gap-x-6 gap-y-1">

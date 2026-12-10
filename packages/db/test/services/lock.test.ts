@@ -74,7 +74,9 @@ describe("lockById issues SELECT … FOR UPDATE", () => {
       expect((await run()).ok, name).toBe(true);
       expect(lockQueries(), name).toHaveLength(1);
       // The lock is taken after the tenant role switch, i.e. inside the RLS-scoped transaction.
-      const roleAt = queries.findIndex((q) => q.includes("set local role app_user"));
+      const roleAt = queries.findIndex(
+        (q) => q.includes("set_config('role', 'app_user', true)") || q.includes("set local role app_user"),
+      );
       const lockAt = queries.findIndex((q) => /for update$/i.test(q.trim()));
       expect(roleAt, name).toBeGreaterThanOrEqual(0);
       expect(lockAt, name).toBeGreaterThan(roleAt);

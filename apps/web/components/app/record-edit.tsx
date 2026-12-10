@@ -1,6 +1,5 @@
 "use client";
 
-import { ChevronLeftIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
@@ -10,6 +9,7 @@ import type { FieldError } from "@/lib/actions/result";
 import { useMountedRef } from "@/lib/use-mounted";
 import type { FormSectionModel } from "@/lib/view-utils/form-layout";
 import { type SchemaNode, topLevelMergePatch } from "@/lib/view-utils/schema-form";
+import { BackLink } from "./back-link";
 import { useConfirm } from "./confirm-dialog";
 import { useDemo } from "./demo";
 import { SchemaForm, type SchemaFormProps } from "./schema-form";
@@ -110,13 +110,7 @@ export function EditRecordForm({
   return (
     <section aria-labelledby="edit-heading">
       <header className="mb-8 border-rule border-b pb-5">
-        <Link
-          href={recordHref}
-          className="-my-1 inline-flex min-h-8 items-center gap-1 rounded-sm text-muted-foreground text-sm outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <ChevronLeftIcon aria-hidden className="-ml-1 size-4" />
-          {title}
-        </Link>
+        <BackLink href={recordHref}>{title}</BackLink>
         <h1 ref={heading} tabIndex={-1} id="edit-heading" className="t-page mt-2 outline-none">
           {onlySection ? `${title}: ${onlySection.title.toLowerCase()}` : `Edit ${title}`}
         </h1>

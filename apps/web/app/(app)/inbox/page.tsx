@@ -15,6 +15,8 @@ import { RelativeTime } from "@/components/app/relative-time";
 import { buttonVariants } from "@/components/ui/button";
 import { RecordMark } from "@/components/views/record-mark";
 import { getServices } from "@/lib/server/container";
+import { withTenantBatch } from "@/lib/server/db";
+import { loadPackSchema, loadPackSettings, loadPackView } from "@/lib/server/reads";
 import { requireUser } from "@/lib/server/session";
 import { cn } from "@/lib/utils";
 import { resolveFormSections } from "@/lib/view-utils/form-layout";
@@ -43,16 +45,31 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
   const services = getServices(user);
   const sp = await searchParams;
   const requested = Array.isArray(sp.item) ? sp.item[0] : sp.item;
-  const [pendingR, settingsR] = await Promise.all([
-    services.pending.list(user.id, { status: "pending", limit: 200 }),
-    services.packSettings.list(user.id),
-  ]);
-  const items = [...unwrap(pendingR).items].sort(
-    (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
-  );
-  const packs = unwrap(settingsR).packs;
+  const { items, packs, index, item, schemaR, viewR } = await withTenantBatch(user.id, async () => {
+    const [pendingR, settingsR] = await Promise.all([
+      services.pending.list(user.id, { status: "pending", limit: 200 }),
+      loadPackSettings(user),
+    ]);
+    const items = [...unwrap(pendingR).items].sort(
+      (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+    );
+    const packs = unwrap(settingsR).packs;
+    if (items.length === 0) {
+      return { items, packs, index: 0, item: null, schemaR: null, viewR: null } as const;
+    }
+    const index = Math.max(
+      0,
+      items.findIndex((i) => i.id === requested),
+    );
+    const item = items[index] as PendingChangeView;
+    const [schemaR, viewR] = await Promise.all([
+      loadPackSchema(user, item.packType),
+      loadPackView(user, item.packType),
+    ]);
+    return { items, packs, index, item, schemaR, viewR } as const;
+  });
 
-  if (items.length === 0) {
+  if (!item || !schemaR || !viewR) {
     return (
       <div>
         <PageHeader
@@ -75,20 +92,11 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
     );
   }
 
-  const index = Math.max(
-    0,
-    items.findIndex((i) => i.id === requested),
-  );
-  const item = items[index] as PendingChangeView;
   const prev = items[index - 1];
   const next = items[index + 1];
   // After a decision: the next change, else the one before, else the (now empty) Inbox.
   const after = next ?? prev;
   const pack = packs.find((p) => p.packType === item.packType);
-  const [schemaR, viewR] = await Promise.all([
-    services.records.getSchema(user.id, item.packType),
-    services.views.getView(user.id, item.packType),
-  ]);
   const schema: PackSchema["schema"] | null = schemaR.ok ? schemaR.value.schema : null;
   const view = viewR.ok ? viewR.value.view : null;
   // "Edit & approve" uses the pack's form layout, like the edit page: same sections, and fields
@@ -278,6 +286,7 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
       <PageHeader
         title="Inbox"
         count={items.length}
+        countLabel={items.length === 1 ? "change" : "changes"}
         description="Changes your assistant suggested. Nothing here is saved until you approve it."
       />
       <InboxKeys

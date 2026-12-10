@@ -1,11 +1,11 @@
 "use client";
 
-import { MEDIA_SRC_PATTERN } from "@core/domain";
+import { MEDIA_SRC_PATTERN } from "@core/domain/client";
 import { CameraIcon, CircleAlertIcon, ImagePlusIcon } from "lucide-react";
 import Link from "next/link";
 import { createContext, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { discardUpload, prepareImage, uploadPhoto } from "@/lib/media/client";
+import type { discardUpload, prepareImage, UploadHandle, uploadPhoto } from "@/lib/media/client";
 import { formatUsage, type MediaUsageDto, storageFullMessage } from "@/lib/media/messages";
 import { mediaUrl } from "@/lib/media/urls";
 import { useImageFailure } from "@/lib/media/use-image-failure";
@@ -80,9 +80,35 @@ export function PhotoField({
 }) {
   const id = useId();
   const photo = asPhoto(value);
-  const prepare = options.prepare ?? prepareImage;
-  const upload = options.upload ?? uploadPhoto;
-  const discard = options.discard ?? discardUpload;
+  const prepare: typeof prepareImage =
+    options.prepare ?? (async (file) => (await import("@/lib/media/client")).prepareImage(file));
+  const upload: typeof uploadPhoto =
+    options.upload ??
+    ((blob, onProgress): UploadHandle => {
+      let aborted = false;
+      let inner: UploadHandle | null = null;
+      const done = import("@/lib/media/client").then((m) => {
+        if (aborted)
+          return {
+            ok: false as const,
+            error: { code: "BAD_REQUEST" as const, message: "Upload cancelled." },
+          };
+        inner = m.uploadPhoto(blob, onProgress);
+        return inner.done;
+      });
+      return {
+        done,
+        abort: () => {
+          aborted = true;
+          inner?.abort();
+        },
+      };
+    });
+  const discard: typeof discardUpload =
+    options.discard ??
+    ((src) => {
+      void import("@/lib/media/client").then((m) => m.discardUpload(src));
+    });
   const demo = useDemo();
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [problem, setProblem] = useState<string | null>(null);

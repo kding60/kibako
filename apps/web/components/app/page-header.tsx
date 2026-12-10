@@ -5,6 +5,7 @@
 export function PageHeader({
   title,
   count,
+  countLabel,
   description,
   back,
   children,
@@ -12,11 +13,14 @@ export function PageHeader({
   title: React.ReactNode;
   /** Shown small beside the title ("Recipes 5"). */
   count?: number;
+  /** Screen-reader noun for `count` (defaults to "record" / "records"). */
+  countLabel?: string;
   description?: React.ReactNode;
   /** A link back to the parent, above the title (e.g. the record a history belongs to). */
   back?: React.ReactNode;
   children?: React.ReactNode;
 }) {
+  const noun = countLabel ?? (count === 1 ? "record" : "records");
   return (
     <header className="mb-8 border-rule border-b pb-5">
       {back ? <div className="mb-3 text-muted-foreground text-sm">{back}</div> : null}
@@ -28,7 +32,7 @@ export function PageHeader({
               <span className="tabular ml-3 font-normal font-sans text-lg text-muted-foreground tracking-normal">
                 <span className="sr-only">(</span>
                 {count}
-                <span className="sr-only"> records)</span>
+                <span className="sr-only"> {noun})</span>
               </span>
             ) : null}
           </h1>

@@ -1,4 +1,5 @@
-import { type BoardSpec, getField } from "@core/domain";
+import type { BoardSpec } from "@core/domain";
+import { getField } from "@core/domain/client";
 import { humanize } from "@/lib/view-utils/format";
 import { CardRenderer } from "./card-renderer";
 import type { CollectionProps } from "./registry";

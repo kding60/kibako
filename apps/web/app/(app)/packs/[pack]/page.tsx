@@ -13,7 +13,9 @@ import { SearchBox } from "@/components/app/search-box";
 import { buttonVariants } from "@/components/ui/button";
 import { availableLayouts, pickLayout } from "@/components/views/registry";
 import { getServices } from "@/lib/server/container";
+import { withTenantBatch } from "@/lib/server/db";
 import { photoOptionsFor } from "@/lib/server/photo-usage";
+import { loadPackSchema, loadPackView } from "@/lib/server/reads";
 import { requireUser } from "@/lib/server/session";
 import { getTimeZone } from "@/lib/server/time-zone";
 import { resolveFormSections } from "@/lib/view-utils/form-layout";
@@ -42,32 +44,57 @@ export default async function PackPage({ params, searchParams }: PageProps<"/pac
 
   const user = await requireUser();
   const services = getServices(user);
-  const schemaR = await services.records.getSchema(user.id, packType);
-  if (!schemaR.ok) {
-    if (schemaR.error.code === "UNKNOWN_PACK") notFound();
-    unwrap(schemaR);
+  const packDef = defaultPacks.find((p) => p.type === packType);
+  const loaded = await withTenantBatch(user.id, async () => {
+    const [schemaR, viewR, timeZone] = await Promise.all([
+      loadPackSchema(user, packType),
+      loadPackView(user, packType),
+      getTimeZone(),
+    ]);
+    if (!schemaR.ok) return { ok: false, schemaR } as const;
+    const schema = schemaR.value;
+    const { view, hasOverride, warnings } = unwrap(viewR);
+    const layouts = availableLayouts(view.collection);
+    const layout = pickLayout(view.collection, requestedLayout);
+    // Attention groups ("Follow-ups") must see everyone, not one 100-record page: the sectioned cards
+    // layout reads the whole pack (spec 05, 2026-12-07). Search and the other layouts page as before.
+    const sectioned = !query && layout === "cards" && !!view.collection.cards && !!view.collection.sections;
+    const [listR, photos] = await Promise.all([
+      query
+        ? services.records
+            .search(user.id, { packType, query, limit: 50 })
+            .then((r) =>
+              r.ok ? { ok: true as const, value: { items: r.value.records, nextCursor: null } } : r,
+            )
+        : sectioned
+          ? services.records
+              .listActive(user.id, packType)
+              .then((r) =>
+                r.ok ? { ok: true as const, value: { items: r.value.items, nextCursor: null } } : r,
+              )
+          : services.records.list(user.id, { packType, status: "active", limit: 100, cursor }),
+      schema.enabled ? photoOptionsFor(user, schema.schema) : Promise.resolve(undefined),
+    ]);
+    return {
+      ok: true,
+      schema,
+      view,
+      hasOverride,
+      warnings,
+      layouts,
+      layout,
+      listR,
+      photos,
+      timeZone,
+    } as const;
+  });
+  if (!loaded.ok) {
+    if (loaded.schemaR.error.code === "UNKNOWN_PACK") notFound();
+    unwrap(loaded.schemaR);
     return null;
   }
-  const schema = schemaR.value;
-  const [viewR, timeZone] = await Promise.all([services.views.getView(user.id, packType), getTimeZone()]);
-  const { view, hasOverride, warnings } = unwrap(viewR);
-  const layouts = availableLayouts(view.collection);
-  const layout = pickLayout(view.collection, requestedLayout);
-  // Attention groups ("Follow-ups") must see everyone, not one 100-record page: the sectioned cards
-  // layout reads the whole pack (spec 05, 2026-12-07). Search and the other layouts page as before.
-  const sectioned = !query && layout === "cards" && !!view.collection.cards && !!view.collection.sections;
-  const listR = query
-    ? await services.records
-        .search(user.id, { packType, query, limit: 50 })
-        .then((r) => (r.ok ? { ok: true as const, value: { items: r.value.records, nextCursor: null } } : r))
-    : sectioned
-      ? await services.records
-          .listActive(user.id, packType)
-          .then((r) => (r.ok ? { ok: true as const, value: { items: r.value.items, nextCursor: null } } : r))
-      : await services.records.list(user.id, { packType, status: "active", limit: 100, cursor });
+  const { schema, view, hasOverride, warnings, layouts, layout, listR, photos, timeZone } = loaded;
   const { items, nextCursor } = unwrap(listR);
-  const packDef = defaultPacks.find((p) => p.type === packType);
-  const photos = schema.enabled ? await photoOptionsFor(user, schema.schema) : undefined;
   const baseView = packDef?.view ?? view;
   const basePath = `/packs/${packType}`;
   // Only what the collection reads travels to the browser (a long touchpoint log goes as its dates).

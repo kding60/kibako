@@ -43,13 +43,17 @@ function ensureRuntimeRoleSafe(db: Db): Promise<void> {
   return roleCheck;
 }
 
+export interface BatchableUnitOfWork extends UnitOfWork {
+  batchForTenant<T>(userId: string, fn: () => Promise<T>): Promise<T>;
+}
+
 /**
  * A UnitOfWork that awaits a one-time precondition before the first tenant transaction.
  * Exported for tests; the app uses `getAppUnitOfWork()`.
  */
 export class GuardedUnitOfWork implements UnitOfWork {
   constructor(
-    private readonly inner: UnitOfWork,
+    private readonly inner: UnitOfWork & Partial<BatchableUnitOfWork>,
     private readonly guard: () => Promise<void>,
   ) {}
 
@@ -57,14 +61,27 @@ export class GuardedUnitOfWork implements UnitOfWork {
     await this.guard();
     return this.inner.forTenant(userId, fn);
   }
+
+  async batchForTenant<T>(userId: string, fn: () => Promise<T>): Promise<T> {
+    await this.guard();
+    return this.inner.batchForTenant ? this.inner.batchForTenant(userId, fn) : fn();
+  }
 }
 
-let uow: UnitOfWork | undefined;
+let uow: GuardedUnitOfWork | undefined;
 
-export function getAppUnitOfWork(): UnitOfWork {
+export function getAppUnitOfWork(): GuardedUnitOfWork {
   if (!uow) {
     const db = getAppDb();
     uow = new GuardedUnitOfWork(new DrizzleUnitOfWork(db), () => ensureRuntimeRoleSafe(db));
   }
   return uow;
+}
+
+/**
+ * Runs multiple read-only service calls for `userId` inside a single tenant transaction,
+ * avoiding repeated `BEGIN` / `set_config` / `COMMIT` round-trips per page load.
+ */
+export function withTenantBatch<T>(userId: string, fn: () => Promise<T>): Promise<T> {
+  return getAppUnitOfWork().batchForTenant(userId, fn);
 }

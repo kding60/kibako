@@ -1,14 +1,19 @@
 import type { FieldDisplay, Renderer } from "@core/domain";
+import dynamic from "next/dynamic";
 import { BadgeField } from "./badge";
 import { CurrencyField } from "./currency";
 import { DateField } from "./date";
 import { DurationField } from "./duration";
 import { LinkField } from "./link";
-import { MarkdownField } from "./markdown";
 import { NumberField } from "./number";
 import { RatingField } from "./rating";
 import { TextField } from "./text";
 import type { FieldProps } from "./types";
+
+// Lazy-loaded so `react-markdown` (~190 KB) is not bundled into collection/card client chunks
+// unless a collection view actually renders a `markdown` field. Detail pages import `MarkdownField`
+// directly in the server-rendered `blocks/markdown.tsx`.
+const MarkdownField = dynamic(() => import("./markdown").then((m) => m.MarkdownField));
 
 /** Renderer used when the view does not name one: inferred from the value's type. */
 export function inferRenderer(value: unknown): Renderer {
