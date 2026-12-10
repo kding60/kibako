@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { InMemoryUnitOfWork } from "@core/domain/testing";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { principalFor } from "@/lib/server/principal";
 
 /**
  * Spec 09 D4/D5: every server action and every mutating route handler refuses a demo session, and
@@ -52,7 +53,7 @@ const { getServices } = await import("@/lib/server/container");
 let recordId = "";
 
 beforeAll(async () => {
-  const rw = getServices({ readOnly: false });
+  const rw = getServices(principalFor(false));
   const created = await rw.records.upsert(
     demoUser.id,
     { kind: "user", detail: "seed" },

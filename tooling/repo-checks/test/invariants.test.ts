@@ -88,3 +88,19 @@ describe("third-party deps stay in their adapter package", () => {
     expect(owners.filter((o) => o !== owner)).toEqual([]);
   });
 });
+
+describe("principals (spec 09 D4: write access comes from the session)", () => {
+  // `Principal` is branded, so literals don't compile; these are the only places allowed to mint one.
+  const MINTERS = [
+    /^apps\/web\/lib\/server\/(principal|session|reads|mcp-route|container)\.ts$/,
+    /^apps\/web\/app\/api\/cron\//,
+    /^apps\/web\/(test|e2e)\//,
+  ];
+  it("principalFor / SYSTEM_PRINCIPAL / READ_ONLY_PRINCIPAL are used only where access is already resolved", () => {
+    const offenders = grep(
+      walk("apps/web"),
+      /\b(principalFor|SYSTEM_PRINCIPAL|READ_ONLY_PRINCIPAL)\b/,
+    ).filter((f) => !MINTERS.some((re) => re.test(f)));
+    expect(offenders).toEqual([]);
+  });
+});

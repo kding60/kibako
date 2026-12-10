@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { fieldLabels } from "@/lib/view-utils/schema-form";
 import { getServices } from "./container.ts";
+import { principalFor } from "./principal.ts";
 import type { SessionUser } from "./session.ts";
 
 /**
@@ -11,23 +12,23 @@ import type { SessionUser } from "./session.ts";
  */
 
 const cachedPackSettings = cache((userId: string, readOnly: boolean) =>
-  getServices({ readOnly }).packSettings.list(userId),
+  getServices(principalFor(readOnly)).packSettings.list(userId),
 );
 
 const cachedCountsByPack = cache((userId: string, readOnly: boolean) =>
-  getServices({ readOnly }).records.countsByPack(userId),
+  getServices(principalFor(readOnly)).records.countsByPack(userId),
 );
 
 const cachedPendingCount = cache((userId: string, readOnly: boolean) =>
-  getServices({ readOnly }).pending.countPending(userId),
+  getServices(principalFor(readOnly)).pending.countPending(userId),
 );
 
 const cachedPackView = cache((userId: string, readOnly: boolean, packType: string) =>
-  getServices({ readOnly }).views.getView(userId, packType),
+  getServices(principalFor(readOnly)).views.getView(userId, packType),
 );
 
 const cachedPackSchema = cache((userId: string, readOnly: boolean, packType: string) =>
-  getServices({ readOnly }).records.getSchema(userId, packType),
+  getServices(principalFor(readOnly)).records.getSchema(userId, packType),
 );
 
 export function loadPackSettings(user: Pick<SessionUser, "id" | "readOnly">) {

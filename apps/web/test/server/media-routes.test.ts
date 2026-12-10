@@ -23,6 +23,7 @@ import {
   createServeHandler,
   createUploadHandler,
 } from "@/lib/server/media-routes";
+import { principalFor } from "@/lib/server/principal";
 
 const ORIGIN = "https://brain.example.com";
 
@@ -46,7 +47,7 @@ function setup(opts: { userId?: string | null; limits?: Partial<MediaLimits> } =
   });
   let current: string | null = opts.userId === undefined ? "alice" : opts.userId;
   const deps = {
-    getUser: async () => (current === null ? null : { id: current, readOnly: false }),
+    getUser: async () => (current === null ? null : { ...principalFor(false), id: current }),
     media: () => media,
     allowedOrigins: () => [ORIGIN],
   };

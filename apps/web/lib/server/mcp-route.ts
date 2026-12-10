@@ -4,6 +4,7 @@ import { type Auth, getAuth, mcpResourceUrl } from "./auth.ts";
 import { getServices } from "./container.ts";
 import { isReadOnlyUserId } from "./demo/service.ts";
 import { getEnv } from "./env.ts";
+import { principalFor } from "./principal.ts";
 
 /** OAuth client display names by client_id (bounded; names rarely change). */
 function clientNameLookup(auth: Auth): (clientId: string) => Promise<string | null> {
@@ -39,8 +40,8 @@ export function getMcpRoute(): ReturnType<typeof createMcpRouteHandler> {
       auth,
       resource: mcpResourceUrl(env.APP_URL),
       // A token's user is never a session: write access is decided per user (spec 09 D13).
-      services: getServices({ readOnly: false }),
-      readOnly: { services: getServices({ readOnly: true }), isReadOnlyUser: isReadOnlyUserId },
+      services: getServices(principalFor(false)),
+      readOnly: { services: getServices(principalFor(true)), isReadOnlyUser: isReadOnlyUserId },
       appUrl: env.APP_URL,
       oauthClientName: clientNameLookup(auth),
     });
