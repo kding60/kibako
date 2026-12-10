@@ -5,7 +5,9 @@ import { cache } from "react";
 import { EditRecordForm } from "@/components/app/record-edit";
 import { RecordNotFoundMessage } from "@/components/app/record-not-found";
 import { getServices } from "@/lib/server/container";
+import { withTenantBatch } from "@/lib/server/db";
 import { photoOptionsFor } from "@/lib/server/photo-usage";
+import { loadPackSchema, loadPackView } from "@/lib/server/reads";
 import { requireUser } from "@/lib/server/session";
 import { resolveFormSections } from "@/lib/view-utils/form-layout";
 import { unwrap } from "@/lib/view-utils/result";
@@ -44,16 +46,18 @@ export default async function EditRecordPage({ params, searchParams }: PageProps
   const record = recordR.value;
   // An archived record is restored from its page before it can be edited.
   if (record.status !== "active") redirect(`/records/${record.id}`);
-  const services = getServices(user);
-  const [viewR, schemaR] = await Promise.all([
-    services.views.getView(user.id, record.packType),
-    services.records.getSchema(user.id, record.packType),
-  ]);
-  const { view } = unwrap(viewR);
-  const schema = unwrap(schemaR);
   const packDef = defaultPacks.find((p) => p.type === record.packType);
+  const { view, schema, photos } = await withTenantBatch(user.id, async () => {
+    const [viewR, schemaR] = await Promise.all([
+      loadPackView(user, record.packType),
+      loadPackSchema(user, record.packType),
+    ]);
+    const { view } = unwrap(viewR);
+    const schema = unwrap(schemaR);
+    const photos = await photoOptionsFor(user, schema.schema);
+    return { view, schema, photos };
+  });
   const sections = resolveFormSections(schema.schema, view.form);
-  const photos = await photoOptionsFor(user, schema.schema);
   const section = param(sp.section);
   const only = sections.some((s) => s.id === section) ? section : undefined;
   // Only a list pointer ("/touchpoints") inside the section being edited.

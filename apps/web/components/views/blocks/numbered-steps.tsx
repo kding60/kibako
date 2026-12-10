@@ -1,6 +1,6 @@
 "use client";
 
-import { getField } from "@core/domain";
+import { getField } from "@core/domain/client";
 import { CheckIcon } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";

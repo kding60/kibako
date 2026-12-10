@@ -1,4 +1,5 @@
-import { getField, type ViewAction, type ViewElement } from "@core/domain";
+import type { ViewAction, ViewElement } from "@core/domain";
+import { getField } from "@core/domain/client";
 import { cn } from "@/lib/utils";
 import { factValue, initialsOf, tintStyle } from "@/lib/view-utils/card";
 import { formatNumber, humanize, scalarText, toFiniteNumber } from "@/lib/view-utils/format";

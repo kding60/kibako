@@ -1,4 +1,5 @@
-import { getField, type TimelineSpec } from "@core/domain";
+import type { TimelineSpec } from "@core/domain";
+import { getField } from "@core/domain/client";
 import { scalarText } from "@/lib/view-utils/format";
 import { sortRecords } from "@/lib/view-utils/sort";
 import { DateField } from "./fields/date";

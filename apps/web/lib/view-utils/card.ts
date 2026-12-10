@@ -1,13 +1,6 @@
 // Pure helpers for the card design (covers, avatars, joined subtitles, summed facts).
-import {
-  type CoverIcon,
-  type CoverSpec,
-  coverIcon,
-  coverPhoto,
-  getField,
-  type PhotoValue,
-  type SubtitleSpec,
-} from "@core/domain";
+import type { CoverIcon, CoverSpec, SubtitleSpec } from "@core/domain";
+import { coverIcon, coverPhoto, getField, type PhotoValue } from "@core/domain/client";
 import type { CSSProperties } from "react";
 import { scalarText, toFiniteNumber } from "./format";
 

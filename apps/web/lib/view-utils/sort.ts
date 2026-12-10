@@ -1,5 +1,5 @@
 // Client-side ordering for collection views. Missing values always sort last.
-import { getField } from "@core/domain";
+import { getField } from "@core/domain/client";
 import type { ViewRecord } from "@/components/views/types";
 import { dateSortKey } from "./dates";
 

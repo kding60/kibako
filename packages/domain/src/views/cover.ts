@@ -2,7 +2,7 @@
 // presentation logic, shared like the signals: a photo when the record has a valid one, else a
 // dish-type icon picked by the pack's declarative rules.
 import { getField } from "./get-field.ts";
-import { type PhotoValue, readRenderablePhoto } from "./photo.ts";
+import { type PhotoValue, readRenderablePhoto } from "./photo-read.ts";
 import type { CoverIcon, CoverSpec } from "./schema.ts";
 
 /** Lowercase, accents removed ("Ragù" → "ragu"), trimmed. */

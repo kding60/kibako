@@ -20,6 +20,9 @@ export function MobileNav({ children }: { children: React.ReactNode }) {
       <SheetContent
         side="left"
         showCloseButton={false}
+        onClick={(e) => {
+          if (e.target instanceof Element && e.target.closest("a[href]")) setOpen(false);
+        }}
         className="w-[min(20rem,86vw)] gap-0 overflow-y-auto border-sidebar-border bg-sidebar text-sidebar-foreground"
       >
         <SheetTitle className="sr-only">Menu</SheetTitle>

@@ -1,4 +1,5 @@
-import { type CardSpec, getField, type SectionsSpec } from "@core/domain";
+import type { CardSpec, SectionsSpec } from "@core/domain";
+import { getField } from "@core/domain/client";
 import { cn } from "@/lib/utils";
 import { subtitleText } from "@/lib/view-utils/card";
 import { scalarText } from "@/lib/view-utils/format";

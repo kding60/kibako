@@ -1,6 +1,7 @@
 "use client";
 
-import { getField, type TableSpec } from "@core/domain";
+import type { TableSpec } from "@core/domain";
+import { getField } from "@core/domain/client";
 import {
   type ColumnDef,
   createSortedRowModel,

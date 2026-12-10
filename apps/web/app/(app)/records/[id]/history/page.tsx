@@ -1,12 +1,12 @@
 import { diffData } from "@core/domain";
 import type { Metadata } from "next";
-import Link from "next/link";
-import { notFound } from "next/navigation";
 import { cache } from "react";
+import { BackLink } from "@/components/app/back-link";
 import { ClockTime } from "@/components/app/clock-time";
 import { DiffView } from "@/components/app/diff-view";
 import { PageHeader } from "@/components/app/page-header";
 import { Provenance } from "@/components/app/provenance";
+import { RecordNotFoundMessage } from "@/components/app/record-not-found";
 import { RelativeTime } from "@/components/app/relative-time";
 import { RevertButton } from "@/components/app/revert-button";
 import { Pill } from "@/components/views/fields/badge";
@@ -32,15 +32,22 @@ export async function generateMetadata({ params }: PageProps<"/records/[id]/hist
 export default async function HistoryPage({ params }: PageProps<"/records/[id]/history">) {
   const { id } = await params;
   const { user, recordR } = await loadRecord(id);
+  if (!recordR.ok) {
+    if (recordR.error.code === "NOT_FOUND") {
+      return <RecordNotFoundMessage pendingChangeId={recordR.error.pendingChanges?.[0]?.id} />;
+    }
+    unwrap(recordR);
+    return null;
+  }
   const services = getServices(user);
   const [historyR, timeZone] = await Promise.all([
     services.history.list(user.id, id, { limit: 200 }),
     getTimeZone(),
   ]);
-  if (!recordR.ok || !historyR.ok) {
-    const code = (!recordR.ok ? recordR.error : !historyR.ok ? historyR.error : null)?.code;
-    if (code === "NOT_FOUND") notFound();
-    unwrap(recordR);
+  if (!historyR.ok) {
+    if (historyR.error.code === "NOT_FOUND") {
+      return <RecordNotFoundMessage />;
+    }
     unwrap(historyR);
     return null;
   }
@@ -51,11 +58,7 @@ export default async function HistoryPage({ params }: PageProps<"/records/[id]/h
     <div>
       <PageHeader
         title="History"
-        back={
-          <Link href={`/records/${id}`} className="link hover:text-foreground">
-            {record.title}
-          </Link>
-        }
+        back={<BackLink href={`/records/${id}`}>{record.title}</BackLink>}
         description="Every change to this record, newest first. A revert can be undone too."
       />
       <ol className="-mt-8">

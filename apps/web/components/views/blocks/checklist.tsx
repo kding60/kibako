@@ -1,6 +1,6 @@
 "use client";
 
-import { dayPhrase, getField, relativeDays, todayNumber } from "@core/domain";
+import { dayPhrase, getField, relativeDays, todayNumber } from "@core/domain/client";
 import { CheckIcon } from "lucide-react";
 import { useId, useState, useTransition } from "react";
 import { toast } from "sonner";

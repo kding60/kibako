@@ -1,6 +1,7 @@
 // Photo uploads (spec 07): the wire shapes shared by the routes, server actions and the photo control,
 // and the one place that turns a domain MediaError into the words people read. Client-safe.
-import { MAX_UPLOAD_BYTES, type MediaError, type MediaUsage, type MediaUsageLevel } from "@core/domain";
+import type { MediaError, MediaUsage, MediaUsageLevel } from "@core/domain";
+import { MAX_UPLOAD_BYTES } from "@core/domain/client";
 
 /** `MediaUsage` as JSON (dates as ISO strings). */
 export interface MediaUsageDto {
