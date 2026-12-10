@@ -22,7 +22,7 @@ export async function createRecordAction(
   const user = await requireUser();
   const parsed = createInput.safeParse(input);
   if (!parsed.success) return badInput(parsed.error);
-  const result = await getServices().records.upsert(user.id, USER_ACTOR, {
+  const result = await getServices(user).records.upsert(user.id, USER_ACTOR, {
     packType: parsed.data.packType,
     data: parsed.data.data as JsonObject,
     allowDuplicate: parsed.data.allowDuplicate,
@@ -40,7 +40,7 @@ export async function updateRecordAction(
   const user = await requireUser();
   const parsed = updateInput.safeParse(input);
   if (!parsed.success) return badInput(parsed.error);
-  const result = await getServices().records.upsert(user.id, USER_ACTOR, {
+  const result = await getServices(user).records.upsert(user.id, USER_ACTOR, {
     packType: parsed.data.packType,
     id: parsed.data.id,
     data: parsed.data.patch as JsonObject,
@@ -69,7 +69,7 @@ export async function patchFieldAction(
   const parsed = patchInput.safeParse([recordId, fieldRef, value]);
   if (!parsed.success) return badInput(parsed.error);
   const [id, ref, val] = parsed.data;
-  const result = await getServices().records.patchField(user.id, USER_ACTOR, id, ref, val);
+  const result = await getServices(user).records.patchField(user.id, USER_ACTOR, id, ref, val);
   if (result.ok) revalidatePath("/", "layout");
   return mapResult(result, (v) => ({ revisionId: v.revisionId ?? null }));
 }
@@ -82,7 +82,7 @@ export async function archiveRecordAction(
   const user = await requireUser();
   const parsed = idInput.safeParse(input);
   if (!parsed.success) return badInput(parsed.error);
-  const result = await getServices().records.archive(user.id, USER_ACTOR, parsed.data.id);
+  const result = await getServices(user).records.archive(user.id, USER_ACTOR, parsed.data.id);
   if (result.ok) revalidatePath("/", "layout");
   return mapResult(result, (v) => ({ revisionId: v.revisionId ?? null }));
 }
@@ -93,7 +93,7 @@ export async function restoreRecordAction(
   const user = await requireUser();
   const parsed = idInput.safeParse(input);
   if (!parsed.success) return badInput(parsed.error);
-  const result = await getServices().records.restore(user.id, USER_ACTOR, parsed.data.id);
+  const result = await getServices(user).records.restore(user.id, USER_ACTOR, parsed.data.id);
   if (result.ok) revalidatePath("/", "layout");
   return mapResult(result, (v) => ({ revisionId: v.revisionId }));
 }

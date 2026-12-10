@@ -17,7 +17,10 @@ const DATA_DIR = process.env.E2E_PGLITE_DATA_DIR ?? join(tmpdir(), "kibako-e2e-p
 // Uploaded photos (spec 07): the local store in a scratch dir, never the repo's .data/media.
 const MEDIA_DIR = process.env.E2E_MEDIA_DIR ?? join(tmpdir(), "kibako-e2e-media");
 
-const env = {
+/** The public demo (spec 09): its account is seeded by e2e/demo.spec.ts before the journey. */
+export const E2E_DEMO_EMAIL = "e2e-demo@example.com";
+
+export const env = {
   NODE_ENV: "production",
   NEXT_DIST_DIR: ".next-e2e",
   DATABASE_URL: `postgres://app_user:app_user@127.0.0.1:${DB_PORT}/postgres`,
@@ -31,6 +34,7 @@ const env = {
   MEDIA_LOCAL_DIR: MEDIA_DIR,
   // Link previews fetch the open web (spec 08); the journey never depends on it.
   LINK_PREVIEWS: "off",
+  DEMO_ACCOUNT_EMAIL: E2E_DEMO_EMAIL,
 };
 
 export default defineConfig({

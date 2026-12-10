@@ -8,7 +8,7 @@ import { StorageSettings } from "@/components/app/storage-settings";
 import { usageDto } from "@/lib/media/messages";
 import { getMediaService, getServices } from "@/lib/server/container";
 import { getEnv } from "@/lib/server/env";
-import { requireUser } from "@/lib/server/session";
+import { requireUser, type SessionUser } from "@/lib/server/session";
 import { packLead } from "@/lib/view-utils/format";
 import { unwrap } from "@/lib/view-utils/result";
 
@@ -17,13 +17,13 @@ export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   const user = await requireUser();
-  const services = getServices();
+  const services = getServices(user);
   const [packsR, settingsR] = await Promise.all([
     services.packSettings.list(user.id),
     services.userSettings.get(user.id),
   ]);
   const packs = unwrap(packsR).packs;
-  const storage = await loadStorage(user.id);
+  const storage = await loadStorage(user);
   const settings = unwrap(settingsR);
   const endpoint = `${getEnv().APP_URL}/api/mcp`;
 
@@ -109,9 +109,9 @@ export default async function SettingsPage() {
 }
 
 /** Storage use and the largest photos (spec 07 §5); null when the media store is misconfigured. */
-async function loadStorage(userId: string) {
+async function loadStorage(user: SessionUser) {
   try {
-    const r = await getMediaService().storage(userId, 10);
+    const r = await getMediaService(user).storage(user.id, 10);
     if (!r.ok) return null;
     return {
       usage: usageDto(r.value.usage),

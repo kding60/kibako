@@ -42,3 +42,9 @@
 - **Security**: RLS + FORCE on every app table; runtime role non-bypass; app-level userId filter; Zod at every boundary; XSS (markdown, links, MCP HTML escaping); prototype-pollution guards in merge/path utils; auth on every server action and the MCP route; no data leaks in errors.
 - **Correctness**: write-policy truth table, merge-patch semantics, revision written for every state change, transactions atomic, pending approval re-merges on current data.
 - **Tests**: cover failure paths and isolation; would fail if the behavior regressed.
+
+## Addition (2026-12-08): public demo (spec 09)
+
+- Env: `DEMO_ACCOUNT_EMAIL` (optional, an email, lower-cased in `env.ts`). Unset = no demo.
+- A new server action or mutating route handler must be added to the tables in `apps/web/test/server/demo-read-only.test.ts` (refused, or exempt with a reason); the test discovers them from the source tree and fails otherwise. A new domain service method or repo method is refused for read-only principals until it is added to the read allowlists in `packages/domain/src/access/read-only.ts`.
+- Reviewer checklist addition: no write in a read path (the read-only repos throw on it), and a new write control in the UI goes through `useDemo()`.

@@ -26,7 +26,7 @@ import type {
 } from "../ports.ts";
 import { collectPhotos, mediaIdsIn } from "../views/photo.ts";
 import type { RecordService, WriteResult } from "./record-service.ts";
-import { err, ok, type Result, type ServiceError } from "./result.ts";
+import { err, ok, type ReadOnlyRefusal, type Result, type ServiceError } from "./result.ts";
 import { titleOf } from "./support.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -65,7 +65,9 @@ export type MediaError =
    */
   | { code: "QUOTA_EXCEEDED"; ceiling: "quota" | "held"; incomingBytes: number; usage: MediaUsage }
   | { code: "RATE_LIMITED"; retryAfterSeconds: number }
-  | { code: "NOT_FOUND"; id: string };
+  | { code: "NOT_FOUND"; id: string }
+  /** Read-only principal (spec 09). */
+  | ReadOnlyRefusal;
 
 export interface UploadedMedia {
   id: string;

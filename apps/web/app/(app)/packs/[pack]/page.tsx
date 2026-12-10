@@ -41,7 +41,7 @@ export default async function PackPage({ params, searchParams }: PageProps<"/pac
   const cursor = param(sp.cursor);
 
   const user = await requireUser();
-  const services = getServices();
+  const services = getServices(user);
   const schemaR = await services.records.getSchema(user.id, packType);
   if (!schemaR.ok) {
     if (schemaR.error.code === "UNKNOWN_PACK") notFound();
@@ -67,7 +67,7 @@ export default async function PackPage({ params, searchParams }: PageProps<"/pac
       : await services.records.list(user.id, { packType, status: "active", limit: 100, cursor });
   const { items, nextCursor } = unwrap(listR);
   const packDef = defaultPacks.find((p) => p.type === packType);
-  const photos = schema.enabled ? await photoOptionsFor(user.id, schema.schema) : undefined;
+  const photos = schema.enabled ? await photoOptionsFor(user, schema.schema) : undefined;
   const baseView = packDef?.view ?? view;
   const basePath = `/packs/${packType}`;
   // Only what the collection reads travels to the browser (a long touchpoint log goes as its dates).

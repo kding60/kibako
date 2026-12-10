@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Activity" };
 
 export default async function ActivityPage() {
   const user = await requireUser();
-  const services = getServices();
+  const services = getServices(user);
   const [activityR, settingsR, timeZone] = await Promise.all([
     services.history.recentActivity(user.id, 100),
     services.packSettings.list(user.id),

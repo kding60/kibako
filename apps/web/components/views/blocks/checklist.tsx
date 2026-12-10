@@ -4,6 +4,7 @@ import { dayPhrase, getField, relativeDays, todayNumber } from "@core/domain";
 import { CheckIcon } from "lucide-react";
 import { useId, useState, useTransition } from "react";
 import { toast } from "sonner";
+import { useDemo } from "@/components/app/demo";
 import { cn } from "@/lib/utils";
 import {
   type ChecklistKeys,
@@ -76,6 +77,7 @@ export function ChecklistBlock({
   const [ephemeral, setEphemeral] = useState<Record<number, boolean>>({});
   const [factor, setFactor] = useState<ScaleFactor>(1);
   const [pending, startTransition] = useTransition();
+  const demo = useDemo();
   const groupId = useId();
   // With a servings count the scaler speaks in portions ("Serves 1 / 2 / 4 / 8"), not multipliers.
   const servings = block.servings_field ? toFiniteNumber(getField(data, block.servings_field)) : undefined;
@@ -89,6 +91,8 @@ export function ChecklistBlock({
       return;
     }
     if (!patchField || !block.checked_key) return;
+    // A stored tick is a write: in the demo (spec 09) the dialog explains instead.
+    if (demo.readOnly) return demo.prompt();
     const next = toggleChecked(value, index, block.checked_key);
     if (!next) return;
     setOptimistic(next);
@@ -96,7 +100,7 @@ export function ChecklistBlock({
       const res = await patchField(block.field, next);
       if (!res.ok) {
         setOptimistic(undefined);
-        (onError ?? toast.error)(res.error.message);
+        if (!demo.refused(res.error)) (onError ?? toast.error)(res.error.message);
       }
     });
   };

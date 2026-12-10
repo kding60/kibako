@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const discard = createDiscardHandler({
-  getUserId: async () => (await getSessionUser())?.id ?? null,
+  getUser: getSessionUser,
   media: getMediaService,
   allowedOrigins: appOrigins,
 });

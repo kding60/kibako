@@ -1,15 +1,17 @@
 import "server-only";
-import { MAX_UPLOAD_BYTES, type MediaService } from "@core/domain";
+import { MAX_UPLOAD_BYTES, type MediaService, READ_ONLY_DEMO_MESSAGE } from "@core/domain";
 import { z } from "zod";
 import { type MediaErrorDto, mediaErrorMessage, type UploadResponse, usageDto } from "@/lib/media/messages";
+import type { Principal } from "./principal.ts";
 
 /**
  * Photo upload and serving (spec 07 §4.1, §4.3), as factories so tests can inject the session and a
  * MediaService. Thin: auth → parse → one service call → map. The rules live in MediaService.
  */
 export interface MediaRouteDeps {
-  getUserId: () => Promise<string | null>;
-  media: () => MediaService;
+  /** The signed-in user and whether they may write (spec 09), or null. */
+  getUser: () => Promise<(Principal & { id: string }) | null>;
+  media: (principal: Principal) => MediaService;
   /** Origins allowed to POST uploads (the app's own). */
   allowedOrigins: () => readonly string[];
 }
@@ -52,13 +54,16 @@ async function readCapped(request: Request, max: number): Promise<Uint8Array | u
 /** `POST /api/media`: the raw image bytes as the body (any Content-Type; magic bytes decide). */
 export function createUploadHandler(deps: MediaRouteDeps) {
   return async function handleUpload(request: Request): Promise<Response> {
-    const userId = await deps.getUserId();
-    if (!userId) return fail(401, { code: "UNAUTHENTICATED", message: "Sign in to upload photos." });
+    const user = await deps.getUser();
+    if (!user) return fail(401, { code: "UNAUTHENTICATED", message: "Sign in to upload photos." });
     // Cookie-authenticated and state-changing: same-origin only (no CORS on this route).
     const origin = request.headers.get("origin");
     if (!origin || !deps.allowedOrigins().includes(origin)) {
       return fail(403, { code: "FORBIDDEN", message: "Uploads are only accepted from this app." });
     }
+    // The public demo (spec 09): MediaService refuses it anyway; answering before the body is read
+    // spares the server a 4 MiB read for nothing.
+    if (user.readOnly) return fail(403, { code: "READ_ONLY_DEMO", message: READ_ONLY_DEMO_MESSAGE });
     const tooLarge = () =>
       fail(413, {
         code: "MEDIA_REJECTED",
@@ -74,7 +79,7 @@ export function createUploadHandler(deps: MediaRouteDeps) {
     const bytes = await readCapped(request, MAX_UPLOAD_BYTES);
     if (!bytes) return tooLarge();
 
-    const result = await deps.media().upload(userId, bytes);
+    const result = await deps.media(user).upload(user.id, bytes);
     if (result.ok) {
       const { id, src, width, height, usage } = result.value;
       return json({ ok: true, id, src, width, height, usage: usageDto(usage) }, 201);
@@ -94,6 +99,8 @@ export function createUploadHandler(deps: MediaRouteDeps) {
         );
       case "NOT_FOUND":
         return fail(404, { code: e.code, message });
+      case "READ_ONLY_DEMO":
+        return fail(403, { code: e.code, message });
     }
   };
 }
@@ -107,10 +114,10 @@ const sizeSchema = z.enum(["s", "m", "l"]).catch("m");
  */
 export function createServeHandler(deps: Omit<MediaRouteDeps, "allowedOrigins">) {
   return async function serveMedia(request: Request, id: string): Promise<Response> {
-    const userId = await deps.getUserId();
-    if (!userId) return new Response("Not signed in", { status: 401, headers: NO_STORE });
+    const user = await deps.getUser();
+    if (!user) return new Response("Not signed in", { status: 401, headers: NO_STORE });
     const size = sizeSchema.parse(new URL(request.url).searchParams.get("size") ?? "m");
-    const result = await deps.media().open(userId, id, size);
+    const result = await deps.media(user).open(user.id, id, size);
     if (!result.ok) return new Response("Not found", { status: 404, headers: NO_STORE });
     const opened = result.value;
     if (opened.kind === "redirect") {
@@ -141,14 +148,18 @@ export function createServeHandler(deps: Omit<MediaRouteDeps, "allowedOrigins">)
  */
 export function createDiscardHandler(deps: MediaRouteDeps) {
   return async function discardMedia(request: Request, id: string): Promise<Response> {
-    const userId = await deps.getUserId();
-    if (!userId) return new Response(null, { status: 401, headers: NO_STORE });
+    const user = await deps.getUser();
+    if (!user) return new Response(null, { status: 401, headers: NO_STORE });
     const origin = request.headers.get("origin");
     if (!origin || !deps.allowedOrigins().includes(origin)) {
       return new Response(null, { status: 403, headers: NO_STORE });
     }
-    const result = await deps.media().discardUnsaved(userId, id);
-    return new Response(null, { status: result.ok ? 204 : 404, headers: NO_STORE });
+    const result = await deps.media(user).discardUnsaved(user.id, id);
+    if (result.ok) return new Response(null, { status: 204, headers: NO_STORE });
+    return new Response(null, {
+      status: result.error.code === "READ_ONLY_DEMO" ? 403 : 404,
+      headers: NO_STORE,
+    });
   };
 }
 
@@ -157,6 +168,11 @@ export interface MediaGcRouteDeps {
   cronSecret: () => string | undefined;
   listUserIds: () => Promise<string[]>;
   media: () => MediaService;
+  /**
+   * Other daily housekeeping run first, once the secret checks out (spec 09 D9: expired demo
+   * sessions). Its counts are added to the response; a failure is logged and does not stop the GC.
+   */
+  housekeeping?: () => Promise<Record<string, number>>;
   /** Users per run (default 200) and a time budget (default 45 s): the next run continues. */
   maxUsers?: number;
   budgetMs?: number;
@@ -184,6 +200,14 @@ export function createMediaGcHandler(deps: MediaGcRouteDeps) {
     const auth = request.headers.get("authorization") ?? "";
     if (!secret || !sameSecret(auth, `Bearer ${secret}`)) {
       return new Response(null, { status: 401, headers: NO_STORE });
+    }
+    let housekeeping: Record<string, number> = {};
+    if (deps.housekeeping) {
+      try {
+        housekeeping = await deps.housekeeping();
+      } catch (error) {
+        console.error("[cron] housekeeping failed:", error instanceof Error ? error.message : error);
+      }
     }
     const now = deps.now ?? Date.now;
     const started = now();
@@ -213,6 +237,9 @@ export function createMediaGcHandler(deps: MediaGcRouteDeps) {
       }
       totals.users++;
     }
-    return Response.json({ ...totals, of: users.length }, { status: 200, headers: NO_STORE });
+    return Response.json(
+      { ...totals, of: users.length, ...housekeeping },
+      { status: 200, headers: NO_STORE },
+    );
   };
 }

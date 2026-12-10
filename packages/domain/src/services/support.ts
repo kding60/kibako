@@ -1,8 +1,11 @@
 // Shared plumbing for the application services: dependencies, error mapping, small pure helpers.
+
+import type { Access } from "../access/read-only.ts";
 import {
   DomainError,
   IdConflictError,
   InvalidCursorError,
+  ReadOnlyError,
   RecordNotFoundError,
   StaleStateError,
   UnknownPackError,
@@ -23,7 +26,14 @@ import type {
   UnitOfWork,
 } from "../ports.ts";
 import type { GateError } from "../validation/validate-record.ts";
-import { err, type Result, type RevertedRef, type RevisionSummary, type ServiceError } from "./result.ts";
+import {
+  err,
+  type Result,
+  type RevertedRef,
+  type RevisionSummary,
+  readOnlyRefusal,
+  type ServiceError,
+} from "./result.ts";
 
 export interface ServiceDeps {
   uow: UnitOfWork;
@@ -40,6 +50,11 @@ export interface ServiceDeps {
   onRecordWritten?: (userId: string, recordId: string) => void;
   /** Receives a listener's exception (the write itself has already succeeded). */
   onListenerError?: (error: unknown) => void;
+  /**
+   * Spec 09: `read-only` (the public demo) makes `createServices` refuse every write with
+   * READ_ONLY_DEMO at service entry and in the repositories. Default `read-write`.
+   */
+  access?: Access;
 }
 
 /**
@@ -71,6 +86,7 @@ export function toServiceError(error: unknown, packs: PackRegistry): ServiceErro
     return { code: "UNKNOWN_PACK", packType: error.packType, available: packs.list().map((p) => p.type) };
   }
   if (error instanceof RecordNotFoundError) return { code: "NOT_FOUND", id: error.id };
+  if (error instanceof ReadOnlyError) return readOnlyRefusal();
   if (error instanceof StaleStateError) {
     return {
       code: "INVALID_STATE",

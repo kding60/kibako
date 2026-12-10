@@ -1,5 +1,6 @@
 import { ActivityIcon, HomeIcon, InboxIcon, LogOutIcon, SettingsIcon } from "lucide-react";
 import { signOutAction } from "@/lib/actions/auth";
+import { exitDemoAction } from "@/lib/actions/demo";
 import { BrandMark } from "./brand-mark";
 import { NavLink } from "./nav-link";
 import { PackIcon } from "./pack-icon";
@@ -22,10 +23,13 @@ export function Sidebar({
   packs,
   pendingCount,
   userLabel,
+  demo = false,
 }: {
   packs: SidebarPack[];
   pendingCount: number;
   userLabel: string;
+  /** A public-demo session (spec 09): "Sign out" reads "Exit demo". */
+  demo?: boolean;
 }) {
   return (
     <nav aria-label="Main" className="flex h-full flex-col px-3 pt-5 pb-3 text-sidebar-foreground">
@@ -67,13 +71,13 @@ export function Sidebar({
           <SettingsIcon aria-hidden className="size-4" />
           Settings
         </NavLink>
-        <form action={signOutAction}>
+        <form action={demo ? exitDemoAction : signOutAction}>
           <button
             type="submit"
             className="flex h-11 w-full items-center gap-3 rounded-md px-2.5 text-sidebar-foreground/85 text-sm outline-none transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring lg:h-9"
           >
             <LogOutIcon aria-hidden className="size-4 opacity-80" />
-            Sign out
+            {demo ? "Exit demo" : "Sign out"}
           </button>
         </form>
         <div className="mt-3 flex items-center justify-between gap-2 border-sidebar-border border-t px-2.5 pt-3">

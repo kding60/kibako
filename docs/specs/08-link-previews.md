@@ -150,3 +150,7 @@ Limits (domain `DEFAULT_LINK_PREVIEW_LIMITS`): 20 page fetches per user per minu
 - **Domain service** (`packages/domain/test/link-preview/service.test.ts`, InMemory UoW + fake fetcher/reader + fake media): fetch on create and on link change only; YouTube never fetched; existing photo kept; declined remembered (edit and undo); quota full skipped quietly; rate limit and cooldown; failures stored; agent path (an agent create with a link gets the photo through a `system` revision; an agent may still not send `photo`); the post-commit hook fires only after commit and not for rolled-back or staged writes.
 - **DB** (PGlite): repo contract (both adapters), RLS isolation and FK oracle, catalog grants, the revisions actor CHECK.
 - **Web**: block rendering (full, plain, pending, quota note, no thumbnail), placement below / from `lg`, refresh button states, caption wording, provenance of a system revision.
+
+## Change (2026-12-08): public demo (spec 09)
+
+For a read-only principal only `get` runs; `refresh` and `syncAfterWrite` answer `READ_ONLY_DEMO` before any fetch, and read-only services install no post-commit hook, so a visitor never triggers a fetch. `refreshLinkPreviewAction` returns `{ ok: false, readOnly: true }`, which opens the demo dialog.

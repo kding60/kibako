@@ -12,6 +12,7 @@ import { mediaUrl } from "@/lib/media/urls";
 import { useImageFailure } from "@/lib/media/use-image-failure";
 import { cn } from "@/lib/utils";
 import { useConfirm } from "./confirm-dialog";
+import { useDemo } from "./demo";
 import { StorageNotice } from "./photo-field";
 
 export interface StoredPhotoRow {
@@ -112,6 +113,7 @@ function PhotoRow({ photo }: { photo: StoredPhotoRow }) {
   const [pending, startTransition] = useTransition();
   const [gone, setGone] = useState(false);
   const [dialog, confirm] = useConfirm();
+  const demo = useDemo();
 
   const remove = async () => {
     const yes = await confirm({
@@ -126,7 +128,7 @@ function PhotoRow({ photo }: { photo: StoredPhotoRow }) {
     startTransition(async () => {
       const res = await removePhotoAction({ mediaId: photo.id });
       if (!res.ok) {
-        toast.error(removeErrorMessage(res.error.code));
+        if (!demo.refused(res.error)) toast.error(removeErrorMessage(res.error.code));
         return;
       }
       setGone(true);
@@ -174,7 +176,7 @@ function PhotoRow({ photo }: { photo: StoredPhotoRow }) {
           size="sm"
           busy={pending}
           aria-label={`Remove the photo from ${photo.recordTitle}`}
-          onClick={() => void remove()}
+          onClick={demo.guard(() => void remove())}
         >
           Remove
         </Button>

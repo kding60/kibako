@@ -311,3 +311,46 @@ describe("OAuth discovery", () => {
     expect(res.headers.get("access-control-allow-origin")).toBeNull();
   });
 });
+
+describe("/api/mcp for the demo account (spec 09 D13)", () => {
+  it("a token of the demo account gets read-only services: reads work, writes are refused", async () => {
+    const demo = await t.seedUser();
+    const base = {
+      uow: t.uow,
+      packs: createPackRegistry(defaultPacks),
+      clock: { now: () => new Date() },
+      ids: { uuid: () => randomUUID() },
+      appUrl: ORIGIN,
+    };
+    const demoRoute = createMcpRouteHandler({
+      auth,
+      resource: RESOURCE,
+      services: createServices(base),
+      readOnly: {
+        services: createServices({ ...base, access: "read-only" }),
+        isReadOnlyUser: async (id) => id === demo,
+      },
+      appUrl: ORIGIN,
+      oauthClientName: async () => "Registered App",
+      logError: () => undefined,
+    });
+    const transport = new StreamableHTTPClientTransport(new URL(MCP_URL), {
+      fetch: (url, init) => demoRoute.handle(new Request(url, init)),
+      requestInit: { headers: { authorization: `Bearer ${await token({ sub: demo })}` } },
+    });
+    const client = new Client({ name: "HTTP Test Client", version: "1.0.0" }, { capabilities: {} });
+    await client.connect(transport);
+
+    const write = await client.callTool({
+      name: "upsert_record",
+      arguments: { pack_type: "relationships", data: { name: "Grace Hopper" } },
+    });
+    expect(write.isError).toBe(true);
+    expect(JSON.stringify(write.content)).toMatch(/demo/i);
+    const read = await client.callTool({ name: "search_records", arguments: { query: "Grace" } });
+    expect(read.isError).toBeFalsy();
+    const rows = await t.uow.forTenant(demo, (r) => r.records.list({ packType: "relationships", limit: 10 }));
+    expect(rows.items).toEqual([]);
+    await client.close();
+  });
+});

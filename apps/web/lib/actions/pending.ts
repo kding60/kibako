@@ -25,7 +25,7 @@ export async function approvePendingAction(
   const parsed = approveInput.safeParse(input);
   if (!parsed.success) return badInput(parsed.error);
   const { id, editedData } = parsed.data;
-  const result = await getServices().pending.approve(
+  const result = await getServices(user).pending.approve(
     user.id,
     USER_ACTOR,
     id,
@@ -42,7 +42,7 @@ export async function rejectPendingAction(input: z.input<typeof idInput>): Promi
   const user = await requireUser();
   const parsed = idInput.safeParse(input);
   if (!parsed.success) return badInput(parsed.error);
-  const result = await getServices().pending.reject(user.id, parsed.data.id);
+  const result = await getServices(user).pending.reject(user.id, parsed.data.id);
   if (result.ok) revalidatePath("/", "layout");
   return mapResult(result, () => ({}));
 }
@@ -57,7 +57,7 @@ export async function approveAllPendingAction(
   const user = await requireUser();
   const parsed = approveAllInput.safeParse(input);
   if (!parsed.success) return badInput(parsed.error);
-  const result = await getServices().pending.approveAll(user.id, USER_ACTOR, parsed.data.packType);
+  const result = await getServices(user).pending.approveAll(user.id, USER_ACTOR, parsed.data.packType);
   revalidatePath("/", "layout");
   return mapResult(result, (v) => ({
     approved: v.results.filter((r) => r.result.ok).length,

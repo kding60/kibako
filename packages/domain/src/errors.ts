@@ -104,3 +104,17 @@ export class IdConflictError extends DomainError {
     super("Record id is not available");
   }
 }
+
+/**
+ * A write attempted through a read-only principal's repositories (spec 09 D3): the public demo's
+ * backstop when a service method that is not a declared read tries to change tenant data.
+ * `runService` maps it to the `READ_ONLY_DEMO` service error.
+ */
+export class ReadOnlyError extends DomainError {
+  /** `repo.method` that was refused, e.g. "records.insert". */
+  readonly operation: string;
+  constructor(operation: string) {
+    super(`Refusing ${operation}: this principal is read-only`);
+    this.operation = operation;
+  }
+}
