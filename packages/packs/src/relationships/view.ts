@@ -2,7 +2,8 @@ import type { SignalContextRule, SignalRule, ViewConfig } from "@core/domain";
 
 // Signal rules (product decision 2026-12-07, spec 01): the app only knows what the user told their
 // assistant, so contact age is neutral context worded as such ("Last noted …"), never a nudge.
-// Birthdays are context too. What earns attention are the user's own open loops: follow-ups.
+// Birthdays are context too. What earns attention are the user's own open loops: things they said
+// they would do (2026-12-09: worded as the person's own note, not a "Follow up:" task).
 
 const followUps = {
   field: "data.follow_ups",
@@ -17,7 +18,7 @@ const followUpOverdue: SignalRule = {
   when: "open_item",
   ...followUps,
   due: "overdue",
-  label: "Follow up: {value} · was due {relative}",
+  label: "{value} · was due {relative}",
   tone: "warn",
 };
 
@@ -26,7 +27,7 @@ const followUpDated: SignalRule = {
   when: "open_item",
   ...followUps,
   due: "upcoming",
-  label: "Follow up: {value} · due {day}",
+  label: "{value} · due {day}",
 };
 
 /** Due within a week: the detail strip and Home. */
@@ -36,7 +37,7 @@ const followUpUndated: SignalRule = {
   when: "open_item",
   ...followUps,
   due: "undated",
-  label: "Follow up: {value}",
+  label: "{value}",
 };
 
 /** Gift ideas not bought yet, as context after a near birthday: "Birthday Friday · 1 gift idea". */
@@ -115,10 +116,12 @@ export const relationshipsView: ViewConfig = {
       ],
     },
     sort: { field: "updated_at", dir: "desc" },
-    // People with open follow-ups first (overdue, then soonest due, then undated), then everyone
+    // People with open promises first (overdue, then soonest due, then undated), then everyone
     // A–Z with letter dividers.
     sections: {
-      groups: [{ title: "Follow-ups", rules: [followUpOverdue, followUpDated, followUpUndated] }],
+      groups: [
+        { title: "Things you said you'd do", rules: [followUpOverdue, followUpDated, followUpUndated] },
+      ],
       rest: { title: "Everyone", letters: true },
     },
     // Home's "Worth a look": follow-ups overdue or due within a week, and birthdays in the next two.
@@ -147,7 +150,7 @@ export const relationshipsView: ViewConfig = {
             label: "Birthday {relative}",
             icon: "cake",
           },
-          { ...lastNoted, label: "Last contact on record: {relative}" },
+          { ...lastNoted, label: "Last noted {relative}, as far as Kibako knows" },
           giftsToBuy,
         ],
       },
@@ -156,7 +159,7 @@ export const relationshipsView: ViewConfig = {
     main: [
       {
         type: "checklist",
-        title: "Follow-ups",
+        title: "Things you said you'd do",
         field: "data.follow_ups",
         label_key: "what",
         checked_key: "done",
@@ -164,7 +167,7 @@ export const relationshipsView: ViewConfig = {
       },
       {
         type: "timeline",
-        title: "Touchpoints",
+        title: "Conversations",
         field: "data.touchpoints",
         date_key: "date",
         title_key: "summary",
@@ -177,7 +180,7 @@ export const relationshipsView: ViewConfig = {
           email: "mail",
           event: "calendar",
         },
-        empty: "No touchpoints logged yet.",
+        empty: "Nothing noted yet.",
       },
     ],
     sidebar_title: "Things to remember",
@@ -185,7 +188,7 @@ export const relationshipsView: ViewConfig = {
       // Quiet ways to reach them: only what the user shared (spec 01, contact details 2026-12-07).
       {
         type: "links",
-        title: "Contact",
+        title: "Ways to reach them",
         items: [
           { field: "data.emails", kind: "email" },
           { field: "data.phone", kind: "phone" },
@@ -213,7 +216,7 @@ export const relationshipsView: ViewConfig = {
     ],
   },
   // ---- Record forms (forms redesign, 2026-12-07; spec 01 "form layout") ----
-  // The "New" sheet shows the essential sections (who they are, follow-ups, notes); the rest are
+  // The "New" sheet shows the essential sections (who they are, promises, notes); the rest are
   // named disclosures there. In the edit form "How to reach them" folds while it is empty.
   form: {
     noun: "person",
@@ -225,12 +228,12 @@ export const relationshipsView: ViewConfig = {
       },
       { title: "How to reach them", fields: ["data.emails", "data.phone", "data.links"], collapsed: true },
       { title: "How you know them", fields: ["data.met_at", "data.birthday"] },
-      { title: "Follow-ups", fields: ["data.follow_ups"], essential: true },
+      { title: "Promises", fields: ["data.follow_ups"], essential: true },
       {
         title: "What matters to them",
         fields: ["data.interests", "data.dietary_restrictions", "data.gift_ideas"],
       },
-      { title: "Touchpoints", fields: ["data.touchpoints", "data.last_contact_date"] },
+      { title: "Conversations", fields: ["data.touchpoints", "data.last_contact_date"] },
       { title: "Notes", fields: ["data.notes"], essential: true },
     ],
   },

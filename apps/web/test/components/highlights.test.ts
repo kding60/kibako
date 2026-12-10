@@ -40,8 +40,8 @@ describe("collectHighlights (Home: Worth a look, 2026-12-07)", () => {
       6,
     );
     expect(list.map((h) => [h.record.title, h.signal.text, h.signal.tone])).toEqual([
-      ["Tom", "Follow up: Send the deck · was due 3 days ago", "warn"],
-      ["Dev", "Follow up: Intro to Sam · due Tuesday", "neutral"],
+      ["Tom", "Send the deck · was due 3 days ago", "warn"],
+      ["Dev", "Intro to Sam · due Tuesday", "neutral"],
       ["Priya", "Birthday Friday · 1 gift idea", "neutral"],
     ]);
   });
@@ -50,12 +50,12 @@ describe("collectHighlights (Home: Worth a look, 2026-12-07)", () => {
     const late = new Date("2026-12-07T05:00:00Z");
     const records = [person("a", "Dev", { follow_ups: [{ what: "Call", due: "2026-12-07", done: false }] })];
     expect(collectHighlights([{ rules: people, records }], { now: late }, 5)[0]?.signal.text).toBe(
-      "Follow up: Call · due today",
+      "Call · due today",
     );
     expect(
       collectHighlights([{ rules: people, records }], { now: late, timeZone: "America/Los_Angeles" }, 5)[0]
         ?.signal.text,
-    ).toBe("Follow up: Call · due tomorrow");
+    ).toBe("Call · due tomorrow");
   });
 
   it("respects the limit and ignores packs without highlight rules", () => {

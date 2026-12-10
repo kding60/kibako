@@ -106,7 +106,7 @@ describe("card model in tool results", () => {
     expect(card).toMatchObject({
       v: 1,
       pack_type: "relationships",
-      pack_name: "Relationships",
+      pack_name: "People",
       record_id: s.record_id,
       title: "Sarah Jenkins",
       subtitle: "Acme",

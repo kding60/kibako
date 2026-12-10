@@ -11,10 +11,12 @@ import { RelativeTime } from "@/components/app/relative-time";
 import { RevertButton } from "@/components/app/revert-button";
 import { Pill } from "@/components/views/fields/badge";
 import { getServices } from "@/lib/server/container";
+import { loadPackSchema } from "@/lib/server/reads";
 import { requireUser } from "@/lib/server/session";
 import { getTimeZone } from "@/lib/server/time-zone";
 import { unwrap } from "@/lib/view-utils/result";
 import { offersRevertToBefore, operationPhrase } from "@/lib/view-utils/revisions";
+import { fieldLabels } from "@/lib/view-utils/schema-form";
 
 export const dynamic = "force-dynamic";
 
@@ -40,10 +42,12 @@ export default async function HistoryPage({ params }: PageProps<"/records/[id]/h
     return null;
   }
   const services = getServices(user);
-  const [historyR, timeZone] = await Promise.all([
+  const [historyR, timeZone, schemaR] = await Promise.all([
     services.history.list(user.id, id, { limit: 200 }),
     getTimeZone(),
+    loadPackSchema(user, recordR.value.packType),
   ]);
+  const labels = schemaR.ok ? fieldLabels(schemaR.value.schema) : undefined;
   if (!historyR.ok) {
     if (historyR.error.code === "NOT_FOUND") {
       return <RecordNotFoundMessage />;
@@ -104,7 +108,7 @@ export default async function HistoryPage({ params }: PageProps<"/records/[id]/h
                   </p>
                 ) : null}
                 {diff.length > 0 ? (
-                  <DiffView diff={diff} />
+                  <DiffView diff={diff} labels={labels} />
                 ) : r.operation === "create" ? (
                   <p className="text-muted-foreground">The record was filed.</p>
                 ) : null}

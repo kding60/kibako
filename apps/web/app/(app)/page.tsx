@@ -10,7 +10,13 @@ import { LineIcon } from "@/components/views/icons";
 import { RecordMark } from "@/components/views/record-mark";
 import { getServices } from "@/lib/server/container";
 import { withTenantBatch } from "@/lib/server/db";
-import { loadCountsByPack, loadPackSettings, loadPackView, loadPendingCount } from "@/lib/server/reads";
+import {
+  loadCountsByPack,
+  loadFieldLabels,
+  loadPackSettings,
+  loadPackView,
+  loadPendingCount,
+} from "@/lib/server/reads";
 import { requireUser } from "@/lib/server/session";
 import { getTimeZone } from "@/lib/server/time-zone";
 import { cn } from "@/lib/utils";
@@ -26,7 +32,7 @@ const PENDING_SHOWN = 4;
 export default async function HomePage() {
   const user = await requireUser();
   const services = getServices(user);
-  const { packs, counts, pending, waiting, activity, timeZone, sources } = await withTenantBatch(
+  const { packs, counts, pending, waiting, activity, timeZone, sources, labels } = await withTenantBatch(
     user.id,
     async () => {
       const [settingsR, countsR, pendingR, pendingListR, activityR, timeZone] = await Promise.all([
@@ -42,24 +48,35 @@ export default async function HomePage() {
       const pending = unwrap(pendingR);
       const waiting = unwrap(pendingListR).items;
       const activity = unwrap(activityR).items;
-      // "Worth a look": each enabled pack's own `collection.highlights` rules (Relationships: follow-ups
+      // "Coming up": each enabled pack's own `collection.highlights` rules (Relationships: follow-ups
       // overdue or due this week, birthdays in the next two), over every active record of the pack, with
       // "today" in the viewer's zone.
-      const sources = await Promise.all(
-        packs
-          .filter((p) => p.enabled && (counts[p.packType] ?? 0) > 0)
-          .map(async (p) => {
-            const { view } = unwrap(await loadPackView(user, p.packType));
-            const rules = view.collection.highlights?.rules;
-            const records = rules ? unwrap(await services.records.listActive(user.id, p.packType)).items : [];
-            return { packType: p.packType, cards: view.collection.cards, rules, records };
-          }),
-      );
-      return { packs, counts, pending, waiting, activity, timeZone, sources };
+      const [labels, sources] = await Promise.all([
+        loadFieldLabels(
+          user,
+          packs.map((p) => p.packType),
+        ),
+        Promise.all(
+          packs
+            .filter((p) => p.enabled && (counts[p.packType] ?? 0) > 0)
+            .map(async (p) => {
+              const { view } = unwrap(await loadPackView(user, p.packType));
+              const rules = view.collection.highlights?.rules;
+              const records = rules
+                ? unwrap(await services.records.listActive(user.id, p.packType)).items
+                : [];
+              return { packType: p.packType, cards: view.collection.cards, rules, records };
+            }),
+        ),
+      ]);
+      return { packs, counts, pending, waiting, activity, timeZone, sources, labels };
     },
   );
   const packMap = Object.fromEntries(
-    packs.map((p) => [p.packType, { displayName: p.displayName, icon: p.icon }]),
+    packs.map((p) => [
+      p.packType,
+      { displayName: p.displayName, icon: p.icon, fieldLabels: labels[p.packType] },
+    ]),
   );
   const clock = { now: new Date(), timeZone };
   const highlights = collectHighlights(sources, clock, 6);
@@ -79,7 +96,7 @@ export default async function HomePage() {
       />
 
       {/* One source order for every width: what is waiting, what is worth a look, where things are
-          kept, then the log. From lg up the first and last share the main column and "Worth a look"
+          kept, then the log. From lg up the first and last share the main column and "Coming up"
           stands beside them; below that it runs in the same order, so a phone shows the two things
           that need you before ten rows of history. */}
       <div
@@ -134,7 +151,7 @@ export default async function HomePage() {
             className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1"
           >
             <h2 id="look-heading" className="t-section mb-1">
-              Worth a look
+              Coming up
             </h2>
             {/* Two across on a tablet, where one column would leave half the page blank. */}
             <ul className="grid border-rule border-b sm:max-lg:grid-cols-2 sm:max-lg:gap-x-10">

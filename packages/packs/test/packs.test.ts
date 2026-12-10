@@ -203,10 +203,13 @@ describe("pack schemas behave as specified", () => {
 
   it("relationships skill: follow-ups, briefing, email/calendar only when asked, contact privacy (2026-12-07)", () => {
     const skill = relationshipsPack.skill;
-    expect(skill).toContain("### Follow-ups (open loops)");
-    expect(skill).toMatch(/I'll send her the deck/);
+    expect(skill).toContain("### Promises (follow-ups)");
+    expect(skill).toMatch(/I'll lend her that book/);
+    // A memory aid, not a relationship manager (2026-12-09).
+    expect(skill).toMatch(/Never suggest who the user should contact, rank people/);
+    expect(skill).not.toMatch(/\bclients?\b/);
     expect(skill).toMatch(/`done: true`[^\n]*\*\*staged for review\*\*/);
-    expect(skill).toContain("## Before the user sees someone (briefing)");
+    expect(skill).toContain("## Before the user sees someone (a quick reminder)");
     expect(skill).toMatch(/not the record/);
     expect(skill).toContain("## Email and calendar (only when asked)");
     expect(skill).toMatch(/Never scan without being asked/);
@@ -487,7 +490,7 @@ describe("dashboard leads", () => {
 describe("redesign pass views (spec 01, 2026-12-07)", () => {
   it("relationships: cards grouped by attention, a why-now strip, things to remember", () => {
     const view = relationshipsPack.view;
-    expect(view.collection.sections?.groups.map((g) => g.title)).toEqual(["Follow-ups"]);
+    expect(view.collection.sections?.groups.map((g) => g.title)).toEqual(["Things you said you'd do"]);
     expect(view.collection.highlights?.rules.map((r) => r.when)).toEqual([
       "open_item",
       "open_item",
@@ -508,7 +511,7 @@ describe("redesign pass views (spec 01, 2026-12-07)", () => {
   it("relationships: no catch-up nudge; contact age is neutral and computed from touchpoints too (2026-12-07)", () => {
     const view = relationshipsPack.view;
     const text = JSON.stringify(view);
-    expect(text).not.toMatch(/Last spoke|catch-up|older_than/);
+    expect(text).not.toMatch(/Last spoke|catch-up|older_than|Follow up:|Touchpoint|on record/);
     const rules = view.collection.cards?.body.flatMap((el) => (el.type === "signal" ? el.rules : [])) ?? [];
     expect(rules.map((r) => r.when)).toEqual([
       "open_item",
@@ -518,7 +521,7 @@ describe("redesign pass views (spec 01, 2026-12-07)", () => {
       "latest_date",
     ]);
     expect(rules.filter((r) => r.tone === "warn").map((r) => r.label)).toEqual([
-      "Follow up: {value} · was due {relative}",
+      "{value} · was due {relative}",
     ]);
     const last = rules.at(-1);
     expect(last).toMatchObject({

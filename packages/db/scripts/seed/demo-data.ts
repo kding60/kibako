@@ -30,12 +30,12 @@ export type SeedStep =
 
 const sarah: JsonObject = {
   name: "Sarah Jenkins",
-  relationship_type: "colleague",
+  relationship_type: "friend",
   company: "Acme Robotics",
   role: "VP Engineering",
   location: "Lisbon, Portugal",
   met_at: "React Summit 2025",
-  emails: ["sarah@acme-robotics.example"],
+  emails: ["sarah.jenkins@example.com"],
   birthday: "1988-04-12",
   dietary_restrictions: ["vegetarian", "no shellfish"],
   interests: ["bouldering", "jazz", "distributed systems"],
@@ -44,12 +44,16 @@ const sarah: JsonObject = {
   touchpoints: [
     {
       date: "2025-06-14",
-      summary: "Met at React Summit; talked about hiring for her platform team.",
+      summary: "Met at React Summit; ended up talking about climbing all evening.",
       channel: "event",
     },
-    { date: "2026-02-03", summary: "Video call about a possible consulting engagement.", channel: "video" },
+    {
+      date: "2026-02-03",
+      summary: "Video call; she's saving up for a climbing trip to Kalymnos in the autumn.",
+      channel: "video",
+    },
   ],
-  notes: "Prefers async communication. **Ask about** the platform team reorg next time.",
+  notes: "Would rather go for a long walk than sit in a café. Mad about **Kalymnos**.",
 };
 
 const mum: JsonObject = {
@@ -74,41 +78,47 @@ const priya: JsonObject = {
     { idea: "Glaze sampler set", purchased: false },
     { idea: "Ultra-light running vest", purchased: false },
   ],
-  last_contact_date: "2026-10-12",
+  last_contact_date: "2026-11-08",
   touchpoints: [
     {
       date: "2026-10-12",
       summary: "Ran the Bath half together; she's training for an ultra in spring.",
       channel: "in_person",
     },
+    {
+      date: "2026-11-08",
+      summary: "Call; her daughter Mira has just started school and Priya was nervous about it.",
+      channel: "call",
+    },
   ],
-  // Overdue: promised after the race, never sent.
-  follow_ups: [{ what: "Send her the ultra training plan", due: "2026-12-04", created: "2026-10-12" }],
+  follow_ups: [
+    // Overdue: promised after the race, never sent.
+    { what: "Send her the ultra training plan", due: "2026-12-04", created: "2026-10-12" },
+    { what: "Ask how Mira is settling in at school", created: "2026-11-08" },
+  ],
 };
 
 const marcus: JsonObject = {
   name: "Marcus Lee",
-  relationship_type: "client",
+  relationship_type: "friend",
   company: "Northwind Logistics",
   role: "CTO",
   location: "Rotterdam, Netherlands",
-  met_at: "Intro via Sarah Jenkins",
-  emails: ["marcus.lee@northwind.example"],
-  links: [{ label: "LinkedIn", url: "https://www.linkedin.com/in/marcus-lee-example" }],
+  met_at: "Sailing club, when we were teenagers",
   dietary_restrictions: ["halal"],
   interests: ["sailing", "Rust"],
   touchpoints: [
-    { date: "2026-09-08", summary: "Kick-off for the routing-service rewrite.", channel: "video" },
+    { date: "2026-09-08", summary: "Video call; he's teaching his son to sail.", channel: "video" },
     {
       date: "2026-11-04",
-      summary: "Quarterly review; happy with progress, wants a load-testing plan.",
-      channel: "video",
+      summary: "His 40th in Rotterdam; a boat trip round the harbour with the old crew.",
+      channel: "event",
     },
   ],
   last_contact_date: "2026-11-04",
   // Due soon.
-  follow_ups: [{ what: "Send the load-testing plan", due: "2026-12-11", created: "2026-11-04" }],
-  notes: "Decision maker for the 2027 renewal. Send the load-testing plan before **mid-December**.",
+  follow_ups: [{ what: "Post him the prints from his 40th", due: "2026-12-11", created: "2026-11-04" }],
+  notes: "Still talks about the summer we capsized off Brixham.",
 };
 
 const elena: JsonObject = {
@@ -129,7 +139,7 @@ const elena: JsonObject = {
 const tom: JsonObject = {
   name: "Tom Okafor",
   relationship_type: "acquaintance",
-  met_at: "Neighbour, flat 4B",
+  met_at: "Neighbour in 4B; waters our plants when we're away",
 };
 
 const jamie: JsonObject = {
@@ -368,6 +378,9 @@ const grandad: JsonObject = {
     { date: "2026-11-22", summary: "Visited for Sunday lunch; fixed his TV remote.", channel: "in_person" },
   ],
   last_contact_date: "2026-11-22",
+  follow_ups: [
+    { what: "Take the crossword book round before the 21st", due: "2026-12-20", created: "2026-11-22" },
+  ],
 };
 
 const aisha: JsonObject = {
@@ -396,26 +409,27 @@ const aisha: JsonObject = {
 
 const lukas: JsonObject = {
   name: "Lukas Weber",
-  relationship_type: "client",
-  company: "Brightwave Energy",
-  role: "Head of Product",
+  relationship_type: "friend",
   location: "Berlin, Germany",
-  met_at: "Inbound via the website",
-  emails: ["lukas.weber@brightwave.example"],
-  links: [{ label: "LinkedIn", url: "https://www.linkedin.com/in/lukas-weber-example" }],
+  met_at: "Aisha's flatmate in Berlin",
+  links: [{ label: "SoundCloud", url: "https://soundcloud.com/lukas-weber-example" }],
   interests: ["e-bikes", "techno"],
   touchpoints: [
     {
       date: "2026-10-15",
-      summary: "Discovery call about their grid-monitoring dashboard.",
-      channel: "video",
+      summary: "Showed me round Berlin by e-bike; ended at a lake in Grunewald.",
+      channel: "in_person",
     },
-    { date: "2026-11-26", summary: "Workshop in Berlin; agreed to scope a Q1 pilot.", channel: "in_person" },
+    {
+      date: "2026-11-26",
+      summary: "Voice notes; he's playing his first proper DJ set in January.",
+      channel: "message",
+    },
   ],
   last_contact_date: "2026-11-26",
   follow_ups: [
-    { what: "Share the Q1 pilot proposal draft", due: "2026-12-09", created: "2026-11-26" },
-    { what: "Send the workshop notes", due: "2026-11-28", done: true, created: "2026-11-26" },
+    { what: "Send him the playlist from the bike trip", due: "2026-12-09", created: "2026-11-26" },
+    { what: "Send him the photos from Grunewald", due: "2026-11-28", done: true, created: "2026-11-26" },
   ],
 };
 
@@ -455,10 +469,14 @@ const nora: JsonObject = {
   emails: ["nora.lindqvist@kth.example"],
   interests: ["formal methods", "cross-country skiing"],
   touchpoints: [
-    { date: "2026-04-18", summary: "Email about co-writing a short paper on CRDTs.", channel: "email" },
+    {
+      date: "2026-04-18",
+      summary: "Long email catching up; she retires next summer and plans to ski every week.",
+      channel: "email",
+    },
   ],
   last_contact_date: "2026-04-18",
-  follow_ups: [{ what: "Send her the paper draft", created: "2026-04-18" }],
+  follow_ups: [{ what: "Send her a card for her retirement", created: "2026-04-18" }],
 };
 
 const sam: JsonObject = {
@@ -700,7 +718,8 @@ const kimchiRice: JsonObject = {
 
 /**
  * The story: an agent captures people and recipes over a few weeks, the user tidies some up in the
- * dashboard, and a handful of agent proposals are still waiting in the Pending Inbox.
+ * dashboard, and a handful of agent proposals are still waiting in the Pending Inbox. The people are
+ * mostly friends and family, written as things worth remembering (2026-12-09), never as a pipeline.
  */
 const storySteps: SeedStep[] = [
   { kind: "create", key: "sarah", pack: "relationships", who: "agent", data: sarah, daysLater: 0 },
@@ -793,13 +812,8 @@ const storySteps: SeedStep[] = [
   // The user archives an old recipe.
   { kind: "archive", key: "banana", who: "user", daysLater: 18 },
   // Still waiting in the Pending Inbox:
-  {
-    kind: "update",
-    key: "marcus",
-    who: "agent",
-    data: { role: "Chief Technology & Product Officer" },
-    daysLater: 19,
-  },
+  // Changes an existing value (where she lives), so it waits for the user.
+  { kind: "update", key: "aisha", who: "agent", data: { location: "Lisbon, Portugal" }, daysLater: 19 },
   {
     kind: "create",
     key: "jamie",
@@ -810,7 +824,14 @@ const storySteps: SeedStep[] = [
     daysLater: 20,
   },
   { kind: "create", key: "paella", pack: "recipes", who: "agent", data: paella, daysLater: 20 },
-  { kind: "archive", key: "tom", who: "agent", daysLater: 21 },
+  // Ticks off an existing gift idea, so it waits for the user too.
+  {
+    kind: "update",
+    key: "mum",
+    who: "agent",
+    data: { gift_ideas: [{ idea: "Rose bush for the front garden", purchased: true }] },
+    daysLater: 21,
+  },
 ];
 
 /**

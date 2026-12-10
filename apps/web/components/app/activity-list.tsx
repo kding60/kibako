@@ -11,6 +11,8 @@ import { RelativeTime } from "./relative-time";
 export interface ActivityPack {
   displayName: string;
   icon: string;
+  /** Top-level field labels from the pack schema (`fieldLabels`); else derived from the key. */
+  fieldLabels?: Record<string, string>;
 }
 
 function ActivityRow({
@@ -43,7 +45,9 @@ function ActivityRow({
         </p>
         {fields.length > 0 ? (
           <p className="mt-0.5 truncate pl-4 text-muted-foreground text-xs first-letter:uppercase">
-            {fields.map((f) => fieldLabel(f).toLowerCase()).join(", ")}
+            {fields
+              .map((f) => (packs[item.packType]?.fieldLabels?.[f] ?? fieldLabel(f)).toLowerCase())
+              .join(", ")}
           </p>
         ) : null}
       </div>

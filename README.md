@@ -1,6 +1,6 @@
 # Kibako
 
-Kibako (木箱, "wooden box") is a second brain that your AI assistant keeps for you. Tell Claude, ChatGPT or any other MCP client about a friend's new job or a recipe you loved, and it files a tidy, typed record: the people in your life, with follow-ups and contact details, and the recipes you cook, with more kinds of records to come. You browse, edit, approve and undo everything in a calm dashboard that feels like a recipe box on the kitchen table.
+Kibako (木箱, "wooden box") is a second brain that your AI assistant keeps for you. Tell Claude, ChatGPT or any other MCP client about a recipe you loved or a friend's news, and it tucks it away in the right place as a tidy, typed record: the recipes you cook, the little things that matter to the people you care about, and more kinds of records to come. You browse, edit, approve and undo everything in a calm dashboard that feels like a recipe box on the kitchen table.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/recipe-page-dark.png">
@@ -11,11 +11,11 @@ Kibako (木箱, "wooden box") is a second brain that your AI assistant keeps for
 
 ### Your assistant saves things for you
 
-Mention something in a chat and your assistant files it in the right place, with the right fields, instead of losing it in a chat history. Kibako checks every record against its schema and tells the assistant exactly what to fix, so what lands in your box is clean. Home shows what was filed recently, what is waiting for you, and who is worth a message this week.
+Mention something in a chat and your assistant files it in the right place, with the right fields, instead of losing it in a chat history. Kibako checks every record against its schema and tells the assistant exactly what to fix, so what lands in your box is clean. Home shows what was filed recently, what is waiting for you, and what's coming up: a birthday, or something you said you'd do.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/home-dark.png">
-  <img alt="Home: four changes waiting for review, recent activity from Claude and from you, and a &quot;Worth a look&quot; column with overdue follow-ups and upcoming birthdays." src="docs/screenshots/home.png">
+  <img alt="Home: four changes waiting for review, recent activity from Claude and from you, and a &quot;Coming up&quot; column with things you said you would do and upcoming birthdays." src="docs/screenshots/home.png">
 </picture>
 
 ### You stay in control
@@ -26,12 +26,12 @@ Mention something in a chat and your assistant files it in the right place, with
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/inbox-review-dark.png">
-  <img alt="The Inbox: a queue of four suggested changes on the left, and on the right Claude's suggested edit to Marcus Lee's role, with the old value struck through, the new one below, and Approve, Edit &amp; approve and Reject buttons." src="docs/screenshots/inbox-review.png">
+  <img alt="The Inbox: a queue of four suggested changes on the left, and on the right Claude's suggested edit to where Aisha Bello lives, with the old value struck through, the new one below, and Approve, Edit &amp; approve and Reject buttons." src="docs/screenshots/inbox-review.png">
 </picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/history-undo-dark.png">
-  <img alt="The history of Sarah Jenkins's record: an update by Claude that you approved, showing the changed follow-ups, contact date and touchpoints, with a &quot;Revert to before this&quot; button." src="docs/screenshots/history-undo.png">
+  <img alt="The history of Sarah Jenkins's record: an update by Claude that you approved, showing the new promise to introduce her to a friend, the date you last caught up and the conversations, with a &quot;Revert to before this&quot; button." src="docs/screenshots/history-undo.png">
 </picture>
 
 <picture>
@@ -39,20 +39,22 @@ Mention something in a chat and your assistant files it in the right place, with
   <img alt="Settings for each collection: people save right away, recipes ask first through the Inbox, and either can be switched off." src="docs/screenshots/settings-capture-modes.png">
 </picture>
 
-### The people in your life
+### The people you care about
 
-Each person gets a page with what you said you would do for them, the conversations your assistant heard about, and the things worth remembering: how you met, their birthday and gift ideas, interests, dietary needs and contact details. The follow-ups you committed to drive the page, so it nudges you about promises, not about how long it has been. Kibako never claims "you haven't spoken in 8 weeks", because your assistant only hears about some of your conversations.
+Your assistant remembers the things you would hate to forget: Priya is training for an ultra and her daughter just started school, Grandad's birthday is on the 21st and you already got him the scarf, Sarah doesn't eat shellfish. Each person gets a page with what you last caught up about, how you met, their interests, dietary needs and gift ideas, and anything you said you would do for them, like lending a book.
 
-Contact details are handled politely. Assistants are told to save only what you give them (or what is in your own mail and calendar when you ask), never to search the web or social networks for someone, and never to store sensitive traits. When you ask it to forget something, it removes it.
+Kibako doesn't keep score. It only knows what you have told your assistant, so it never says "you haven't spoken in 8 weeks" and never picks who you should message. The only reminders are promises you made yourself.
+
+It keeps only what you share. Your assistant saves what you tell it (or what is already in your own mail and calendar, if you ask). It never looks people up on the web or social networks, and never stores sensitive things about them. Ask it to forget something and it does.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/person-page-dark.png">
-  <img alt="Lukas Weber's page: an open follow-up due tomorrow and a finished one, a timeline of two touchpoints with a quiet gap between them, and a &quot;Things to remember&quot; panel with his email, LinkedIn, how you met and his interests." src="docs/screenshots/person-page.png">
+  <img alt="Priya Raman's page: a promise to send her a training plan and to ask how her daughter is settling in at school, the day you ran the Bath half together, and a &quot;Things to remember&quot; panel with how you met, her interests and two gift ideas." src="docs/screenshots/person-page.png">
 </picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/people-dark.png">
-  <img alt="The Relationships collection: people with follow-ups as cards at the top, then everyone else in an A to Z index." src="docs/screenshots/people.png">
+  <img alt="People: friends with something you promised them at the top, then everyone else in an A to Z index." src="docs/screenshots/people.png">
 </picture>
 
 ### Recipes you actually cook
@@ -79,7 +81,7 @@ Every record has a plain form, grouped into sections, with hints written for peo
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/edit-form-dark.png">
-  <img alt="The edit form for Priya Raman: a section index on the left, then fields for name, relationship type, role, company and location with short hints, and a Save changes button at the bottom." src="docs/screenshots/edit-form.png">
+  <img alt="The edit form for Priya Raman: a section index on the left, then fields for name, relationship, role, company and location with short hints, and a Save changes button at the bottom." src="docs/screenshots/edit-form.png">
 </picture>
 
 ### Private by design
@@ -114,7 +116,7 @@ Kibako is a remote MCP server with OAuth sign-in, so it works with Claude Code, 
     <td>
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/mobile-person-dark.png">
-        <img alt="Priya Raman's page on a phone: an overdue follow-up, her birthday with two gift ideas, and her touchpoints." src="docs/screenshots/mobile-person.png">
+        <img alt="Priya Raman's page on a phone: a training plan you promised her, her birthday with two gift ideas, and the times you caught up." src="docs/screenshots/mobile-person.png">
       </picture>
     </td>
   </tr>

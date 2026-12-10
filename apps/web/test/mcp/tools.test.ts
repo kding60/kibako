@@ -168,7 +168,7 @@ describe("get_schema", () => {
       expect.objectContaining({ pack_type: "relationships", capture_mode: "auto", enabled: true }),
       expect.objectContaining({ pack_type: "recipes", capture_mode: "suggest", enabled: true }),
     ]);
-    expect(textOf(result)).toMatch(/^- relationships: Relationships/m);
+    expect(textOf(result)).toMatch(/^- relationships: People/m);
     expect(textOf(result)).toMatch(/^- recipes: Recipes/m);
   });
 
@@ -209,8 +209,8 @@ describe("get_schema", () => {
     expect(schema.properties.follow_ups?.description).toMatch(/existing follow-ups plus the new one/);
     const text = textOf(result);
     for (const heading of [
-      "### Follow-ups (open loops)",
-      "## Before the user sees someone (briefing)",
+      "### Promises (follow-ups)",
+      "## Before the user sees someone (a quick reminder)",
       "## Email and calendar (only when asked)",
       "## Contact details and privacy",
     ]) {

@@ -219,14 +219,29 @@ export function topLevelMergePatch(
   return patch;
 }
 
-/** "/ingredients/2/quantity" → "Ingredients › 3 › Quantity" (array indexes shown 1-based). */
-export function pointerLabel(pointer: string): string {
+/**
+ * Top-level field name → its label in the reader's words, schema `title`s included ("touchpoints" →
+ * "Conversations"), for views that only hold field names (diffs, the activity feed).
+ */
+export function fieldLabels(schema: SchemaNode): Record<string, string> {
+  return Object.fromEntries(properties(schema).map(([name, node]) => [name, fieldLabel(name, node)]));
+}
+
+/**
+ * "/ingredients/2/quantity" → "Ingredients › 3 › Quantity" (array indexes shown 1-based). `labels`
+ * (from `fieldLabels`) names the top-level field the way the pack titles it.
+ */
+export function pointerLabel(pointer: string, labels?: Record<string, string>): string {
   if (pointer === "") return "Record";
   return pointer
     .split("/")
     .slice(1)
     .map((seg) => seg.replaceAll("~1", "/").replaceAll("~0", "~"))
-    .map((seg) => (/^\d+$/.test(seg) ? String(Number(seg) + 1) : fieldLabel(seg)))
+    .map((seg, i) =>
+      /^\d+$/.test(seg)
+        ? String(Number(seg) + 1)
+        : ((i === 0 ? labels?.[seg] : undefined) ?? fieldLabel(seg)),
+    )
     .join(" › ");
 }
 
