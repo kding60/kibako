@@ -331,10 +331,10 @@ export function CustomizeViewDrawer({
             </p>
           ) : null}
           <div className="sticky bottom-0 mt-auto flex flex-wrap gap-2 border-rule border-t bg-popover py-4">
-            <Button onClick={demo.guard(save)} disabled={pending}>
+            <Button onClick={demo.guard(save)} busy={pending}>
               {pending ? "Saving…" : "Save view"}
             </Button>
-            <Button variant="ghost" onClick={demo.guard(reset)} disabled={pending || !hasOverride}>
+            <Button variant="ghost" onClick={demo.guard(reset)} busy={pending} disabled={!hasOverride}>
               Reset to pack default
             </Button>
           </div>

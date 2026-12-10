@@ -37,7 +37,7 @@ export function ConsentActions() {
           variant="outline"
           size="lg"
           className="flex-1"
-          disabled={pending !== null}
+          busy={pending !== null}
           onClick={() => decide(false)}
         >
           {pending === "deny" ? "Denying…" : "Deny"}
@@ -46,7 +46,7 @@ export function ConsentActions() {
           type="button"
           size="lg"
           className="flex-1"
-          disabled={pending !== null}
+          busy={pending !== null}
           onClick={() => decide(true)}
         >
           {pending === "approve" ? "Approving…" : "Approve"}

@@ -125,7 +125,7 @@ export function CredentialsForm({ mode, githubEnabled }: { mode: Mode; githubEna
             {error}
           </p>
         ) : null}
-        <Button type="submit" size="lg" disabled={pending} className="mt-1 w-full">
+        <Button type="submit" size="lg" busy={pending} className="mt-1 w-full">
           {pending ? "Please wait…" : mode === "sign-in" ? "Sign in" : "Create account"}
         </Button>
       </form>
@@ -140,7 +140,7 @@ export function CredentialsForm({ mode, githubEnabled }: { mode: Mode; githubEna
             type="button"
             size="lg"
             variant="outline"
-            disabled={pending}
+            busy={pending}
             onClick={onGitHub}
             className="w-full"
           >
