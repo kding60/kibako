@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { getAuth, SIGN_IN_PATH } from "./auth.ts";
 import { getEnv } from "./env.ts";
-import type { Principal } from "./principal.ts";
+import { type Principal, principalFor } from "./principal.ts";
 
 /**
  * Seam between auth (owned by M4a) and dashboard (M4b). The signed-in user is also the request's
@@ -38,7 +38,7 @@ export function principalOf(
   const readOnly = session.session.readOnly === true || isDemoEmail(demoEmail, session.user.email);
   if (readOnly && isDemoSessionExpired(session.session, now)) return null;
   const { id, name, email } = session.user;
-  return { id, name, email, readOnly };
+  return { ...principalFor(readOnly), id, name, email };
 }
 
 /**

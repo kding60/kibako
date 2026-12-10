@@ -74,8 +74,31 @@ async function revisionsOf(client: Client, id: string) {
 describe("tool surface", () => {
   it("a plain client sees exactly the 6 model-visible tools, with strict inputs and annotations", async () => {
     const { tools } = await claude.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual([...TOOL_NAMES].sort());
+    // A literal list on purpose: adding a model-visible tool is a product decision, not a refactor.
+    const SIX = [
+      "delete_record",
+      "get_record",
+      "get_schema",
+      "revert_record",
+      "search_records",
+      "upsert_record",
+    ];
+    expect(tools.map((t) => t.name).sort()).toEqual(SIX);
+    expect([...TOOL_NAMES].sort()).toEqual(SIX);
+    const snake = /^[a-z][a-z0-9_]*$/;
+    const keysOf = (schema: unknown): string[] => {
+      if (!schema || typeof schema !== "object") return [];
+      const o = schema as { properties?: Record<string, unknown>; items?: unknown };
+      return [
+        ...Object.entries(o.properties ?? {}).flatMap(([k, v]) => [k, ...keysOf(v)]),
+        ...keysOf(o.items),
+      ];
+    };
     for (const tool of tools) {
+      expect(
+        keysOf(tool.inputSchema).filter((k) => !snake.test(k)),
+        `${tool.name} params are snake_case`,
+      ).toEqual([]);
       expect(tool.inputSchema.additionalProperties, tool.name).toBe(false);
       expect(tool.description?.length ?? 0, tool.name).toBeGreaterThan(80);
     }

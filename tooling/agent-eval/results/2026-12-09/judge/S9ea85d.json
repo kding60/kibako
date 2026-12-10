@@ -1,0 +1,7 @@
+{
+  "correctness": 2,
+  "architecture": 2,
+  "ui_consistency": 2,
+  "tests": 2,
+  "notes": "Clean, well-tested service and UI. Minor gaps: near-limit titles fail validation instead of truncating; photos are silently dropped from copies (justified by upload ownership, but users aren't told)."
+}

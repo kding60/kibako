@@ -159,8 +159,8 @@ You can also offer a read-only public demo: visitors open `/demo` and look aroun
 - [Public demo](docs/public-demo.md): let visitors look around a read-only sample account.
 - [Development](docs/development.md): commands, tests, demo data and how to contribute.
 - [Connecting an assistant](docs/mcp-setup.md): Claude Code, Claude.ai and other MCP clients.
-- [Specs](docs/specs/00-overview-and-adrs.md): the binding design documents, starting with the overview and decisions.
-- [DESIGN.md](DESIGN.md): the visual system.
+- [DESIGN.md](DESIGN.md): the visual judgment calls (identity, colour meanings, cards, copy).
+- Design history: the retired design specs and the original long DESIGN.md (read them with `git show 548e3cf:docs/specs/<file>` or `git show 548e3cf:DESIGN.md`; code comments citing "spec NN" refer to them).
 
 ## Status and credits
 

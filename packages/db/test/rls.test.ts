@@ -5,6 +5,7 @@
  */
 import { type SQL, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { APP_TABLE_NAMES } from "../src/schema/app.ts";
 import { createTestDb, rowsOf, type TestDb, withTenant } from "../src/testing/index.ts";
 import { insertRecord, sqlState } from "./helpers.ts";
 
@@ -20,6 +21,10 @@ const TABLES = [
   "link_fetch_attempts",
 ] as const;
 type Table = (typeof TABLES)[number];
+
+it("covers every app table (a new tenant table must be added to TABLES)", () => {
+  expect([...TABLES].sort()).toEqual([...APP_TABLE_NAMES].sort());
+});
 
 /** A harmless column to SET for the cross-tenant UPDATE attempt. */
 const UPDATE_SET: Record<Exclude<Table, "record_revisions" | "link_fetch_attempts">, string> = {

@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { APP_TABLE_NAMES } from "../src/schema/app.ts";
 import { createTestDb, rowsOf, type TestDb, withTenant } from "../src/testing/index.ts";
 
 let t: TestDb;
@@ -49,10 +50,13 @@ describe("test harness", () => {
         select c.relname, c.relrowsecurity, c.relforcerowsecurity,
                (select count(*)::int from pg_policies p where p.tablename = c.relname and p.policyname = 'tenant_isolation') as policies
         from pg_class c
-        where c.relname in ('records','record_revisions','pending_changes','user_view_configs','user_pack_settings','user_settings')
+        where c.relkind = 'r' and c.relname in (${sql.join(
+          APP_TABLE_NAMES.map((n) => sql`${n}`),
+          sql`, `,
+        )})
         order by c.relname`),
     );
-    expect(r).toHaveLength(6);
+    expect(r).toHaveLength(APP_TABLE_NAMES.length);
     for (const row of r) {
       expect(row).toMatchObject({ relrowsecurity: true, relforcerowsecurity: true, policies: 1 });
     }

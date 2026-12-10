@@ -24,6 +24,9 @@ export function ConsentActions() {
     }
   }
 
+  // Only the pressed button announces busy; the other is plainly disabled while it runs.
+  const lockedBy = (other: "approve" | "deny") => pending === other;
+
   return (
     <div className="flex flex-col gap-3">
       {error ? (
@@ -37,7 +40,8 @@ export function ConsentActions() {
           variant="outline"
           size="lg"
           className="flex-1"
-          disabled={pending !== null}
+          busy={pending === "deny"}
+          disabled={lockedBy("approve")}
           onClick={() => decide(false)}
         >
           {pending === "deny" ? "Denying…" : "Deny"}
@@ -46,7 +50,8 @@ export function ConsentActions() {
           type="button"
           size="lg"
           className="flex-1"
-          disabled={pending !== null}
+          busy={pending === "approve"}
+          disabled={lockedBy("deny")}
           onClick={() => decide(true)}
         >
           {pending === "approve" ? "Approving…" : "Approve"}

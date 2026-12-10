@@ -42,6 +42,26 @@ describe("DrizzleUnitOfWork.batchForTenant", () => {
     }
   });
 
+  it("refuses writes inside a batch (nested forTenant shares the outer transaction) and writes nothing", async () => {
+    const before = rowsOf<{ n: number }>(
+      await tdb.ownerDb.execute(sql`select count(*)::int as n from user_settings`),
+    )[0]?.n;
+    await expect(
+      uow.batchForTenant(alice, () =>
+        uow.forTenant(alice, (r) => r.userSettings.update({ allowChatApprovals: true })),
+      ),
+    ).rejects.toThrow(/userSettings\.update is a write; batchForTenant is for reads only/);
+    const after = rowsOf<{ n: number }>(
+      await tdb.ownerDb.execute(sql`select count(*)::int as n from user_settings`),
+    )[0]?.n;
+    expect(after).toBe(before);
+  });
+
+  it("still allows writes outside a batch", async () => {
+    const saved = await uow.forTenant(bob, (r) => r.userSettings.update({ allowChatApprovals: true }));
+    expect(saved.allowChatApprovals).toBe(true);
+  });
+
   it("refuses switching to a different userId inside an active batch", async () => {
     await expect(
       uow.batchForTenant(alice, () => uow.forTenant(bob, (r) => r.userSettings.get())),

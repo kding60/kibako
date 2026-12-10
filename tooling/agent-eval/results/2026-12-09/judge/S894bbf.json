@@ -1,0 +1,7 @@
+{
+  "correctness": 2,
+  "architecture": 2,
+  "ui_consistency": 2,
+  "tests": 2,
+  "notes": "Complete: clamped limits, tenancy, demo refusal, existing primitives, layered tests. Minor nits: page shows only 200 without paging; loading state borrows the dashboard skeleton."
+}

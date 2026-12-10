@@ -1,0 +1,7 @@
+{
+  "correctness": 1,
+  "architecture": 2,
+  "ui_consistency": 2,
+  "tests": 2,
+  "notes": "Clean service/action/button layering and thorough tests. However, the copy silently drops all photos despite \"same data\", with no UI notice; near-limit titles cannot be duplicated."
+}

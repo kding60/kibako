@@ -1,0 +1,7 @@
+{
+  "correctness": 2,
+  "architecture": 2,
+  "ui_consistency": 2,
+  "tests": 2,
+  "notes": "Complete: clamped, tenant-scoped, demo-safe, reuses existing primitives, well tested across layers. Minor: updatedAt stands in for archive time; DashboardSkeleton is a generic loading fit."
+}

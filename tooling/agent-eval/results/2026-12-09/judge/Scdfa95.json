@@ -1,0 +1,7 @@
+{
+  "correctness": 1,
+  "architecture": 2,
+  "ui_consistency": 2,
+  "tests": 2,
+  "notes": "Photos silently dropped from copies despite 'same data', with no user notice. Title suffix can exceed length limits, unhandled. Otherwise clean service-layer design, reused toolbar patterns, thorough tests."
+}

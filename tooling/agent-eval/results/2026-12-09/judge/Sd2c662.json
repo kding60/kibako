@@ -1,0 +1,7 @@
+{
+  "correctness": 2,
+  "architecture": 2,
+  "ui_consistency": 2,
+  "tests": 2,
+  "notes": "Solid, well layered and tested. Photos are silently dropped from copies: a defensible media-ownership constraint, but it departs from \"same data\" and the UI never says so."
+}

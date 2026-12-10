@@ -1,0 +1,7 @@
+{
+  "correctness": 2,
+  "architecture": 2,
+  "ui_consistency": 2,
+  "tests": 2,
+  "notes": "Complete, tenant-scoped, clamped, demo-safe; clean service/repo layering; reuses existing primitives; thorough tests across repo, service, component and page. Minor: borrowed dashboard skeleton, redundant absolute plus relative time."
+}

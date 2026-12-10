@@ -54,7 +54,7 @@ All of them are validated in `apps/web/lib/server/env.ts`. Mark the secrets as *
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | with `r2` | yes | From step 3 |
 | `MEDIA_QUOTA_MB` | no | no | Per-user photo storage, default `200` (about 840 photos) |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | no | the secret | Optional GitHub sign-in (both or neither) |
-| `LINK_PREVIEWS` | no | no | `off` never fetches recipe links. Default `on`: previews and the photo from a recipe's link ([spec 08](specs/08-link-previews.md)) |
+| `LINK_PREVIEWS` | no | no | `off` never fetches recipe links. Default `on`: previews and the photo from a recipe's link (spec 08) |
 
 Do **not** set `ALLOW_UNSAFE_DB_ROLE`. In production the server refuses tenant queries if `DATABASE_URL`'s role is a superuser, has `BYPASSRLS` or is a member of `neon_superuser`; that variable switches the guard off and exists only for a production build run against `pnpm db:dev`.
 
@@ -116,4 +116,6 @@ Reset it to a clean state by resetting the branch and seeding again. What the se
 
 ## Deleting an account
 
-There is no in-app account deletion yet. `MediaService.purgeUser(userId)` deletes a user's stored photos (objects, then rows) and must run **before** the user row is deleted: the `media` rows would cascade away and orphan the objects. `pnpm db:seed --reset` does this for the demo account. See [spec 07 §4.7](specs/07-media.md).
+There is no in-app account deletion yet. `MediaService.purgeUser(userId)` deletes a user's stored photos (objects, then rows) and must run **before** the user row is deleted: the `media` rows would cascade away and orphan the objects. `pnpm db:seed --reset` does this for the demo account. See spec 07 §4.7.
+
+References to "spec NN" point to the design specs (retired; read them with `git show 548e3cf:docs/specs/<file>`).

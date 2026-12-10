@@ -1,34 +1,19 @@
 # Kibako
 
-Kibako — AI-managed structured second brain: agents write typed records into Domain Packs via a 6-tool MCP server (+1 app-only approval tool); humans browse/edit/undo in a Next.js dashboard.
+AI-managed second brain: agents write typed records into Domain Packs through an MCP server (6 model-visible tools, plus the app-only `resolve_pending` behind the user's opt-in); people browse, edit and undo in a Next.js 16 dashboard.
 
-**UI work:** read `DESIGN.md` (visual system, card content rules) first.
+`apps/web` (Next.js, server actions, `/api/mcp`, composition root `lib/server/container.ts`) · `packages/domain` (pure TS + zod: packs contract, views, validation, write policy, ports, services) · `packages/packs` (People, stored type `relationships`; Recipes) · `packages/db` (Drizzle, RLS, repos, PGlite harness) · `packages/media` (photo stores, sharp, SSRF-safe link fetcher) · `tooling/repo-checks` (architecture/convention checks).
 
-**Read before changing anything:** `docs/specs/00-overview-and-adrs.md` (architecture + ADRs), then the spec for the area you touch (01 packs/views, 02 data layer, 03 services/write path, 04 MCP/auth, 05 dashboard, 06 standards). Specs are binding; record deviations in the spec with rationale.
+`pnpm check` (biome + typecheck + all tests, including the architecture and convention checks) must pass. `pnpm e2e` is separate (own servers on :3210/:5434). `pnpm db:dev`, `pnpm db:seed`, `pnpm db:generate`.
 
-## Layout
+## Judgment calls the checks can't make
 
-- `apps/web` (`@app/web`) — Next.js App Router: dashboard, server actions, `/api/mcp`, `/api/auth`, composition root `lib/server/container.ts`.
-- `packages/domain` (`@core/domain`) — pure TS: pack contract, ViewConfig, Validation Gate, write policy, ports, services. Depends only on zod.
-- `packages/packs` (`@core/packs`) — Relationships + Recipes packs.
-- `packages/db` (`@core/db`) — Drizzle schema/migrations, RLS, `withTenant`, repositories, PGlite test harness.
-
-## Hard rules
-
-- Dependency direction: domain ← packs, domain ← db, everything ← web. Domain never imports db/Next/React/Drizzle.
-- Business rules live in domain services only — not in MCP tools, server actions, or components.
-- Tenant data only via `UnitOfWork.forTenant(userId, fn)`; never let a `tx` escape.
-- Zod-parse every external input. No `dangerouslySetInnerHTML`. No `any`.
-- Expected failures → `Result`; exceptions → bugs/infra only.
-
-## Commands
-
-- `pnpm install` · `pnpm test` · `pnpm check` (biome + typecheck + tests) · `pnpm e2e` (Playwright, own servers on :3210/:5434; not in check) · `pnpm dev` · `pnpm db:dev` (local PGlite Postgres on :5433) · `pnpm db:seed` (demo account, idempotent; never automatic; `--reset` re-creates just that account) · `pnpm db:generate` · `pnpm db:migrate` · `pnpm packs:export`
-
-## UI & routing rules (`apps/web`)
-
-- Every async route segment under `apps/web/app/(app)/` must have its own `loading.tsx` (using `components/app/loading-skeletons.tsx`) so dynamic-param and sibling transitions (e.g. pack → pack, record → edit/history) show an instant skeleton instead of lagging on the previous page.
-- Deduplicate shared per-request reads via `lib/server/reads.ts` (`React.cache()`) and parallelize independent fetches with `Promise.all` to avoid sequential DB waterfalls.
-- Use shared chrome primitives (`PageHeader`, `BackLink`, `EmptyState`, `NavLink`) instead of ad-hoc headers or back links; pass `countLabel` to `PageHeader` when counting non-records.
-- Record-scoped routes under `records/[id]/` render `<RecordNotFoundMessage>` inline on `NOT_FOUND` (never nested `notFound()`, which hides SSR text and pending Inbox links).
-- Check `apps/web/node_modules/next/dist/docs/` before using Next.js 16 APIs (see `apps/web/AGENTS.md`).
+- Business rules go in domain services; MCP tools and server actions only parse, authenticate, call one service, map the `Result`. Expected failures are `Result`s (throw `ServiceAbort` inside `forTenant` when the transaction must roll back).
+- Add freely, never destroy: any new agent path that overwrites, removes or archives must stage a pending change. Privilege checks use `isUser(actor)`; unknown actor kinds get agent behaviour.
+- A new service/repo method is refused for the read-only demo until listed in `access/read-only.ts`; list it only if it truly writes nothing.
+- Refuse fields an agent may not touch with a Validation Gate error, never strip them silently.
+- No network I/O inside a tenant transaction or a request someone waits on (the explicit Refresh preview button is the one exception); no caching or dedup across tenants.
+- Agent-facing copy (`.describe()`, pack skill) and people-facing copy (`fieldHints`, `dashboardLead`) are separate. People is a memory aid, not a CRM: never claim how long since someone was contacted.
+- UI: read `DESIGN.md` before a new visual surface or a redesign. A calm recipe box, not an admin console. Reuse `PageHeader`, `BackLink`, `EmptyState`, `NavLink`, `Button busy`; colours only from tokens in `globals.css`; one primary action per view; sentence case; empty states name the next step.
+- Share per-request reads via `lib/server/reads.ts` and run independent reads with `Promise.all`.
+- Next.js 16 differs from older versions: check `apps/web/node_modules/next/dist/docs/` before using an unfamiliar API.

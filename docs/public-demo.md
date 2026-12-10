@@ -1,6 +1,6 @@
 # Public read-only demo
 
-Visitors can look around a seeded Kibako without signing up: `/demo` signs them in to the demo account with a **read-only** session. Every write is refused on the server, and the UI answers each write control with "This is a demo — sign up to make your own Kibako." Design and rules: [spec 09](specs/09-public-demo.md).
+Visitors can look around a seeded Kibako without signing up: `/demo` signs them in to the demo account with a **read-only** session. Every write is refused on the server, and the UI answers each write control with "This is a demo — sign up to make your own Kibako." Design and rules: spec 09.
 
 ## Turning it on (Vercel)
 
@@ -64,3 +64,5 @@ To make changes to the demo content yourself, unset `DEMO_ACCOUNT_EMAIL`, redepl
 ## Locally
 
 Add `DEMO_ACCOUNT_EMAIL=demo@example.com` to `apps/web/.env.local` and run `pnpm db:seed` against `pnpm db:dev`. Then open <http://localhost:3000/demo>.
+
+References to "spec NN" point to the design specs (retired; read them with `git show 548e3cf:docs/specs/<file>`).

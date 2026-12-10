@@ -1,0 +1,7 @@
+{
+  "correctness": 2,
+  "architecture": 2,
+  "ui_consistency": 2,
+  "tests": 2,
+  "notes": "Clean domain-to-UI implementation with tenancy, limits and demo refusal covered at several layers. Minor nit: loading state borrows DashboardSkeleton, which may not match the list layout."
+}

@@ -41,7 +41,11 @@ export class ViewService {
     return runService(this.deps.packs, fn);
   }
 
-  /** The pack default merged with the user's override; a broken stored override falls back to the default. */
+  /**
+   * The pack default merged with the user's override; a broken stored override falls back to the default.
+   * So a pack view change that invalidates saved overrides silently discards people's customisations:
+   * keep view refs and shapes stable, or migrate stored overrides.
+   */
   getView(userId: string, packType: string): Promise<Result<ViewResult>> {
     return this.run<ViewResult>(async () => {
       const pack = requirePack(this.deps.packs, packType);

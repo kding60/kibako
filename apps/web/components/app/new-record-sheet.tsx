@@ -69,7 +69,7 @@ export function NewRecordSheet({
   };
 
   // Every way out of the sheet comes through here. With nothing typed it just closes; otherwise it
-  // asks first (asked outside any transition, see DESIGN.md "Confirm dialogs").
+  // asks first (asked outside any transition, see useConfirm).
   const requestClose = async () => {
     if (pending) return;
     if (dirty.current) {
