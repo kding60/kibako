@@ -25,7 +25,7 @@ export const dynamic = "force-dynamic";
 // One read per request, shared by the page and its <title>.
 const loadRecord = cache(async (id: string) => {
   const user = await requireUser();
-  return { user, recordR: await getServices().records.get(user.id, id) };
+  return { user, recordR: await getServices(user).records.get(user.id, id) };
 });
 
 export async function generateMetadata({ params }: PageProps<"/records/[id]">): Promise<Metadata> {
@@ -36,7 +36,7 @@ export async function generateMetadata({ params }: PageProps<"/records/[id]">): 
 export default async function RecordPage({ params }: PageProps<"/records/[id]">) {
   const { id } = await params;
   const { user, recordR } = await loadRecord(id);
-  const services = getServices();
+  const services = getServices(user);
   if (!recordR.ok) {
     if (recordR.error.code === "NOT_FOUND") {
       // Rendered inline, not via notFound(): see RecordNotFoundMessage (HTML must carry the text).
@@ -50,7 +50,7 @@ export default async function RecordPage({ params }: PageProps<"/records/[id]">)
     services.views.getView(user.id, record.packType),
     services.records.getSchema(user.id, record.packType),
     // The stored preview of the source link (spec 08): a read, never a fetch.
-    getLinkPreviewService().get(user.id, record.id),
+    getLinkPreviewService(user).get(user.id, record.id),
   ]);
   const linkPreview = previewR.ok ? previewR.value : null;
   const { view } = unwrap(viewR);

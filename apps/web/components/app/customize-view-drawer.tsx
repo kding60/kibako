@@ -17,6 +17,7 @@ import {
 import { availableLayouts } from "@/components/views/registry";
 import { resetViewOverrideAction, saveViewOverrideAction } from "@/lib/actions/views";
 import { jsonEqual } from "@/lib/view-utils/objects";
+import { useDemo } from "./demo";
 
 type Column = TableSpec["columns"][number];
 const RENDERERS: Renderer[] = [
@@ -130,6 +131,7 @@ export function CustomizeViewDrawer({
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const demo = useDemo();
   const layouts = availableLayouts(view.collection);
   const [defaultLayout, setDefaultLayout] = useState(view.collection.default_layout);
   const [columns, setColumns] = useState(() =>
@@ -165,6 +167,7 @@ export function CustomizeViewDrawer({
         ? await saveViewOverrideAction({ packType, override })
         : await resetViewOverrideAction({ packType });
       if (!res.ok) {
+        if (demo.refused(res.error)) return;
         setError(res.error.fieldErrors?.map((e) => e.message).join(" ") || res.error.message);
         return;
       }
@@ -177,6 +180,7 @@ export function CustomizeViewDrawer({
     startTransition(async () => {
       const res = await resetViewOverrideAction({ packType });
       if (!res.ok) {
+        if (demo.refused(res.error)) return;
         setError(res.error.message);
         return;
       }
@@ -327,10 +331,10 @@ export function CustomizeViewDrawer({
             </p>
           ) : null}
           <div className="sticky bottom-0 mt-auto flex flex-wrap gap-2 border-rule border-t bg-popover py-4">
-            <Button onClick={save} disabled={pending}>
+            <Button onClick={demo.guard(save)} disabled={pending}>
               {pending ? "Saving…" : "Save view"}
             </Button>
-            <Button variant="ghost" onClick={reset} disabled={pending || !hasOverride}>
+            <Button variant="ghost" onClick={demo.guard(reset)} disabled={pending || !hasOverride}>
               Reset to pack default
             </Button>
           </div>

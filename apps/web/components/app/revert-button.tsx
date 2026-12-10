@@ -7,12 +7,14 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { revertRevisionAction } from "@/lib/actions/history";
 import { useConfirm } from "./confirm-dialog";
+import { useDemo } from "./demo";
 
 /** "Revert to before this". A stale target (newer revisions exist) asks before discarding them. */
 export function RevertButton({ recordId, revisionId }: { recordId: string; revisionId: string }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [dialog, confirm] = useConfirm();
+  const demo = useDemo();
 
   const run = (discardNewer: boolean) =>
     startTransition(async () => {
@@ -33,12 +35,12 @@ export function RevertButton({ recordId, revisionId }: { recordId: string; revis
         if (ok) run(true);
         return;
       }
-      toast.error(res.error.message);
+      if (!demo.refused(res.error)) toast.error(res.error.message);
     });
 
   return (
     <>
-      <Button variant="ghost" size="sm" onClick={() => run(false)} busy={pending}>
+      <Button variant="ghost" size="sm" onClick={demo.guard(() => run(false))} busy={pending}>
         <RotateCcwIcon aria-hidden /> Revert to before this
       </Button>
       {dialog}

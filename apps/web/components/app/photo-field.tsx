@@ -13,6 +13,7 @@ import { useMountedRef } from "@/lib/use-mounted";
 import { cn } from "@/lib/utils";
 import { isPlainObject } from "@/lib/view-utils/objects";
 import { plainError } from "@/lib/view-utils/schema-form";
+import { useDemo } from "./demo";
 
 /** What a form needs to offer photo uploads (spec 07). Without it a photo field is not shown. */
 export interface PhotoFieldOptions {
@@ -82,6 +83,7 @@ export function PhotoField({
   const prepare = options.prepare ?? prepareImage;
   const upload = options.upload ?? uploadPhoto;
   const discard = options.discard ?? discardUpload;
+  const demo = useDemo();
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [problem, setProblem] = useState<string | null>(null);
   const [usage, setUsage] = useState<MediaUsageDto | null>(options.usage);
@@ -169,6 +171,7 @@ export function PhotoField({
     setPhase({ kind: "idle" });
     dropPreview();
     if (!res.ok) {
+      if (demo.refused(res.error)) return;
       if (res.error.usage) setUsage(res.error.usage);
       setProblem(res.error.message);
       return;
@@ -253,7 +256,7 @@ export function PhotoField({
       size="sm"
       busy={busy}
       className="hidden pointer-coarse:inline-flex"
-      onClick={() => cameraInput.current?.click()}
+      onClick={demo.guard(() => cameraInput.current?.click())}
     >
       <CameraIcon aria-hidden /> Take a photo
     </Button>
@@ -362,7 +365,7 @@ export function PhotoField({
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={() => fileInput.current?.click()}
+                    onClick={demo.guard(() => fileInput.current?.click())}
                   >
                     <ImagePlusIcon aria-hidden /> Replace photo
                   </Button>
@@ -413,7 +416,7 @@ export function PhotoField({
               variant="outline"
               size="sm"
               busy={busy}
-              onClick={() => fileInput.current?.click()}
+              onClick={demo.guard(() => fileInput.current?.click())}
             >
               <ImagePlusIcon aria-hidden /> Choose a photo
             </Button>

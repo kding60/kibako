@@ -18,7 +18,12 @@ export interface McpRouteDeps {
   auth: RequireMcpAuthAuth;
   /** Canonical protected-resource URL, `${APP_URL}/api/mcp` (the tokens' audience). */
   resource: string;
-  services: Pick<Services, "records" | "history" | "pending" | "views" | "userSettings">;
+  services: McpServices;
+  /**
+   * Spec 09 D13: the services for a token whose user is read-only (the public demo's account while
+   * the demo is on), and how to tell. Both or neither; without them every user gets `services`.
+   */
+  readOnly?: { services: McpServices; isReadOnlyUser: (userId: string) => Promise<boolean> };
   appUrl: string;
   /** OAuth client display name for an access token's `azp` (actor fallback). */
   oauthClientName?: (clientId: string) => Promise<string | null>;
@@ -26,6 +31,8 @@ export interface McpRouteDeps {
 }
 
 export type RouteHandler = (request: Request) => Promise<Response>;
+
+type McpServices = Pick<Services, "records" | "history" | "pending" | "views" | "userSettings">;
 
 /** Methods MCP clients use on the endpoint; GET/DELETE get the SDK's 405 in stateless mode. */
 export const MCP_CORS_METHODS = "GET, POST, DELETE, OPTIONS";
@@ -50,8 +57,9 @@ export function createMcpRouteHandler(deps: McpRouteDeps): { handle: RouteHandle
     ({ authInfo }) => {
       const userId = userIdOf(authInfo);
       const clientId = authInfo?.clientId ?? "";
+      const readOnly = authInfo?.extra?.readOnly === true;
       return createMcpServer({
-        services: deps.services,
+        services: readOnly && deps.readOnly ? deps.readOnly.services : deps.services,
         appUrl: deps.appUrl,
         chatApprovalsAllowed: authInfo?.extra?.chatApprovalsAllowed === true,
         logError,
@@ -83,6 +91,7 @@ export function createMcpRouteHandler(deps: McpRouteDeps): { handle: RouteHandle
         // Loaded per request, after auth (the factory below is synchronous): gates resolve_pending.
         extra: {
           userId: claims.sub,
+          readOnly: (await deps.readOnly?.isReadOnlyUser(claims.sub)) === true,
           chatApprovalsAllowed: await loadChatApprovalsAllowed(deps.services, claims.sub),
         },
       };

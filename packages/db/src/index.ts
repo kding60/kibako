@@ -5,6 +5,12 @@
 // `@core/db/testing`. Drizzle row types never cross this boundary.
 export { closeDb, createDb, type Db, type DbTarget } from "./client.ts";
 export {
+  deleteExpiredDemoSessions,
+  demoSessionEntriesSince,
+  findUserEmail,
+  findUserIdByEmail,
+} from "./demo-sessions.ts";
+export {
   IdConflictError,
   InvalidCursorError,
   RecordNotFoundError,

@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { approveAllPendingAction } from "@/lib/actions/pending";
 import { useConfirm } from "./confirm-dialog";
+import { useDemo } from "./demo";
 
 export function ApproveAllButton({
   count,
@@ -21,6 +22,7 @@ export function ApproveAllButton({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [dialog, confirm] = useConfirm();
+  const demo = useDemo();
   // Ask first, outside the transition (a dialog opened inside an async transition never appears).
   const run = async () => {
     const ok = await confirm({
@@ -33,7 +35,7 @@ export function ApproveAllButton({
       const res = await approveAllPendingAction(packType ? { packType } : {});
       router.refresh();
       if (!res.ok) {
-        toast.error(res.error.message);
+        if (!demo.refused(res.error)) toast.error(res.error.message);
         return;
       }
       if (res.failed.length === 0) toast.success(`Approved ${res.approved}.`);
@@ -46,7 +48,7 @@ export function ApproveAllButton({
   return (
     <>
       <Button
-        onClick={run}
+        onClick={demo.guard(run)}
         busy={pending}
         disabled={count === 0}
         size="sm"

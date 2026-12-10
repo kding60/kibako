@@ -6,6 +6,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { jwt } from "better-auth/plugins";
 import { getAuthDb } from "./db.ts";
+import { demoAuth } from "./demo/auth-plugin.ts";
 import { getEnv, githubEnabled } from "./env.ts";
 
 /**
@@ -32,6 +33,8 @@ export interface AuthConfig {
   /** Public app origin; the MCP resource is `${appUrl}/api/mcp`. */
   appUrl: string;
   github?: { clientId: string; clientSecret: string };
+  /** `DEMO_ACCOUNT_EMAIL` (spec 09): the account visitors explore read-only; undefined = demo off. */
+  demoEmail?: string;
 }
 
 export function mcpResourceUrl(appUrl: string): string {
@@ -51,6 +54,13 @@ export function createAuth(config: AuthConfig) {
     database: drizzleAdapter(config.db, { provider: "pg", schema: authSchema }),
     emailAndPassword: { enabled: true },
     socialProviders: config.github ? { github: config.github } : {},
+    session: {
+      // Spec 09 D2: the public demo's read-only marker. `input: false`: no endpoint body can set or
+      // clear it; only the demo plugin (server-only) and its session hook do.
+      additionalFields: {
+        readOnly: { type: "boolean", required: true, defaultValue: false, input: false },
+      },
+    },
     plugins: [
       jwt(),
       mcp({
@@ -71,6 +81,7 @@ export function createAuth(config: AuthConfig) {
         // the lifetime is the revocation window. Refresh tokens keep the plugin default (30 days).
         accessTokenExpiresIn: ACCESS_TOKEN_TTL_SECONDS,
       }),
+      demoAuth({ demoEmail: config.demoEmail, consentPath: CONSENT_PATH }),
       nextCookies(),
     ],
   });
@@ -89,6 +100,7 @@ export function getAuth(): Auth {
       secret: env.BETTER_AUTH_SECRET,
       baseURL: env.BETTER_AUTH_URL,
       appUrl: env.APP_URL,
+      demoEmail: env.DEMO_ACCOUNT_EMAIL,
       ...(githubEnabled(env) && env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
         ? { github: { clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET } }
         : {}),

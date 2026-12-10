@@ -26,7 +26,7 @@ export async function removePhotoAction(
   const user = await requireUser();
   const parsed = removeInput.safeParse(input);
   if (!parsed.success) return badInput(parsed.error);
-  const result = await getMediaService().removeFromRecord(user.id, USER_ACTOR, parsed.data.mediaId);
+  const result = await getMediaService(user).removeFromRecord(user.id, USER_ACTOR, parsed.data.mediaId);
   if (!result.ok) {
     const e = result.error;
     if (isMediaError(e)) {

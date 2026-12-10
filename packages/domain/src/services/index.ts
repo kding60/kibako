@@ -1,5 +1,16 @@
 // Application services (spec 03 §4). Constructed once in the composition root via createServices.
+
+import type { Access } from "../access/read-only.ts";
+import {
+  LINK_PREVIEW_READ_METHODS,
+  MEDIA_READ_METHODS,
+  READ_SERVICE_METHODS,
+  readOnlyService,
+  readOnlyUnitOfWork,
+} from "../access/read-only.ts";
 import { HistoryService } from "./history-service.ts";
+import { LinkPreviewService, type LinkPreviewServiceDeps } from "./link-preview-service.ts";
+import { MediaService, type MediaServiceDeps } from "./media-service.ts";
 import { PackSettingsService } from "./pack-settings-service.ts";
 import { PendingService } from "./pending-service.ts";
 import { notifyingUnitOfWork } from "./post-commit.ts";
@@ -70,9 +81,12 @@ export {
   type ApprovalError,
   err,
   ok,
+  READ_ONLY_DEMO_MESSAGE,
+  type ReadOnlyRefusal,
   type Result,
   type RevertedRef,
   type RevisionSummary,
+  readOnlyRefusal,
   type ServiceError,
   type ServiceErrorCode,
 } from "./result.ts";
@@ -95,6 +109,20 @@ export interface Services {
 }
 
 export function createServices(input: ServiceDeps): Services {
+  if (input.access === "read-only") {
+    // Spec 09 D3: reads only, at service entry and in the repositories; nothing is written, so there
+    // is nothing to notify.
+    const deps: ServiceDeps = { ...input, uow: readOnlyUnitOfWork(input.uow), onRecordWritten: undefined };
+    const r = READ_SERVICE_METHODS;
+    return {
+      records: readOnlyService(new RecordService(deps), r.records),
+      pending: readOnlyService(new PendingService(deps), r.pending),
+      history: readOnlyService(new HistoryService(deps), r.history),
+      views: readOnlyService(new ViewService(deps), r.views),
+      packSettings: readOnlyService(new PackSettingsService(deps), r.packSettings),
+      userSettings: readOnlyService(new UserSettingsService(deps), r.userSettings),
+    };
+  }
   // Spec 08 L3: a post-commit hook for every service path, when the composition root asks for one.
   const deps: ServiceDeps = input.onRecordWritten
     ? { ...input, uow: notifyingUnitOfWork(input.uow, input.onRecordWritten, input.onListenerError) }
@@ -107,4 +135,24 @@ export function createServices(input: ServiceDeps): Services {
     packSettings: new PackSettingsService(deps),
     userSettings: new UserSettingsService(deps),
   };
+}
+
+/** MediaService for `access` (spec 09): read-only serves and reports, and refuses every change. */
+export function createMediaService(deps: MediaServiceDeps & { access?: Access }): MediaService {
+  if (deps.access !== "read-only") return new MediaService(deps);
+  return readOnlyService(
+    new MediaService({ ...deps, uow: readOnlyUnitOfWork(deps.uow) }),
+    MEDIA_READ_METHODS,
+  );
+}
+
+/** LinkPreviewService for `access` (spec 09): read-only shows stored previews, never fetches. */
+export function createLinkPreviewService(
+  deps: LinkPreviewServiceDeps & { access?: Access },
+): LinkPreviewService {
+  if (deps.access !== "read-only") return new LinkPreviewService(deps);
+  return readOnlyService(
+    new LinkPreviewService({ ...deps, uow: readOnlyUnitOfWork(deps.uow) }),
+    LINK_PREVIEW_READ_METHODS,
+  );
 }

@@ -21,7 +21,7 @@ export async function updatePackSettingsAction(
   const parsed = updateInput.safeParse(input);
   if (!parsed.success) return badInput(parsed.error);
   const { packType, ...update } = parsed.data;
-  const result = await getServices().packSettings.update(user.id, packType, update);
+  const result = await getServices(user).packSettings.update(user.id, packType, update);
   if (result.ok) revalidatePath("/", "layout");
   return mapResult(result, (v) => ({ enabled: v.enabled, captureMode: v.captureMode }));
 }
@@ -37,7 +37,7 @@ export async function updateUserSettingsAction(
   const user = await requireUser();
   const parsed = userSettingsInput.safeParse(input);
   if (!parsed.success) return badInput(parsed.error);
-  const result = await getServices().userSettings.update(user.id, parsed.data);
+  const result = await getServices(user).userSettings.update(user.id, parsed.data);
   if (result.ok) revalidatePath("/settings");
   return mapResult(result, (v) => ({ allowChatApprovals: v.allowChatApprovals }));
 }

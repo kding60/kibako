@@ -46,7 +46,7 @@ function setup(opts: { userId?: string | null; limits?: Partial<MediaLimits> } =
   });
   let current: string | null = opts.userId === undefined ? "alice" : opts.userId;
   const deps = {
-    getUserId: async () => current,
+    getUser: async () => (current === null ? null : { id: current, readOnly: false }),
     media: () => media,
     allowedOrigins: () => [ORIGIN],
   };

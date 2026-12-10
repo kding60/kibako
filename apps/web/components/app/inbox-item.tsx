@@ -9,6 +9,7 @@ import { approvePendingAction, rejectPendingAction } from "@/lib/actions/pending
 import type { ActionError } from "@/lib/actions/result";
 import type { FormSectionModel } from "@/lib/view-utils/form-layout";
 import { type SchemaNode, topLevelMergePatch } from "@/lib/view-utils/schema-form";
+import { useDemo } from "./demo";
 import { arriveFocused } from "./inbox-desk";
 import { SchemaForm } from "./schema-form";
 
@@ -42,6 +43,7 @@ export function InboxItemActions({
   children: React.ReactNode;
 }) {
   const router = useRouter();
+  const demo = useDemo();
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<ActionError | null>(null);
   const [pending, startTransition] = useTransition();
@@ -66,6 +68,7 @@ export function InboxItemActions({
     startTransition(async () => {
       const res = await approvePendingAction(editedData ? { id: item.id, editedData } : { id: item.id });
       if (!res.ok) {
+        if (demo.refused(res.error)) return;
         setError(res.error);
         if (res.error.pendingStatus === "failed") router.refresh();
         return;
@@ -80,6 +83,7 @@ export function InboxItemActions({
     startTransition(async () => {
       const res = await rejectPendingAction({ id: item.id });
       if (!res.ok) {
+        if (demo.refused(res.error)) return;
         setError(res.error);
         return;
       }
@@ -131,21 +135,21 @@ export function InboxItemActions({
             </div>
           ) : null}
           <div className="flex flex-wrap gap-2">
-            <Button onClick={() => approve()} busy={pending} data-inbox-action="approve">
+            <Button onClick={demo.guard(() => approve())} busy={pending} data-inbox-action="approve">
               <CheckIcon aria-hidden /> {item.operation === "archive" ? "Approve archive" : "Approve"}
             </Button>
             {canEdit ? (
               <Button
                 ref={editButton}
                 variant="outline"
-                onClick={() => setEditing(true)}
+                onClick={demo.guard(() => setEditing(true))}
                 busy={pending}
                 data-inbox-action="edit"
               >
                 <PencilIcon aria-hidden /> Edit & approve
               </Button>
             ) : null}
-            <Button variant="ghost" onClick={reject} busy={pending} data-inbox-action="reject">
+            <Button variant="ghost" onClick={demo.guard(reject)} busy={pending} data-inbox-action="reject">
               <XIcon aria-hidden /> Reject
             </Button>
           </div>

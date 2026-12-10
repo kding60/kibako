@@ -5,6 +5,7 @@ import { useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { updatePackSettingsAction } from "@/lib/actions/settings";
+import { useDemo } from "./demo";
 import { PackIcon } from "./pack-icon";
 
 type Mode = "auto" | "suggest" | "explicit";
@@ -39,13 +40,14 @@ export function PackSettingsRow({
   const [pending, startTransition] = useTransition();
   const [on, setOn] = useState(enabled);
   const [mode, setMode] = useState<string>(captureModeOverridden ? captureMode : "");
+  const demo = useDemo();
 
   const save = (update: { enabled?: boolean; captureMode?: Mode | null }, rollback: () => void) =>
     startTransition(async () => {
       const res = await updatePackSettingsAction({ packType, ...update });
       if (!res.ok) {
         rollback();
-        toast.error(res.error.message);
+        if (!demo.refused(res.error)) toast.error(res.error.message);
         return;
       }
       router.refresh();
@@ -67,6 +69,8 @@ export function PackSettingsRow({
           value={mode}
           aria-busy={pending || undefined}
           onChange={(e) => {
+            // The select is controlled: in the demo the choice snaps back and the dialog explains.
+            if (demo.readOnly) return demo.prompt();
             const prev = mode;
             setMode(e.target.value);
             save({ captureMode: (e.target.value || null) as Mode | null }, () => setMode(prev));
@@ -88,6 +92,7 @@ export function PackSettingsRow({
           readOnly={pending}
           aria-busy={pending || undefined}
           onCheckedChange={(checked) => {
+            if (demo.readOnly) return demo.prompt();
             setOn(checked);
             save({ enabled: checked }, () => setOn(!checked));
           }}

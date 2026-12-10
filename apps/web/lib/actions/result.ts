@@ -90,6 +90,9 @@ function mapServiceError(error: ServiceError): ActionError {
       };
     case "FORBIDDEN":
       return { code: error.code, message: error.message };
+    case "READ_ONLY_DEMO":
+      // The demo dialog's copy (spec 09 D5); the client opens the dialog for this code.
+      return { code: error.code, message: error.message };
     default:
       return { code: "INVALID_STATE", message: "Something went wrong." };
   }

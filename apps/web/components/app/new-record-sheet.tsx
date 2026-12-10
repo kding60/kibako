@@ -19,6 +19,7 @@ import type { ActionError } from "@/lib/actions/result";
 import type { FormSectionModel } from "@/lib/view-utils/form-layout";
 import type { SchemaNode } from "@/lib/view-utils/schema-form";
 import { useConfirm } from "./confirm-dialog";
+import { useDemo } from "./demo";
 import { SchemaForm, type SchemaFormProps } from "./schema-form";
 
 /**
@@ -58,6 +59,7 @@ export function NewRecordSheet({
     dirty.current = d;
   }, []);
   const [dialog, confirm] = useConfirm();
+  const demo = useDemo();
 
   const reset = () => {
     setError(null);
@@ -89,6 +91,7 @@ export function NewRecordSheet({
       setLastValues(values);
       const res = await createRecordAction({ packType, data: values, allowDuplicate });
       if (!res.ok) {
+        if (demo.refused(res.error)) return;
         setError(res.error);
         return;
       }
@@ -106,7 +109,9 @@ export function NewRecordSheet({
     <Sheet
       open={open}
       onOpenChange={(next) => {
-        if (next) setOpen(true);
+        // The demo (spec 09): "New" stays, and explains instead of opening a form nobody can save.
+        if (next && demo.readOnly) demo.prompt();
+        else if (next) setOpen(true);
         else void requestClose();
       }}
     >

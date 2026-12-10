@@ -3,6 +3,7 @@
 import { RefreshCwIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
+import { useDemo } from "@/components/app/demo";
 import { Button } from "@/components/ui/button";
 import type { RefreshPreviewResult } from "@/lib/actions/link-previews";
 
@@ -30,6 +31,7 @@ export function LinkPreviewControls({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
+  const demo = useDemo();
 
   const onRefresh = () =>
     startTransition(async () => {
@@ -37,7 +39,8 @@ export function LinkPreviewControls({
       setMessage(null);
       const res = await refresh();
       if (!res.ok) {
-        setMessage(res.message);
+        if (res.readOnly) demo.prompt();
+        else setMessage(res.message);
         return;
       }
       // A failed attempt keeps the earlier preview (and its date); say so instead of looking refreshed.
@@ -59,7 +62,7 @@ export function LinkPreviewControls({
           size="sm"
           className="-ml-2 text-muted-foreground hover:text-foreground"
           busy={pending}
-          onClick={onRefresh}
+          onClick={demo.guard(onRefresh)}
         >
           <RefreshCwIcon aria-hidden />
           {pending ? "Refreshing…" : "Refresh preview"}

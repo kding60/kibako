@@ -364,7 +364,8 @@ describe("photo control: the edit page", () => {
     await waitFor(() =>
       expect(screen.getByLabelText(/^Describe the photo/)).toHaveAttribute("aria-invalid", "true"),
     );
-    expect(screen.getByLabelText(/^Describe the photo/)).toHaveFocus();
+    // Focus moves in an effect after the error renders; under load that can be a tick later.
+    await waitFor(() => expect(screen.getByLabelText(/^Describe the photo/)).toHaveFocus());
     expect(screen.getAllByText("Describe the photo in a few words.").length).toBeGreaterThan(0);
   });
 });
