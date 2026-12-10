@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { TenantRepos, UnitOfWork } from "@core/domain";
+import { READ_REPO_METHODS, type TenantRepos, type UnitOfWork } from "@core/domain";
 import type { Db } from "./client.ts";
 import { DrizzleLinkPreviewRepo } from "./repos/link-preview-repo.ts";
 import { DrizzleMediaRepo } from "./repos/media-repo.ts";
@@ -24,7 +24,41 @@ interface ActiveBatch {
  *
  * `batchForTenant` shares one tenant transaction across multiple read-only service calls for the
  * same `userId` (cutting N `BEGIN + set_config + COMMIT` round-trips down to 1 on remote Postgres).
+ * Inside a batch only repository reads are callable: a nested `forTenant` reuses the outer
+ * transaction, so a write there would not roll back on its own `ServiceAbort` and its post-commit
+ * hook would fire before the commit. A write throws a `TypeError` (a bug, never a service error).
  */
+/** `repos` with only the declared read methods callable (see `READ_REPO_METHODS`). */
+function batchReadOnly(repos: TenantRepos): TenantRepos {
+  const wrap = <K extends keyof TenantRepos>(key: K): TenantRepos[K] => {
+    const allowed = new Set<string>(READ_REPO_METHODS[key]);
+    return new Proxy(repos[key], {
+      get(target, prop, receiver) {
+        const value: unknown = Reflect.get(target, prop, receiver);
+        if (typeof value !== "function" || (typeof prop === "string" && allowed.has(prop))) {
+          return typeof value === "function" ? value.bind(target) : value;
+        }
+        return () =>
+          Promise.reject(
+            new TypeError(
+              `DrizzleUnitOfWork: ${key}.${String(prop)} is a write; batchForTenant is for reads only`,
+            ),
+          );
+      },
+    });
+  };
+  return {
+    records: wrap("records"),
+    revisions: wrap("revisions"),
+    pending: wrap("pending"),
+    viewConfigs: wrap("viewConfigs"),
+    packSettings: wrap("packSettings"),
+    userSettings: wrap("userSettings"),
+    media: wrap("media"),
+    linkPreviews: wrap("linkPreviews"),
+  };
+}
+
 export class DrizzleUnitOfWork implements UnitOfWork {
   private readonly batch = new AsyncLocalStorage<ActiveBatch>();
 
@@ -73,6 +107,8 @@ export class DrizzleUnitOfWork implements UnitOfWork {
       }
       return fn();
     }
-    return this.runInTransaction(userId, (repos) => this.batch.run({ userId, repos }, fn));
+    return this.runInTransaction(userId, (repos) =>
+      this.batch.run({ userId, repos: batchReadOnly(repos) }, fn),
+    );
   }
 }
