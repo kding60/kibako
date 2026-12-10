@@ -29,9 +29,15 @@ Mention something in a chat and your assistant files it in the right place, with
   <img alt="The Inbox: a queue of four suggested changes on the left, and on the right Claude's suggested edit to Marcus Lee's role, with the old value struck through, the new one below, and Approve, Edit &amp; approve and Reject buttons." src="docs/screenshots/inbox-review.png">
 </picture>
 
-![The history of Sarah Jenkins's record: an update by Claude that you approved, showing the changed follow-ups, contact date and touchpoints, with a "Revert to before this" button.](docs/screenshots/history-undo.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/history-undo-dark.png">
+  <img alt="The history of Sarah Jenkins's record: an update by Claude that you approved, showing the changed follow-ups, contact date and touchpoints, with a &quot;Revert to before this&quot; button." src="docs/screenshots/history-undo.png">
+</picture>
 
-![Settings for each collection: people save right away, recipes ask first through the Inbox, and either can be switched off.](docs/screenshots/settings-capture-modes.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-capture-modes-dark.png">
+  <img alt="Settings for each collection: people save right away, recipes ask first through the Inbox, and either can be switched off." src="docs/screenshots/settings-capture-modes.png">
+</picture>
 
 ### The people in your life
 
@@ -44,7 +50,10 @@ Contact details are handled politely. Assistants are told to save only what you 
   <img alt="Lukas Weber's page: an open follow-up due tomorrow and a finished one, a timeline of two touchpoints with a quiet gap between them, and a &quot;Things to remember&quot; panel with his email, LinkedIn, how you met and his interests." src="docs/screenshots/person-page.png">
 </picture>
 
-![The Relationships collection: people with follow-ups as cards at the top, then everyone else in an A to Z index.](docs/screenshots/people.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/people-dark.png">
+  <img alt="The Relationships collection: people with follow-ups as cards at the top, then everyone else in an A to Z index." src="docs/screenshots/people.png">
+</picture>
 
 ### Recipes you actually cook
 
@@ -59,13 +68,19 @@ Contact details are handled politely. Assistants are told to save only what you 
   <img alt="The recipes collection as a grid of cards, each with a photo, cuisine, time, calories, rating, tags and a short note such as &quot;Has your tweaks&quot;." src="docs/screenshots/recipes-grid.png">
 </picture>
 
-![Kimchi fried rice in cooking mode, scaled to serve 4: the first step ticked off, the current step lifted as a card, doubled ingredient quantities, and a preview of the source recipe on Maangchi's site.](docs/screenshots/cooking-mode.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/cooking-mode-dark.png">
+  <img alt="Kimchi fried rice in cooking mode, scaled to serve 4: the first step ticked off, the current step lifted as a card, doubled ingredient quantities, and a preview of the source recipe on Maangchi's site." src="docs/screenshots/cooking-mode.png">
+</picture>
 
 ### Edit anything yourself
 
 Every record has a plain form, grouped into sections, with hints written for people. Saving adds a change to the history, so you can always go back.
 
-![The edit form for Priya Raman: a section index on the left, then fields for name, relationship type, role, company and location with short hints, and a Save changes button at the bottom.](docs/screenshots/edit-form.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/edit-form-dark.png">
+  <img alt="The edit form for Priya Raman: a section index on the left, then fields for name, relationship type, role, company and location with short hints, and a Save changes button at the bottom." src="docs/screenshots/edit-form.png">
+</picture>
 
 ### Private by design
 
@@ -77,13 +92,33 @@ Every record has a plain form, grouped into sections, with hints written for peo
 
 Kibako is a remote MCP server with OAuth sign-in, so it works with Claude Code, Claude.ai, Claude Desktop and other MCP clients. There are no API keys to copy: you sign in and approve access once. In chat apps that support MCP Apps, a record appears as a small card with a link back to the dashboard.
 
-![Settings, "Connect an assistant": the server URL with a Copy button, the one-line Claude Code command, and three steps for adding a custom connector in Claude.ai and Claude Desktop.](docs/screenshots/settings-connect.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-connect-dark.png">
+  <img alt="Settings, &quot;Connect an assistant&quot;: the server URL with a Copy button, the one-line Claude Code command, and three steps for adding a custom connector in Claude.ai and Claude Desktop." src="docs/screenshots/settings-connect.png">
+</picture>
 
 ### On your phone too
 
-| A recipe | A person |
-| --- | --- |
-| ![The pad thai recipe on a phone: the photo first, then the title, tags, times and nutrition.](docs/screenshots/mobile-recipe.png) | ![Priya Raman's page on a phone: an overdue follow-up, her birthday with two gift ideas, and her touchpoints.](docs/screenshots/mobile-person.png) |
+<table>
+  <tr>
+    <th>A recipe</th>
+    <th>A person</th>
+  </tr>
+  <tr>
+    <td>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/mobile-recipe-dark.png">
+        <img alt="The pad thai recipe on a phone: the photo first, then the title, tags, times and nutrition." src="docs/screenshots/mobile-recipe.png">
+      </picture>
+    </td>
+    <td>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/mobile-person-dark.png">
+        <img alt="Priya Raman's page on a phone: an overdue follow-up, her birthday with two gift ideas, and her touchpoints." src="docs/screenshots/mobile-person.png">
+      </picture>
+    </td>
+  </tr>
+</table>
 
 ## Run it locally
 
