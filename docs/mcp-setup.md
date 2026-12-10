@@ -36,7 +36,7 @@ Claude.ai connects from Anthropic's servers, so the app must be reachable over p
 2. Name: `Kibako`; URL: `https://<your-domain>/api/mcp`. Leave the OAuth client ID/secret empty (the connector registers itself).
 3. Click **Connect**, sign in, and **Approve** on the consent screen.
 
-Hosts that support MCP Apps (and speak MCP 2026-07-28) additionally get the UI-only `resolve_pending` tool used by the record preview card; everyone else approves staged changes in the web **Inbox**.
+Hosts that support MCP Apps (and speak MCP 2026-07-28) additionally get the UI-only `resolve_pending` tool used by the record preview card, but only once the user has turned on "Allow approving suggestions from chat" in Settings (off by default); everyone else approves staged changes in the web **Inbox**.
 
 ## What the assistant can do
 

@@ -64,3 +64,5 @@ To make changes to the demo content yourself, unset `DEMO_ACCOUNT_EMAIL`, redepl
 ## Locally
 
 Add `DEMO_ACCOUNT_EMAIL=demo@example.com` to `apps/web/.env.local` and run `pnpm db:seed` against `pnpm db:dev`. Then open <http://localhost:3000/demo>.
+
+References to "spec NN" point to the design specs (retired; read them with `git show 548e3cf:docs/specs/<file>`).

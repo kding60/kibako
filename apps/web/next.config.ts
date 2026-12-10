@@ -53,6 +53,9 @@ const nextConfig: NextConfig = {
   // Agent guidance lives in the root CLAUDE.md and in executable checks (tooling/repo-checks); stop
   // `next dev` from (re)writing a managed apps/web/AGENTS.md.
   agentRules: false,
+  // `cacheComponents` / `partialPrefetching` stay off on purpose: every dashboard page renders per
+  // user and per session (force-dynamic, read-only demo, time zone cookie). Turning either on is a
+  // deliberate review of what may be cached, not a version-upgrade default.
   experimental: {
     optimizePackageImports: ["lucide-react", "@base-ui/react"],
     agentUpgrade: false,

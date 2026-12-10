@@ -1,8 +1,8 @@
 # Kibako
 
-AI-managed second brain: agents write typed records into Domain Packs through a 6-tool MCP server; people browse, edit and undo in a Next.js 16 dashboard.
+AI-managed second brain: agents write typed records into Domain Packs through an MCP server (6 model-visible tools, plus the app-only `resolve_pending` behind the user's opt-in); people browse, edit and undo in a Next.js 16 dashboard.
 
-`apps/web` (Next.js, server actions, `/api/mcp`, composition root `lib/server/container.ts`) · `packages/domain` (pure TS + zod: packs contract, views, validation, write policy, ports, services) · `packages/packs` (People + Recipes) · `packages/db` (Drizzle, RLS, repos, PGlite harness) · `packages/media` (photo stores, sharp, SSRF-safe link fetcher) · `tooling/repo-checks` (architecture/convention checks).
+`apps/web` (Next.js, server actions, `/api/mcp`, composition root `lib/server/container.ts`) · `packages/domain` (pure TS + zod: packs contract, views, validation, write policy, ports, services) · `packages/packs` (People, stored type `relationships`; Recipes) · `packages/db` (Drizzle, RLS, repos, PGlite harness) · `packages/media` (photo stores, sharp, SSRF-safe link fetcher) · `tooling/repo-checks` (architecture/convention checks).
 
 `pnpm check` (biome + typecheck + all tests, including the architecture and convention checks) must pass. `pnpm e2e` is separate (own servers on :3210/:5434). `pnpm db:dev`, `pnpm db:seed`, `pnpm db:generate`.
 
@@ -12,8 +12,8 @@ AI-managed second brain: agents write typed records into Domain Packs through a 
 - Add freely, never destroy: any new agent path that overwrites, removes or archives must stage a pending change. Privilege checks use `isUser(actor)`; unknown actor kinds get agent behaviour.
 - A new service/repo method is refused for the read-only demo until listed in `access/read-only.ts`; list it only if it truly writes nothing.
 - Refuse fields an agent may not touch with a Validation Gate error, never strip them silently.
-- No network I/O inside a tenant transaction or a request someone waits on; no caching or dedup across tenants.
+- No network I/O inside a tenant transaction or a request someone waits on (the explicit Refresh preview button is the one exception); no caching or dedup across tenants.
 - Agent-facing copy (`.describe()`, pack skill) and people-facing copy (`fieldHints`, `dashboardLead`) are separate. People is a memory aid, not a CRM: never claim how long since someone was contacted.
-- UI: a calm recipe box, not an admin console. Reuse `PageHeader`, `BackLink`, `EmptyState`, `NavLink`, `Button busy`; colours only from tokens in `globals.css`; one primary action per view; sentence case; empty states name the next step.
+- UI: read `DESIGN.md` before a new visual surface or a redesign. A calm recipe box, not an admin console. Reuse `PageHeader`, `BackLink`, `EmptyState`, `NavLink`, `Button busy`; colours only from tokens in `globals.css`; one primary action per view; sentence case; empty states name the next step.
 - Share per-request reads via `lib/server/reads.ts` and run independent reads with `Promise.all`.
 - Next.js 16 differs from older versions: check `apps/web/node_modules/next/dist/docs/` before using an unfamiliar API.

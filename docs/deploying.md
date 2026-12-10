@@ -117,3 +117,5 @@ Reset it to a clean state by resetting the branch and seeding again. What the se
 ## Deleting an account
 
 There is no in-app account deletion yet. `MediaService.purgeUser(userId)` deletes a user's stored photos (objects, then rows) and must run **before** the user row is deleted: the `media` rows would cascade away and orphan the objects. `pnpm db:seed --reset` does this for the demo account. See spec 07 §4.7.
+
+References to "spec NN" point to the design specs (retired; read them with `git show 548e3cf:docs/specs/<file>`).

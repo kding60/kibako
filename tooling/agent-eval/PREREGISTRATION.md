@@ -31,3 +31,28 @@ Wed Dec  9 22:49:27 PST 2026: probe bug fixed for ALL runs (t1 limit probe read 
 Build `base-A|B|C/` next to these scripts (a `git archive` of the commit under test, with the condition's text added/removed),
 then `./run-batch.sh t1`, `./grade-one.sh <id>` per run, `python3 audit.py`, `python3 judge.py t1`. Runs need `claude` on PATH.
 Probe added after the 2026-12-09 run (not scored then): t2 "title at max length still duplicates".
+
+## Post-hoc (2026-12-10, not part of the pre-registered score)
+- The probe "a title already at the schema's max length still duplicates" (added after the run) scored on the
+  9 kept T2 workspaces: A 2/3, B 1/3, C 0/3 pass. The runs that passed had all opened spec 03; 0/5 runs that
+  did not open it passed. Small n, but the only place the conditions separated.
+
+## Limitations (from an independent review, 2026-12-10)
+- Ceiling: every run scored 12/12 automated and 19-20/20 overall; with n=3 per cell and a delete-unless-
+  >=2-points rule, a null result (= deletion) was close to guaranteed. The eval shows the text was not
+  needed for these two tasks, not that it is useless.
+- Tasks were additive, pattern-following and prescriptive (signatures, error codes, limits given). Nothing
+  exercised schema evolution, migrations, auth/CSRF, SSRF, revert/pending semantics or design judgment,
+  where the retired specs held unique rules. Those rules were turned into checks instead
+  (pack schema pins, Origin check on mutating routes, privacy test, TS pin).
+- The judge saw diffs only (no repo, no rendered UI), so `ui_consistency` could not measure DESIGN.md;
+  a short DESIGN.md (judgment calls only) was restored. Judge scores were also inconsistent across
+  near-identical notes.
+- Conditions mixed "less text" with "different text": C's CLAUDE.md was distilled by the task author and
+  names the hooks the tasks needed; A used the old CLAUDE.md. All conditions kept ~400 spec-citing code
+  comments. The leak audit only matched tool-input paths, so repo-wide greps that pulled spec text in were
+  not counted.
+- PREREGISTRATION.md was committed together with the results, so "written before any run" rests on the
+  recorded sha256 and timestamps, not on git.
+- To change the conclusion: score harder/under-specified tasks, add a schema-evolution task and a design
+  task judged on screenshots, and give A the pruned CLAUDE.md + specs so only the specs vary.

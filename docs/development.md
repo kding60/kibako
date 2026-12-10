@@ -78,7 +78,7 @@ Recipes take photos uploaded in the dashboard (the edit page and the New sheet).
 | `pnpm check` | Biome, typecheck and tests. Run it before every commit |
 | `pnpm --filter @core/media test` | Includes a live R2 round trip (put, presigned get, delete) when `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET` are set; skipped otherwise |
 
-Tests never use the network: the link fetcher takes injected DNS and transport. The test pyramid is in spec 06.
+Tests never use the network: the link fetcher takes injected DNS and transport. Test layers: domain services against the in-memory unit of work, the db package against PGlite with RLS, web components and actions in Vitest, and one Playwright journey (`pnpm e2e`).
 
 ### End-to-end tests
 
@@ -101,7 +101,7 @@ Seed it with `pnpm db:seed` (same environment), drive it with Playwright headles
 
 ## Design work
 
-The visual rules a check can decide (tokens only, no gradients or spinners, `busy` buttons, shared page chrome) are enforced by `tooling/repo-checks`; the judgment calls are in the root `CLAUDE.md`. Tokens live in `apps/web/app/globals.css`.
+The visual rules a check can decide (tokens only, no gradients or spinners, `busy` buttons, shared page chrome) are enforced by `tooling/repo-checks`; the judgment calls are in the short `DESIGN.md` and the root `CLAUDE.md`. Tokens live in `apps/web/app/globals.css`.
 
 ## Contributing
 
@@ -113,3 +113,5 @@ The visual rules a check can decide (tokens only, no gradients or spinners, `bus
 - **Expected failures are `Result` values**; exceptions are for bugs and infrastructure.
 - **New dependencies** need the owner's approval.
 - Run `pnpm check` before you open a pull request. If you changed the UI, run `pnpm e2e` too.
+
+References to "spec NN" point to the design specs (retired; read them with `git show 548e3cf:docs/specs/<file>`).

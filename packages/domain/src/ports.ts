@@ -1,5 +1,5 @@
 // Ports: the seam between @core/domain and adapters (@core/db, in-memory fakes).
-// Source of truth: docs/specs/03-write-path-and-services.md §1. Change the spec first, then this file.
+// This file is the contract; repoContractTests (src/testing/repo-contract.ts) keeps both adapters honest.
 
 export type CaptureMode = "auto" | "suggest" | "explicit";
 export type RecordStatus = "active" | "archived";

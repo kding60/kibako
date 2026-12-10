@@ -2,7 +2,7 @@ import { BookOpenIcon } from "lucide-react";
 import { exitDemoAction, signUpFromDemoAction } from "@/lib/actions/demo";
 
 /**
- * The public demo's banner (spec 09 D11, DESIGN.md "Public demo"): a slim strip of the box's kraft
+ * The public demo's banner (spec 09 D11): a slim strip of the box's kraft
  * across the top of the paper, on every app page of a demo session. It says what this is and offers
  * the two ways forward. Both are server-action forms, so they work before hydration too.
  */

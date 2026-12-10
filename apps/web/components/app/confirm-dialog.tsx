@@ -20,7 +20,11 @@ export interface ConfirmOptions {
   destructive?: boolean;
 }
 
-/** Promise-based confirm dialog: `const [dialog, confirm] = useConfirm(); if (await confirm({...}))`. */
+/**
+ * Promise-based confirm dialog: `const [dialog, confirm] = useConfirm(); if (await confirm({...}))`.
+ * Await `confirm()` BEFORE `startTransition`, never inside it: React defers the state update that opens
+ * the dialog until the transition settles, so a confirm inside one never appears.
+ */
 export function useConfirm(): [React.ReactNode, (o: ConfirmOptions) => Promise<boolean>] {
   const [options, setOptions] = useState<ConfirmOptions | null>(null);
   const resolver = useRef<((v: boolean) => void) | null>(null);

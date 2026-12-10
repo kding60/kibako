@@ -1,6 +1,6 @@
 # Architecture
 
-How Kibako is put together, in one page. The binding rules are executable: `pnpm check` runs the type checks, tests and architecture checks in `tooling/repo-checks`. References below to specs and ADRs point to the retired design specs and DESIGN.md (read them with `git show 548e3cf:docs/specs/<file>` or `git show 548e3cf:DESIGN.md`; code comments citing "spec NN" refer to them).
+How Kibako is put together, in one page. The binding rules are executable: `pnpm check` runs the type checks, tests and architecture checks in `tooling/repo-checks`. References below to specs and ADRs point to the retired design specs and the original long DESIGN.md (read them with `git show 548e3cf:docs/specs/<file>` or `git show 548e3cf:DESIGN.md`; code comments citing "spec NN" refer to them).
 
 ## The big picture
 
@@ -45,7 +45,7 @@ Dependency direction: `domain ← packs`, `domain ← db`, `domain ← media`, e
 
 - `@core/domain` imports nothing from the database, Next, React or Drizzle. It defines **ports** (`UnitOfWork`, `MediaStore`, `LinkFetcher`, clock, ids) and the services that use them.
 - `@core/db` and `@core/media` are **adapters** that implement those ports.
-- MCP tools and server actions are thin: parse the input with Zod, resolve the user, call a service, format the result. They hold no business rules, so the assistant and the dashboard behave identically.
+- MCP tools and server actions are thin: parse the input with Zod, resolve the request's principal (who is asking, and whether they may write), call a service, format the result. They hold no business rules, so the assistant and the dashboard behave identically.
 - `apps/web/lib/server/container.ts` is the composition root that wires services to adapters.
 - Expected failures (validation, not found, conflict, duplicate) are typed `Result` values; exceptions are for bugs and infrastructure.
 
@@ -90,7 +90,7 @@ Six model-visible tools (spec 04):
 | `get_record` | One record |
 | `upsert_record` | Create, or update with a merge patch; returns the revision id |
 | `delete_record` | Archive (always staged for your approval) |
-| `revert_record` | Undo a revision; applied directly only when undoing the latest change to an active record |
+| `revert_record` | Undo a revision; an agent's revert applies directly only when it undoes the latest change and leaves the record active, otherwise it waits in the Inbox (your own reverts always apply) |
 
 Plus `resolve_pending`, which is **app-only**: it is listed only to MCP Apps clients, never to the model, and only if you turned on "Allow approving suggestions from chat" in Settings (off by default). The server cannot prove a human clicked, so the service re-checks that setting on every call and records such approvals as "Approved in chat (client)" (ADR-13).
 
@@ -134,4 +134,4 @@ Account deletion is not built yet; see [deploying.md](deploying.md#deleting-an-a
 
 ## History
 
-The design was developed through numbered specs (00 overview and ADRs, 01 packs and views, 02 data layer, 03 write path, 04 MCP and auth, 05 dashboard, 06 standards, 07 media, 08 link previews, 09 public demo) and a DESIGN.md. They were retired in favour of executable checks; see the retired design specs and DESIGN.md (read them with `git show 548e3cf:docs/specs/<file>` or `git show 548e3cf:DESIGN.md`; code comments citing "spec NN" refer to them).
+The design was developed through numbered specs (00 overview and ADRs, 01 packs and views, 02 data layer, 03 write path, 04 MCP and auth, 05 dashboard, 06 standards, 07 media, 08 link previews, 09 public demo) and a long DESIGN.md. The specs were retired in favour of executable checks and DESIGN.md was cut to its judgment calls; see the retired design specs and the original long DESIGN.md (read them with `git show 548e3cf:docs/specs/<file>` or `git show 548e3cf:DESIGN.md`; code comments citing "spec NN" refer to them).

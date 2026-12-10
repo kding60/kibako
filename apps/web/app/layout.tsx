@@ -37,7 +37,7 @@ export const viewport: Viewport = {
 };
 
 // Fonts are self-hosted (@fontsource-variable, bundled at build time), so builds and pages never
-// fetch from a font CDN. See DESIGN.md "Type".
+// fetch from a font CDN. Self-hosted fonts only (CSP and privacy).
 // Theme: the `theme` cookie picks the <html> class on the server (no script, no flash); "system"
 // is pure CSS (prefers-color-scheme), see lib/theme.ts and app/globals.css.
 export default async function RootLayout({ children }: LayoutProps<"/">) {

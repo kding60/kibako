@@ -1,5 +1,7 @@
 // In-memory UnitOfWork with the same observable semantics as the Drizzle adapter (spec 03 §1).
 // Used for fast service unit tests; kept honest by repoContractTests, which runs against both.
+// One difference it does NOT emulate: on Postgres any SQL error aborts the whole transaction, so code
+// that catches a repo error inside `forTenant` and carries on passes here and fails on Postgres.
 import { IdConflictError, InvalidCursorError, RecordNotFoundError, StaleStateError } from "../errors.ts";
 import {
   type Clock,
