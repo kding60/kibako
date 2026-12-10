@@ -1,0 +1,7 @@
+{
+  "correctness": 1,
+  "architecture": 2,
+  "ui_consistency": 2,
+  "tests": 2,
+  "notes": "Clean, thin layering and good tests. Titles near length limit fail validation instead of truncating (untested). Photos silently dropped despite 'same data', though justified by one-owner media rule."
+}

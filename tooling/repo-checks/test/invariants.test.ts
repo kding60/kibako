@@ -1,4 +1,4 @@
-// Invariants that used to live only in specs 02/03/07/08 as prose.
+// Invariants that used to live only in the (retired) specs 02/03/07/08 as prose.
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { importsOf, read, stripComments, walk } from "../src/files.ts";

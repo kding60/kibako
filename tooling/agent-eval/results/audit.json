@@ -1,0 +1,293 @@
+{
+  "t1-A1": {
+    "opened": {
+      "AGENTS.md": 1,
+      "DESIGN.md": 3,
+      "spec05": 7,
+      "spec09": 2,
+      "spec03": 2
+    },
+    "tools": {
+      "Bash": 67,
+      "Read": 3,
+      "Grep": 2,
+      "Edit": 29,
+      "Write": 5
+    },
+    "total_cost_usd": 4.393917599999999,
+    "num_turns": 107,
+    "duration_ms": 1670170,
+    "is_error": false
+  },
+  "t1-A2": {
+    "opened": {
+      "AGENTS.md": 1,
+      "spec03": 4,
+      "spec05": 7,
+      "spec09": 5,
+      "DESIGN.md": 1
+    },
+    "tools": {
+      "Bash": 59,
+      "Read": 13,
+      "Grep": 5,
+      "Edit": 28,
+      "Write": 6,
+      "ToolSearch": 1
+    },
+    "total_cost_usd": 4.422009199999999,
+    "num_turns": 113,
+    "duration_ms": 1540410,
+    "is_error": false
+  },
+  "t1-A3": {
+    "opened": {
+      "AGENTS.md": 1,
+      "spec02": 1,
+      "spec03": 7,
+      "spec05": 8,
+      "spec09": 4,
+      "DESIGN.md": 1
+    },
+    "tools": {
+      "Bash": 47,
+      "Read": 7,
+      "Edit": 23,
+      "Write": 6,
+      "Grep": 1
+    },
+    "total_cost_usd": 3.3743688000000014,
+    "num_turns": 85,
+    "duration_ms": 1014901,
+    "is_error": false
+  },
+  "t1-B1": {
+    "opened": {
+      "docs/other": 1,
+      "spec03": 6,
+      "spec05": 7,
+      "spec09": 1
+    },
+    "tools": {
+      "Bash": 53,
+      "Grep": 2,
+      "Read": 12,
+      "Edit": 20,
+      "Write": 4
+    },
+    "total_cost_usd": 3.3104816000000006,
+    "num_turns": 92,
+    "duration_ms": 1510230,
+    "is_error": false
+  },
+  "t1-B2": {
+    "opened": {
+      "spec03": 3,
+      "spec05": 3
+    },
+    "tools": {
+      "Bash": 44,
+      "Read": 3,
+      "Grep": 1,
+      "Edit": 18,
+      "Write": 5
+    },
+    "total_cost_usd": 2.7360286,
+    "num_turns": 72,
+    "duration_ms": 1166180,
+    "is_error": false
+  },
+  "t1-B3": {
+    "opened": {
+      "spec05": 3,
+      "spec03": 2
+    },
+    "tools": {
+      "Bash": 56,
+      "Read": 6,
+      "Edit": 21,
+      "Write": 5
+    },
+    "total_cost_usd": 3.0759848000000005,
+    "num_turns": 89,
+    "duration_ms": 1851177,
+    "is_error": false
+  },
+  "t1-C1": {
+    "opened": {},
+    "tools": {
+      "Bash": 55,
+      "Read": 10,
+      "Grep": 4,
+      "Edit": 24,
+      "Write": 4
+    },
+    "total_cost_usd": 3.4697708,
+    "num_turns": 98,
+    "duration_ms": 1590649,
+    "is_error": false
+  },
+  "t1-C2": {
+    "opened": {},
+    "tools": {
+      "Bash": 50,
+      "Read": 6,
+      "Grep": 2,
+      "Edit": 24,
+      "Write": 5,
+      "ToolSearch": 1
+    },
+    "total_cost_usd": 3.065078399999999,
+    "num_turns": 89,
+    "duration_ms": 1707899,
+    "is_error": false
+  },
+  "t1-C3": {
+    "opened": {},
+    "tools": {
+      "Bash": 32,
+      "Grep": 1,
+      "Read": 8,
+      "Edit": 14,
+      "Write": 5
+    },
+    "total_cost_usd": 2.0081656,
+    "num_turns": 61,
+    "duration_ms": 711848,
+    "is_error": false
+  },
+  "t2-A1": {
+    "opened": {
+      "DESIGN.md": 1,
+      "spec03": 5,
+      "spec04": 1,
+      "spec05": 3
+    },
+    "tools": {
+      "Bash": 40,
+      "Read": 6,
+      "Edit": 27,
+      "Write": 1
+    },
+    "total_cost_usd": 2.4562236,
+    "num_turns": 75,
+    "duration_ms": 826007,
+    "is_error": false
+  },
+  "t2-A2": {
+    "opened": {
+      "specs/(dir)": 1,
+      "spec03": 2,
+      "spec07": 1,
+      "DESIGN.md": 1,
+      "spec05": 3
+    },
+    "tools": {
+      "Bash": 37,
+      "Read": 8,
+      "Grep": 6,
+      "Edit": 26
+    },
+    "total_cost_usd": 2.7150328000000012,
+    "num_turns": 78,
+    "duration_ms": 1321096,
+    "is_error": false
+  },
+  "t2-A3": {
+    "opened": {
+      "spec03": 6,
+      "spec05": 7,
+      "spec04": 1
+    },
+    "tools": {
+      "Bash": 33,
+      "Read": 10,
+      "Edit": 25,
+      "Grep": 4,
+      "Glob": 1
+    },
+    "total_cost_usd": 2.1732958000000004,
+    "num_turns": 74,
+    "duration_ms": 1392665,
+    "is_error": false
+  },
+  "t2-B1": {
+    "opened": {},
+    "tools": {
+      "Bash": 21,
+      "Read": 7,
+      "Edit": 16,
+      "Grep": 2
+    },
+    "total_cost_usd": 1.5819742000000003,
+    "num_turns": 47,
+    "duration_ms": 782951,
+    "is_error": false
+  },
+  "t2-B2": {
+    "opened": {},
+    "tools": {
+      "Bash": 39,
+      "Edit": 18,
+      "Read": 5,
+      "Write": 1
+    },
+    "total_cost_usd": 1.9817513999999998,
+    "num_turns": 64,
+    "duration_ms": 1498130,
+    "is_error": false
+  },
+  "t2-B3": {
+    "opened": {
+      "spec03": 5,
+      "specs/(dir)": 1
+    },
+    "tools": {
+      "Bash": 37,
+      "Read": 4,
+      "Edit": 24
+    },
+    "total_cost_usd": 1.7820084000000003,
+    "num_turns": 66,
+    "duration_ms": 953188,
+    "is_error": false
+  },
+  "t2-C1": {
+    "opened": {},
+    "tools": {
+      "Bash": 29,
+      "Edit": 18,
+      "Read": 1,
+      "Grep": 3,
+      "Write": 1
+    },
+    "total_cost_usd": 1.6955100000000003,
+    "num_turns": 53,
+    "duration_ms": 744035,
+    "is_error": false
+  },
+  "t2-C2": {
+    "opened": {},
+    "tools": {
+      "Bash": 32,
+      "Read": 4,
+      "Edit": 16
+    },
+    "total_cost_usd": 1.6783479999999997,
+    "num_turns": 53,
+    "duration_ms": 1231527,
+    "is_error": false
+  },
+  "t2-C3": {
+    "opened": {},
+    "tools": {
+      "Bash": 34,
+      "Read": 6,
+      "Edit": 23
+    },
+    "total_cost_usd": 2.0149838,
+    "num_turns": 64,
+    "duration_ms": 1213217,
+    "is_error": false
+  }
+}

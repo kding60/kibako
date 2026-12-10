@@ -1,6 +1,6 @@
 # Public read-only demo
 
-Visitors can look around a seeded Kibako without signing up: `/demo` signs them in to the demo account with a **read-only** session. Every write is refused on the server, and the UI answers each write control with "This is a demo — sign up to make your own Kibako." Design and rules: [spec 09](specs/09-public-demo.md).
+Visitors can look around a seeded Kibako without signing up: `/demo` signs them in to the demo account with a **read-only** session. Every write is refused on the server, and the UI answers each write control with "This is a demo — sign up to make your own Kibako." Design and rules: spec 09.
 
 ## Turning it on (Vercel)
 

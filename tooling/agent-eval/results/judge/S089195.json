@@ -1,0 +1,7 @@
+{
+  "correctness": 2,
+  "architecture": 2,
+  "ui_consistency": 2,
+  "tests": 2,
+  "notes": "Clean service/repo layering, clamped limits, tenancy and demo refusal covered; reuses existing primitives. Mobile nav relies on shared Sidebar. Page component itself (empty state) untested."
+}

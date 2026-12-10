@@ -1,0 +1,7 @@
+{
+  "correctness": 1,
+  "architecture": 2,
+  "ui_consistency": 2,
+  "tests": 2,
+  "notes": "Core behaviour, permissions and demo guard are sound. Photos are silently dropped despite \"same data\"; titles near the length limit cannot be duplicated. Thin action, reused toolbar patterns, thorough layered tests."
+}

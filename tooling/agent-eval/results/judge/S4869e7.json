@@ -1,0 +1,7 @@
+{
+  "correctness": 2,
+  "architecture": 2,
+  "ui_consistency": 2,
+  "tests": 2,
+  "notes": "Clean domain-level implementation; handles max-length titles, tenancy, demo. Photos are dropped from copies (documented, tested, justified by media ownership) but the UI doesn't tell the user."
+}

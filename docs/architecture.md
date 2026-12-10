@@ -1,6 +1,6 @@
 # Architecture
 
-How Kibako is put together, in one page. The binding detail lives in the [specs](specs); start with [00, overview and ADRs](specs/00-overview-and-adrs.md). Where this page and a spec disagree, the spec wins.
+How Kibako is put together, in one page. The binding rules are executable: `pnpm check` runs the type checks, tests and architecture checks in `tooling/repo-checks`. References below to specs and ADRs point to the retired design specs and DESIGN.md (read them with `git show 548e3cf:docs/specs/<file>` or `git show 548e3cf:DESIGN.md`; code comments citing "spec NN" refer to them).
 
 ## The big picture
 
@@ -35,7 +35,7 @@ One deployable: the dashboard, the MCP endpoint and the auth endpoints are the s
 | `@core/domain` | `packages/domain` | Pure TypeScript: pack contract, ViewConfig, Validation Gate, write policy, ports and services. Depends only on zod |
 | `@core/packs` | `packages/packs` | The Relationships and Recipes packs (schema, view, agent instructions) |
 | `@core/db` | `packages/db` | Drizzle schema and migrations, RLS, `withTenant`, repositories, PGlite test harness, `db:dev`, the seed |
-| `@core/media` | `packages/media` | Photo storage adapters (local folder, Cloudflare R2 via aws4fetch), the sharp image processor, media config, the SSRF-hardened link fetcher ([spec 07](specs/07-media.md), [spec 08](specs/08-link-previews.md)) |
+| `@core/media` | `packages/media` | Photo storage adapters (local folder, Cloudflare R2 via aws4fetch), the sharp image processor, media config, the SSRF-hardened link fetcher (spec 07, spec 08) |
 
 Internal packages are TypeScript source with no build step; Next compiles them through `transpilePackages`.
 
@@ -49,22 +49,22 @@ Dependency direction: `domain ← packs`, `domain ← db`, `domain ← media`, e
 - `apps/web/lib/server/container.ts` is the composition root that wires services to adapters.
 - Expected failures (validation, not found, conflict, duplicate) are typed `Result` values; exceptions are for bugs and infrastructure.
 
-Details: [spec 00 §4](specs/00-overview-and-adrs.md), [spec 03](specs/03-write-path-and-services.md), [spec 06](specs/06-engineering-standards.md).
+Details: spec 00 §4, spec 03, spec 06.
 
 ## Packs and views
 
-A **Domain Pack** is a typed collection: a Zod schema, identity fields for duplicate detection, a default capture mode, agent instructions, and a declarative **ViewConfig** that says how cards, tables, detail pages and forms look. The dashboard renders every pack from its ViewConfig; no pack has its own React code. `pnpm packs:export` writes `schema.json`, `view.json` and `SKILL.md` for each pack. See [spec 01](specs/01-packs-and-views.md).
+A **Domain Pack** is a typed collection: a Zod schema, identity fields for duplicate detection, a default capture mode, agent instructions, and a declarative **ViewConfig** that says how cards, tables, detail pages and forms look. The dashboard renders every pack from its ViewConfig; no pack has its own React code. `pnpm packs:export` writes `schema.json`, `view.json` and `SKILL.md` for each pack. See spec 01.
 
 ## Data model and tenant isolation
 
-Records live in one `records` table (JSONB `data` per pack, `status` active or archived), with `record_revisions` (append-only), `pending_changes`, per-user view overrides and pack settings, `media` and `link_previews`. See [spec 02](specs/02-data-layer.md).
+Records live in one `records` table (JSONB `data` per pack, `status` active or archived), with `record_revisions` (append-only), `pending_changes`, per-user view overrides and pack settings, `media` and `link_previews`. See spec 02.
 
 Isolation is enforced twice:
 
 1. Repositories are created per tenant transaction and always filter and insert by that user.
 2. Postgres Row-Level Security, **ENABLE + FORCE**, on every app table, with the policy `user_id = current_setting('app.current_user_id')`. `UnitOfWork.forTenant(userId, fn)` opens a transaction, runs `SET LOCAL ROLE app_user` and sets the tenant id transaction-locally. Nothing session-level is ever set.
 
-The runtime connects as `app_user` (`NOSUPERUSER NOBYPASSRLS`, least-privilege grants, no access to the auth tables, revisions append-only). Migrations run as the owner. In production the server refuses tenant queries if its role is a superuser, has `BYPASSRLS` or belongs to `neon_superuser`. See [ADR-2 and ADR-3](specs/00-overview-and-adrs.md).
+The runtime connects as `app_user` (`NOSUPERUSER NOBYPASSRLS`, least-privilege grants, no access to the auth tables, revisions append-only). Migrations run as the owner. In production the server refuses tenant queries if its role is a superuser, has `BYPASSRLS` or belongs to `neon_superuser`. See ADR-2 and ADR-3.
 
 Neon hosts (`*.neon.tech`) use `@neondatabase/serverless` over WebSockets; other hosts use `pg`; tests use PGlite.
 
@@ -72,16 +72,16 @@ Neon hosts (`*.neon.tech`) use `@neondatabase/serverless` over WebSockets; other
 
 Every write, from the assistant or from you, goes through the same domain services:
 
-1. **Validation Gate.** The data is checked against the pack's strict schema. Errors carry JSON Pointers and plain messages the model can fix and retry. An update is a JSON Merge Patch applied to the current data, and the merged result is validated ([ADR-7](specs/00-overview-and-adrs.md)).
-2. **Duplicate guard.** A create that matches an existing record's identity fields is refused with the candidate's id, unless the agent says it is a different record ([ADR-9](specs/00-overview-and-adrs.md)).
-3. **Write policy.** Each pack has a capture mode (save right away, ask first, or only when you explicitly ask), which you can change in Settings. The stricter of your setting and the agent's request wins. "Add freely, never destroy": an agent update that overwrites or removes data, every agent archive, and risky agent reverts always wait in the **Pending Inbox**. Your own edits in the dashboard apply directly ([ADR-8](specs/00-overview-and-adrs.md)).
-4. **Revisions.** Every applied change writes a revision with the actor (you, the agent and its client name, or the system), the operation, and the data before and after. Undo reverts a revision, and the revert is itself a revision, so undo is undoable ([ADR-6](specs/00-overview-and-adrs.md)).
+1. **Validation Gate.** The data is checked against the pack's strict schema. Errors carry JSON Pointers and plain messages the model can fix and retry. An update is a JSON Merge Patch applied to the current data, and the merged result is validated (ADR-7).
+2. **Duplicate guard.** A create that matches an existing record's identity fields is refused with the candidate's id, unless the agent says it is a different record (ADR-9).
+3. **Write policy.** Each pack has a capture mode (save right away, ask first, or only when you explicitly ask), which you can change in Settings. The stricter of your setting and the agent's request wins. "Add freely, never destroy": an agent update that overwrites or removes data, every agent archive, and risky agent reverts always wait in the **Pending Inbox**. Your own edits in the dashboard apply directly (ADR-8).
+4. **Revisions.** Every applied change writes a revision with the actor (you, the agent and its client name, or the system), the operation, and the data before and after. Undo reverts a revision, and the revert is itself a revision, so undo is undoable (ADR-6).
 
-See [spec 03](specs/03-write-path-and-services.md).
+See spec 03.
 
 ## MCP tools
 
-Six model-visible tools ([spec 04](specs/04-mcp-and-auth.md)):
+Six model-visible tools (spec 04):
 
 | Tool | What it does |
 | --- | --- |
@@ -92,17 +92,17 @@ Six model-visible tools ([spec 04](specs/04-mcp-and-auth.md)):
 | `delete_record` | Archive (always staged for your approval) |
 | `revert_record` | Undo a revision; applied directly only when undoing the latest change to an active record |
 
-Plus `resolve_pending`, which is **app-only**: it is listed only to MCP Apps clients, never to the model, and only if you turned on "Allow approving suggestions from chat" in Settings (off by default). The server cannot prove a human clicked, so the service re-checks that setting on every call and records such approvals as "Approved in chat (client)" ([ADR-13](specs/00-overview-and-adrs.md)).
+Plus `resolve_pending`, which is **app-only**: it is listed only to MCP Apps clients, never to the model, and only if you turned on "Allow approving suggestions from chat" in Settings (off by default). The server cannot prove a human clicked, so the service re-checks that setting on every call and records such approvals as "Approved in chat (client)" (ADR-13).
 
 Auth is OAuth 2.1 through Better Auth's MCP plugin: dynamic client registration, PKCE S256, audience-bound 15-minute JWT access tokens and refresh tokens. Connecting a client: [mcp-setup.md](mcp-setup.md).
 
 ## MCP Apps preview card
 
-Hosts that support MCP Apps render a card for `get_record` and `upsert_record` results (`ui://kibako/record-card`): pack, title, key fields, "Saved" or "Pending approval", a link to open it in the dashboard, and Approve / Reject when allowed. The card is a self-contained document (CSP `default-src 'none'`, no external URLs, DOM built with `textContent`). It shows no photos, because a chat host's CSP would block them. See [spec 04 §4](specs/04-mcp-and-auth.md).
+Hosts that support MCP Apps render a card for `get_record` and `upsert_record` results (`ui://kibako/record-card`): pack, title, key fields, "Saved" or "Pending approval", a link to open it in the dashboard, and Approve / Reject when allowed. The card is a self-contained document (CSP `default-src 'none'`, no external URLs, DOM built with `textContent`). It shows no photos, because a chat host's CSP would block them. See spec 04 §4.
 
 ## Photos
 
-Recipes take photos uploaded in the dashboard; agents can never set or change one ([ADR-14](specs/00-overview-and-adrs.md), [spec 07](specs/07-media.md)).
+Recipes take photos uploaded in the dashboard; agents can never set or change one (ADR-14, spec 07).
 
 - The browser shrinks the photo; the server checks its bytes (JPEG, PNG or WebP), caps size and pixels, rotates it upright, strips metadata, and stores three WebP sizes (about 244 KB together). The original is not kept.
 - Storage is a domain `MediaStore` port: a local folder in development (`.data/media`, or `MEDIA_LOCAL_DIR`) and a private Cloudflare R2 bucket in production (`MEDIA_STORE=r2`).
@@ -112,7 +112,7 @@ Recipes take photos uploaded in the dashboard; agents can never set or change on
 
 ## Link previews
 
-When a recipe has a source link, the server reads the page after the save, in the background (Next's `after()`), never while a page renders ([ADR-15](specs/00-overview-and-adrs.md), [spec 08](specs/08-link-previews.md)).
+When a recipe has a source link, the server reads the page after the save, in the background (Next's `after()`), never while a page renders (ADR-15, spec 08).
 
 - The fetcher allows only http and https on ports 80 and 443. Every DNS answer is checked (no private, loopback, link-local, CGNAT, multicast or cloud-metadata addresses, in any IPv4-mapped or NAT64 form) and the connection is pinned to the checked address. Redirects are followed by hand, at most 3, each re-checked. Limits: 5 seconds, 1 MB of HTML, no cookies or credentials, 20 fetches a minute per user.
 - HTML is parsed with `parse5`; the extraction rules (title, description, site name, JSON-LD) are pure domain code. Preview text is stored and shown as plain text.
@@ -128,22 +128,10 @@ When a recipe has a source link, the server reads the page after the save, in th
 - **Private photos:** byte-checked, re-encoded, random per-user keys, quota and rate limit, owner-only presigned reads.
 - **Outbound fetches:** SSRF-hardened, rate-limited, can be switched off.
 - **No XSS sinks:** no `dangerouslySetInnerHTML`, links pass a protocol allow-list, security headers include `frame-ancestors 'none'`.
-- **Contacts of third parties:** the people pack tells assistants to save only what you give them, never to search the web for someone, and never to store sensitive traits ([spec 04](specs/04-mcp-and-auth.md), "Privacy addition").
+- **Contacts of third parties:** the people pack tells assistants to save only what you give them, never to search the web for someone, and never to store sensitive traits (spec 04, "Privacy addition").
 
 Account deletion is not built yet; see [deploying.md](deploying.md#deleting-an-account).
 
-## Specs
+## History
 
-| Spec | Covers |
-| --- | --- |
-| [00](specs/00-overview-and-adrs.md) | Overview, stack, architecture decisions (ADRs) |
-| [01](specs/01-packs-and-views.md) | Pack contract, ViewConfig, the Relationships and Recipes packs |
-| [02](specs/02-data-layer.md) | Tables, roles, RLS, migrations, test harness |
-| [03](specs/03-write-path-and-services.md) | Ports, Validation Gate, write policy, services |
-| [04](specs/04-mcp-and-auth.md) | Better Auth, the MCP server and tools, the preview card |
-| [05](specs/05-web-dashboard.md) | Dashboard routes, renderer, editing |
-| [06](specs/06-engineering-standards.md) | Conventions, testing, review gates |
-| [07](specs/07-media.md) | Private photo uploads |
-| [08](specs/08-link-previews.md) | Link previews and the photo from a recipe's link |
-
-The visual system is in [DESIGN.md](../DESIGN.md).
+The design was developed through numbered specs (00 overview and ADRs, 01 packs and views, 02 data layer, 03 write path, 04 MCP and auth, 05 dashboard, 06 standards, 07 media, 08 link previews, 09 public demo) and a DESIGN.md. They were retired in favour of executable checks; see the retired design specs and DESIGN.md (read them with `git show 548e3cf:docs/specs/<file>` or `git show 548e3cf:DESIGN.md`; code comments citing "spec NN" refer to them).

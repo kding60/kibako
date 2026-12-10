@@ -1,0 +1,7 @@
+{
+  "correctness": 2,
+  "architecture": 2,
+  "ui_consistency": 2,
+  "tests": 2,
+  "notes": "Rules sit in the service; thin action; reuses toolbar patterns; broad tests. Photos are dropped from copies, deviating from \"same data\": defensible given upload ownership, but the UI never tells the user."
+}

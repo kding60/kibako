@@ -1,4 +1,4 @@
-// DESIGN.md rules that a grep can decide. Judgment calls stay in DESIGN.md; everything here was prose.
+// Visual rules that a grep can decide (formerly prose in DESIGN.md, retired 2026-12-09; judgment calls are in CLAUDE.md).
 import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -32,7 +32,7 @@ describe("colour comes from design tokens (globals.css)", () => {
   });
 });
 
-describe("banned visual patterns (DESIGN.md › Don'ts)", () => {
+describe("banned visual patterns", () => {
   it.each([
     ["transition-all (name the property)", /\btransition-all\b/],
     ["backdrop-blur / glass", /\bbackdrop-blur/],

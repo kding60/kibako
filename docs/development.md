@@ -16,7 +16,7 @@ pnpm db:seed                             # optional: a demo account with sample 
 
 Open `http://localhost:3000/sign-up` and create an account, or sign in as `demo@example.com` / `demo-password-123` after `pnpm db:seed`.
 
-`db:dev` honours `PGLITE_DATA_DIR` (data folder), `DB_DEV_HOST` and `DB_DEV_PORT`. PGlite runs one shared session and every connection logs in as its superuser, which is why every tenant transaction switches to `app_user` itself ([spec 00 §8](specs/00-overview-and-adrs.md)).
+`db:dev` honours `PGLITE_DATA_DIR` (data folder), `DB_DEV_HOST` and `DB_DEV_PORT`. PGlite runs one shared session and every connection logs in as its superuser, which is why every tenant transaction switches to `app_user` itself (spec 00 §8).
 
 ## Environment
 
@@ -68,7 +68,7 @@ Production values and which ones are secrets: [deploying.md](deploying.md#enviro
 
 ## Photos locally
 
-Recipes take photos uploaded in the dashboard (the edit page and the New sheet). Locally they are stored under `.data/media` (or `MEDIA_LOCAL_DIR`). Each upload is shrunk in the browser, then checked, rotated, stripped of metadata and stored by the server as three WebP sizes (about 244 KB in all; the original is not kept). The quota is shown in Settings → Storage. Details: [spec 07](specs/07-media.md).
+Recipes take photos uploaded in the dashboard (the edit page and the New sheet). Locally they are stored under `.data/media` (or `MEDIA_LOCAL_DIR`). Each upload is shrunk in the browser, then checked, rotated, stripped of metadata and stored by the server as three WebP sizes (about 244 KB in all; the original is not kept). The quota is shown in Settings → Storage. Details: spec 07.
 
 ## Testing
 
@@ -78,7 +78,7 @@ Recipes take photos uploaded in the dashboard (the edit page and the New sheet).
 | `pnpm check` | Biome, typecheck and tests. Run it before every commit |
 | `pnpm --filter @core/media test` | Includes a live R2 round trip (put, presigned get, delete) when `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET` are set; skipped otherwise |
 
-Tests never use the network: the link fetcher takes injected DNS and transport. The test pyramid is in [spec 06](specs/06-engineering-standards.md).
+Tests never use the network: the link fetcher takes injected DNS and transport. The test pyramid is in spec 06.
 
 ### End-to-end tests
 
@@ -101,15 +101,15 @@ Seed it with `pnpm db:seed` (same environment), drive it with Playwright headles
 
 ## Design work
 
-Read [DESIGN.md](../DESIGN.md) before any UI change: it holds the visual system and the rules for what goes on cards. Tokens live in `apps/web/app/globals.css`.
+The visual rules a check can decide (tokens only, no gradients or spinners, `busy` buttons, shared page chrome) are enforced by `tooling/repo-checks`; the judgment calls are in the root `CLAUDE.md`. Tokens live in `apps/web/app/globals.css`.
 
 ## Contributing
 
-- **Specs are binding.** Read [spec 00](specs/00-overview-and-adrs.md), then the spec for the area you touch. If you deviate, record the deviation in that spec with the reason.
+- **Rules are checks.** `pnpm check` enforces the architecture and conventions (`tooling/repo-checks`, type-level contracts, tests). When a rule can be checked, add a check instead of prose; the root `CLAUDE.md` holds only judgment calls.
 - **Dependency direction:** `domain ← packs`, `domain ← db`, `domain ← media`, everything `← web`. The domain never imports the database, Next, React or Drizzle.
 - **Business rules live in domain services only**: not in MCP tools, server actions or components.
 - **Tenant data only through `UnitOfWork.forTenant(userId, fn)`**; never let a transaction escape.
 - **Zod-parse every external input.** No `dangerouslySetInnerHTML`. No `any`.
 - **Expected failures are `Result` values**; exceptions are for bugs and infrastructure.
-- **New dependencies** need the owner's approval ([spec 06](specs/06-engineering-standards.md)).
+- **New dependencies** need the owner's approval.
 - Run `pnpm check` before you open a pull request. If you changed the UI, run `pnpm e2e` too.
