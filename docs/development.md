@@ -103,13 +103,6 @@ Seed it with `pnpm db:seed` (same environment), drive it with Playwright headles
 
 Read [DESIGN.md](../DESIGN.md) before any UI change: it holds the visual system and the rules for what goes on cards. Tokens live in `apps/web/app/globals.css`.
 
-Two third-party design skills are installed in `.claude/skills/` for AI-assisted work, pinned at the commit in each folder's `UPSTREAM_COMMIT`:
-
-- `impeccable`: critique, polish, quieter, typeset, harden and audit playbooks for existing UI. It is installed without its launcher binary and hooks.
-- `web-design-guidelines` (Vercel): a pre-ship review of changed UI files, with findings in `file:line` form.
-
-The app's own rules (`CLAUDE.md`, the specs, the tokens in `globals.css`) win where they conflict.
-
 ## Contributing
 
 - **Specs are binding.** Read [spec 00](specs/00-overview-and-adrs.md), then the spec for the area you touch. If you deviate, record the deviation in that spec with the reason.

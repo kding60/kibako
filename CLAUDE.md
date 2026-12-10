@@ -24,9 +24,3 @@ Kibako — AI-managed structured second brain: agents write typed records into D
 ## Commands
 
 - `pnpm install` · `pnpm test` · `pnpm check` (biome + typecheck + tests) · `pnpm e2e` (Playwright, own servers on :3210/:5434; not in check) · `pnpm dev` · `pnpm db:dev` (local PGlite Postgres on :5433) · `pnpm db:seed` (demo account, idempotent; never automatic; `--reset` re-creates just that account) · `pnpm db:generate` · `pnpm db:migrate` · `pnpm packs:export`
-
-## Design skills (project-level, `.claude/skills/`)
-
-- `impeccable`: critique / polish / quieter / typeset / harden / audit playbooks for existing UI. Installed **without** its launcher binary and hooks, so follow its "Launcher unavailable" path: read DESIGN.md / PRODUCT.md if present. For screenshots, use Playwright headless against an isolated `db:dev` + `next dev` (see `docs/development.md`, "Screenshots of the running app"; never the user's :3000/:5433). Read `reference/craft-floor.md` before any UI edit.
-- `web-design-guidelines` (Vercel): run as a pre-ship review of changed UI files; findings in `file:line` form.
-- Both are third-party markdown pinned at the commit in each folder's `UPSTREAM_COMMIT`. The app's own rules (CLAUDE.md, specs, `globals.css` tokens) win where they conflict.

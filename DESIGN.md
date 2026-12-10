@@ -1,10 +1,10 @@
 # DESIGN.md — Kibako dashboard
 
-The visual system for `apps/web`. Tokens live in `apps/web/app/globals.css`; this file is the reasoning. Read it before any UI work (the `impeccable` and `frontend-design` skills look for it). Where it conflicts with `CLAUDE.md` or `docs/specs/`, those win; update this file when the system changes.
+The visual system for `apps/web`. Tokens live in `apps/web/app/globals.css`; this file is the reasoning. Read it before any UI work. Where it conflicts with `CLAUDE.md` or `docs/specs/`, those win; update this file when the system changes.
 
 ## Product and mode
 
-A personal "second brain": AI agents file typed records (people, recipes, …) through MCP, and a human browses, edits, approves and undoes in this dashboard. In Impeccable terms this is **Operate** mode: scanability, consistency and trust come first. It is also a personal object, not an admin console: the people you know and the things you cook. It should feel like something kept on the kitchen table, and stay as clear as a tool.
+A personal "second brain": AI agents file typed records (people, recipes, …) through MCP, and a human browses, edits, approves and undoes in this dashboard. Scanability, consistency and trust come first. It is also a personal object, not an admin console: the people you know and the things you cook. It should feel like something kept on the kitchen table, and stay as clear as a tool.
 
 ## Identity: the recipe box
 
