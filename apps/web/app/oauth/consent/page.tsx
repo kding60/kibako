@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { signUpFromDemoAction } from "@/lib/actions/demo";
 import { getAuth } from "@/lib/server/auth";
 import { consentClientName, redirectTarget, verifyConsentQuery } from "@/lib/server/consent";
 import { getEnv } from "@/lib/server/env";
@@ -34,8 +37,37 @@ async function clientName(clientId: string): Promise<string | null> {
   }
 }
 
+/**
+ * A demo visitor (spec 09 D6): the demo cannot be connected, and nothing derived from the query is
+ * shown. Better Auth refuses the consent itself; this page only says so in words.
+ */
+function DemoConsent() {
+  return (
+    <AuthShell
+      title="Sign up to connect an assistant"
+      description="The demo is read-only, so an AI assistant can't be connected to it."
+    >
+      <div className="flex flex-col gap-5">
+        <p className="text-base text-muted-foreground">
+          With your own Kibako, your assistant files what you ask it to keep, and you check it here.
+        </p>
+        <form action={signUpFromDemoAction}>
+          <Button type="submit" size="lg" className="w-full">
+            Sign up
+          </Button>
+        </form>
+        <Link href="/" className={buttonVariants({ variant: "outline", size: "lg", className: "w-full" })}>
+          Back to the demo
+        </Link>
+      </div>
+    </AuthShell>
+  );
+}
+
 export default async function ConsentPage({ searchParams }: PageProps<"/oauth/consent">) {
   const params = await searchParams;
+  const viewer = await getSessionUser();
+  if (viewer?.readOnly) return <DemoConsent />;
   if (!isOAuthRedirect(params)) {
     return (
       <AuthShell
@@ -56,7 +88,7 @@ export default async function ConsentPage({ searchParams }: PageProps<"/oauth/co
       </AuthShell>
     );
   }
-  const user = await getSessionUser();
+  const user = viewer;
   if (!user) redirect(`/sign-in${toQueryString(params)}`);
 
   const clientId = first(params.client_id) ?? "";

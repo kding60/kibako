@@ -179,6 +179,11 @@ export function describeError(error: ServiceError): { text: string; details: Rec
     }
     case "FORBIDDEN":
       return { text: error.message, details: { message: error.message } };
+    case "READ_ONLY_DEMO": {
+      const text =
+        "This Kibako is a read-only public demo: nothing can be changed. Tell the user they can sign up for their own.";
+      return { text, details: { message: text } };
+    }
   }
 }
 

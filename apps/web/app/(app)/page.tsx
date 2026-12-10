@@ -23,7 +23,7 @@ const PENDING_SHOWN = 4;
 
 export default async function HomePage() {
   const user = await requireUser();
-  const services = getServices();
+  const services = getServices(user);
   const [settingsR, countsR, pendingR, pendingListR, activityR] = await Promise.all([
     services.packSettings.list(user.id),
     services.records.countsByPack(user.id),

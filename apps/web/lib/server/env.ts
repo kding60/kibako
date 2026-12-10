@@ -48,6 +48,16 @@ export const envSchema = z
     CRON_SECRET: optionalString.pipe(z.string().min(16, "must be at least 16 characters").optional()),
     /** Link previews (spec 08 §9): `off` never fetches a page or an image (tests, E2E, offline). */
     LINK_PREVIEWS: z.enum(["on", "off"]).default("on"),
+    /**
+     * Public read-only demo (spec 09 D1): the seeded account visitors explore at `/demo`. Unset = off
+     * (`/demo` is a 404, no link). While set, that account cannot sign in with a password.
+     */
+    DEMO_ACCOUNT_EMAIL: optionalString.pipe(
+      z
+        .email("must be an email address")
+        .transform((v) => v.toLowerCase())
+        .optional(),
+    ),
   })
   .superRefine((e, ctx) => {
     // A placeholder secret in production would let anyone forge sessions, OAuth query signatures

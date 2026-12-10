@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
 // One read per request, shared by the page and its <title>.
 const loadRecord = cache(async (id: string) => {
   const user = await requireUser();
-  return { user, recordR: await getServices().records.get(user.id, id) };
+  return { user, recordR: await getServices(user).records.get(user.id, id) };
 });
 
 export async function generateMetadata({ params }: PageProps<"/records/[id]/history">): Promise<Metadata> {
@@ -31,7 +31,8 @@ export async function generateMetadata({ params }: PageProps<"/records/[id]/hist
 
 export default async function HistoryPage({ params }: PageProps<"/records/[id]/history">) {
   const { id } = await params;
-  const [{ user, recordR }, services] = [await loadRecord(id), getServices()];
+  const { user, recordR } = await loadRecord(id);
+  const services = getServices(user);
   const [historyR, timeZone] = await Promise.all([
     services.history.list(user.id, id, { limit: 200 }),
     getTimeZone(),

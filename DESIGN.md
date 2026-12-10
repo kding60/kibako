@@ -139,6 +139,15 @@ A collection card answers two questions: **what is this**, and **why should I ca
 - **Under either:** one quiet pencil line, "Preview from Dec 8" or "Fetching the preview…", and a ghost "Refresh preview" button ("Refreshing…", the icon still: no spinners). It is hidden while "Fetching". Problems are one sentence in the same line's live region ("Try again in 20 seconds.", "That page couldn't be read just now. The link still works."); a failed attempt keeps the earlier preview and its date. Full storage adds a line with an image-off icon and a link to Settings → Storage.
 - **Text is untrusted:** preview strings are always plain React text, never markup.
 
+## Public demo (2026-12-08, spec 09)
+
+A visitor looks around the seeded account without signing up. The demo must be honest about itself without getting in the way of looking.
+
+- **Banner:** a slim strip of the box's kraft (`bg-sidebar`, `text-sidebar-foreground`, hairline `border-sidebar-border` below) across the top of the paper, on every app page. It is aligned to the main column (same horizontal padding, `max-w-[70rem]`). It holds a book icon in `text-rail-muted`, then "**You're looking around a demo.** Changes aren't saved — sign up to start your own.", then **Sign up** (semibold, underlined) and **Exit demo** (quiet). It is not amber, because amber means "waiting on you", and it is not a toast or a modal. On a phone the actions wrap under the text, and the targets are 40px (32px from `sm`).
+- **Write controls stay.** Edit, Undo, Archive, Approve, switches, Add and photo pickers all look and sit as they normally do. Activating one opens the **demo dialog**: title "This is a demo — sign up to make your own Kibako.", with one quiet sentence underneath, **Sign up** (primary) and **Keep looking** (outline). It never shows a disabled button with no reason, and never a raw error toast. A `READ_ONLY_DEMO` refusal from the server opens the same dialog.
+- **Way in:** "Not sure yet? Look around the demo" sits under the sign-in and sign-up forms. It is a quiet underlined link, not a second primary button.
+- **Way out:** in a demo the rail's "Sign out" reads "Exit demo". The consent page shows "Sign up to connect an assistant" instead of Approve. A busy demo (the rate limit) shows "Give it a few minutes" in the sign-in shell, with "Create your account" as the button.
+
 ## Copy
 
 - The reader is the person, not the assistant. Pack and field descriptions are written for assistants, so the dashboard does not print them as they are: `userFacingDescription` for packs; form hints come from the pack's `fieldHints` (written for people: "A link to where it came from.", never "a real http(s) URL" or "lowercase"), with `fieldHint` (a rewrite of the schema description) as the fallback for a field without one.

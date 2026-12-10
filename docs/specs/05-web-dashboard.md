@@ -321,3 +321,10 @@ From the reviewer's re-check of round 3. Supersedes round 3's breakpoint and the
 - The block: a card-stock preview card (site, serif title clamped to 2 lines, description to 3; no thumbnail, review 2026-12-08) that is one link opening in a new tab (`rel="noopener noreferrer"`); otherwise a plain link row (host, then the path in pencil). Under it, "Preview from Dec 8" or "Fetching the preview…" (no spinner; the client re-renders a few times, then stops) and a ghost "Refresh preview" button ("Refreshing…" while busy, the icon still; refusals and failed attempts in a polite live region; a failed attempt keeps the earlier preview and its date). Below `lg` the block moves to the end of the page, after the method and tweaks (spec 08 §6 "Placement"). A quota note links to Settings → Storage.
 - Photo caption for `origin: "source_link"`: "Photo from <site>". History: a system revision reads "Link preview" with a chain-link mark in pencil.
 - Tests: `test/components/link-preview.test.tsx`, `test/actions/link-preview-action.test.ts`, env in `test/server/server-modules.test.ts`.
+
+## Changes (2026-12-08): read-only public demo (spec 09)
+
+- `requireUser()` / `getSessionUser()` return a principal with `readOnly`; every page, action and route passes it to `getServices(user)` / `getMediaService(user)` / `getLinkPreviewService(user)`.
+- New routes: `GET /demo` (entry), `/demo/unavailable` (rate-limited / not set up). "Look around the demo" on sign-in and sign-up (a plain `<a rel="nofollow">`, never prefetched).
+- App layout for a demo session: `DemoBanner` at the top of the paper, `DemoProvider` (the one dialog), robots `noindex`, sidebar "Sign out" reads "Exit demo".
+- Every write control stays visible and goes through `useDemo()`: `guard(fn)` for buttons and switches, `guardLink` for Edit / Add links, `refused(error)` for a `READ_ONLY_DEMO` that comes back from the server anyway (record edit, photo upload, new record, checklist, link-preview refresh, inbox, settings, customize view). Inbox keyboard shortcuts click the same guarded buttons. Settings render as they are; their controls prompt.

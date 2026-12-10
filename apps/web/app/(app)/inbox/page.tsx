@@ -40,7 +40,7 @@ function itemHref(id: string): string {
  */
 export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
   const user = await requireUser();
-  const services = getServices();
+  const services = getServices(user);
   const sp = await searchParams;
   const requested = Array.isArray(sp.item) ? sp.item[0] : sp.item;
   const [pendingR, settingsR] = await Promise.all([
