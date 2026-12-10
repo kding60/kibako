@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { ROOT, read, stripComments, walk } from "../src/files.ts";
+import { code, importsOf, ROOT, read, sourceFile, walk } from "../src/files.ts";
 
 const APP = "apps/web/app/(app)";
 const pages = walk(APP, /^page\.tsx$/);
@@ -19,49 +19,76 @@ describe("dashboard routes (apps/web/app/(app))", () => {
   });
 
   it("loading.tsx files use the shared skeletons", () => {
-    const adHoc = walk(APP, /^loading\.tsx$/).filter((f) => !read(f).includes("loading-skeletons"));
+    const adHoc = walk(APP, /^loading\.tsx$/).filter(
+      (f) => !importsOf(f).some((s) => s.endsWith("loading-skeletons")),
+    );
     expect(adHoc).toEqual([]);
   });
 
-  it("records/[id]/** pages render RecordNotFoundMessage inline, never notFound()", () => {
-    const offenders = pages
-      .filter((p) => p.startsWith(`${APP}/records/[id]/`))
-      .filter((p) => /\bnotFound\(\)/.test(stripComments(read(p))));
+  it("nothing under records/[id] calls or imports notFound (render RecordNotFoundMessage inline)", () => {
+    const offenders = walk(`${APP}/records/[id]`)
+      .filter((f) => !f.endsWith("/not-found.tsx"))
+      .filter((f) => /\bnotFound\b/.test(code(f)));
     expect(offenders).toEqual([]);
   });
 
   it("pages use PageHeader (or RecordNotFoundMessage), never a raw <h1>", () => {
-    const offenders = pages.filter((p) => /<h1[\s>]/.test(read(p)));
-    expect(offenders).toEqual([]);
+    expect(pages.filter((p) => /<h1[\s>]/.test(code(p)))).toEqual([]);
   });
 
   it("back links go through <BackLink>, not hand-rolled ArrowLeft links", () => {
-    const offenders = walk("apps/web/app")
-      .concat(walk("apps/web/components"))
+    const offenders = [...walk("apps/web/app"), ...walk("apps/web/components")]
       .filter((f) => !f.endsWith("back-link.tsx"))
-      .filter((f) => /\bArrowLeft(Icon)?\b/.test(read(f)));
+      .filter((f) => /\bArrowLeft(Icon)?\b/.test(code(f)));
     expect(offenders).toEqual([]);
   });
 });
 
 describe('server actions ("use server" modules)', () => {
-  const modules = walk("apps/web/lib").filter((f) => /^\s*["']use server["']/.test(read(f)));
+  const isUseServer = (sf: ts.SourceFile) => {
+    const first = sf.statements[0];
+    return (
+      first !== undefined &&
+      ts.isExpressionStatement(first) &&
+      ts.isStringLiteral(first.expression) &&
+      first.expression.text === "use server"
+    );
+  };
+  const modules = [...walk("apps/web/lib"), ...walk("apps/web/app")].filter((f) =>
+    isUseServer(sourceFile(f)),
+  );
 
-  /** Exported async functions that take input from the client. */
+  /** Exported functions (declarations or `const x = async (…) =>`) that take input from the client. */
   function inputActions(file: string): { name: string; body: string }[] {
-    const sf = ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const sf = sourceFile(file);
+    const exported = (n: ts.Node) =>
+      ts.canHaveModifiers(n) &&
+      (ts.getModifiers(n) ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
     const out: { name: string; body: string }[] = [];
-    sf.forEachChild((node) => {
+    for (const node of sf.statements) {
       if (
         ts.isFunctionDeclaration(node) &&
         node.name &&
         node.body &&
-        node.parameters.length > 0 &&
-        node.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
+        exported(node) &&
+        node.parameters.length > 0
       ) {
         out.push({ name: node.name.text, body: node.body.getText(sf) });
       }
-    });
+      if (ts.isVariableStatement(node) && exported(node)) {
+        for (const d of node.declarationList.declarations) {
+          const init = d.initializer;
+          if (
+            init &&
+            (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) &&
+            init.parameters.length > 0 &&
+            ts.isIdentifier(d.name)
+          ) {
+            out.push({ name: d.name.text, body: init.body.getText(sf) });
+          }
+        }
+      }
+    }
     return out;
   }
 
@@ -74,12 +101,33 @@ describe('server actions ("use server" modules)', () => {
       inputActions(file)
         .filter(({ body }) => {
           const auth = body.search(/\brequire(User|Session)\w*\(/);
-          const parse = body.search(/\.safeParse\(|\.parse\(/);
+          const parse = body.search(/(?<!\bJSON)\.(safeParse|parse)\(/);
           const service = body.search(/\bgetServices\(/);
           return auth < 0 || parse < 0 || (service >= 0 && service < parse);
         })
         .map(({ name }) => `${file}#${name}`),
     );
+    expect(offenders).toEqual([]);
+  });
+});
+
+describe("cookie-authenticated mutating route handlers", () => {
+  // Server actions get Next's Origin check; route handlers don't. A POST/PUT/PATCH/DELETE under app/
+  // that trusts the session cookie must check Origin itself (see lib/server/media-routes.ts).
+  const EXEMPT = [
+    /app\/api\/auth\//, // Better Auth does its own CSRF/origin checks
+    /app\/api\/mcp\//, // bearer tokens, not cookies
+    /app\/api\/cron\//, // bearer secret
+    /app\/\.well-known\//,
+  ];
+  it("check Origin (allowedOrigins / appOrigins)", () => {
+    const handlers = walk("apps/web/app", /^route\.ts$/).filter((f) =>
+      /export (async function|const) (POST|PUT|PATCH|DELETE)\b/.test(read(f)),
+    );
+    expect(handlers.length).toBeGreaterThan(0);
+    const offenders = handlers
+      .filter((f) => !EXEMPT.some((re) => re.test(f)))
+      .filter((f) => !/\ballowedOrigins\b|\bappOrigins\b/.test(code(f)));
     expect(offenders).toEqual([]);
   });
 });

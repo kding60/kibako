@@ -23,7 +23,7 @@ export {
   readRenderablePhoto,
 } from "./photo.ts";
 export { projectForCollection } from "./project.ts";
-export { collectFieldRefs } from "./refs.ts";
+export { collectFieldRefs, collectFieldRefUses, type FieldRefUse } from "./refs.ts";
 export * from "./schema.ts";
 export {
   collectHighlights,

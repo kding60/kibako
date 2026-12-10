@@ -1,0 +1,60 @@
+// Stored records outlive schema changes. A change to a pack's structure (fields, types, enums,
+// limits, patterns, required keys) breaks every later edit, revert and approval of records already
+// saved — while seed and tests stay green. So every shape is pinned by `type@version`.
+//
+// Changed a pack schema and this fails?
+//   1. Is it purely additive and optional? Still bump: the pin is for the stored-data contract.
+//   2. Bump the pack's `version` and add `migrations[newVersion]` that upcasts stored data.
+//   3. Add the new `type@version` line below. Never edit or delete an existing line, never rename a
+//      pack `type`, schema key or enum value (rename `displayName`/labels instead).
+// Descriptions, titles and examples are not part of the fingerprint: copy edits need no bump.
+import { createHash } from "node:crypto";
+import { createPackRegistry } from "@core/domain";
+import { describe, expect, it } from "vitest";
+import { defaultPacks } from "../src/index.ts";
+
+const PINNED: Record<string, string> = {
+  "relationships@1": "12896cd574019a63a8e1bd6c54b740c8dd60ce74cbfd843cdc2176ebe43e8845",
+  "recipes@1": "7f5ccb9514ae1d72466044972a2eca8a7be551adcc4ccfcacce5e2295c0b29dc",
+};
+
+const COPY_KEYS = new Set(["description", "title", "examples", "$comment"]);
+/** Keys whose children are names (field names, defs), not schema annotations. */
+const NAME_MAPS = new Set(["properties", "patternProperties", "$defs", "definitions"]);
+function shape(node: unknown, namesHere = false): unknown {
+  if (Array.isArray(node)) return node.map((n) => shape(n));
+  if (node && typeof node === "object") {
+    return Object.fromEntries(
+      Object.entries(node as Record<string, unknown>)
+        .filter(([k]) => namesHere || !COPY_KEYS.has(k))
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([k, v]) => [k, namesHere ? shape(v) : shape(v, NAME_MAPS.has(k))]),
+    );
+  }
+  return node;
+}
+
+const registry = createPackRegistry(defaultPacks);
+const fingerprint = (type: string) =>
+  createHash("sha256")
+    .update(JSON.stringify(shape(registry.jsonSchema(type))))
+    .digest("hex");
+
+describe("pack schema evolution", () => {
+  it.each(defaultPacks.map((p) => [`${p.type}@${p.version}`, p.type] as const))(
+    "%s matches its pinned shape (changing a shape needs a version bump + migration)",
+    (key, type) => {
+      expect(
+        PINNED[key],
+        `no pin for ${key}: add it only together with migrations[${key.split("@")[1]}]`,
+      ).toBeDefined();
+      expect(fingerprint(type), `${key} changed shape without a version bump`).toBe(PINNED[key]);
+    },
+  );
+
+  it("no pinned pack type disappears (renaming a type orphans every stored record)", () => {
+    const pinnedTypes = new Set(Object.keys(PINNED).map((k) => k.split("@")[0] ?? k));
+    const live = new Set(defaultPacks.map((p) => p.type));
+    expect([...pinnedTypes].filter((t) => !live.has(t))).toEqual([]);
+  });
+});

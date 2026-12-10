@@ -2,13 +2,13 @@
 import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ROOT, read, stripComments, walk } from "../src/files.ts";
+import { code, importsOf, packageOf, ROOT, read, walk } from "../src/files.ts";
 
 const WEB = "apps/web";
 const ui = (f: string) => f.startsWith(`${WEB}/components/ui/`);
 const appCode = [...walk(`${WEB}/app`), ...walk(`${WEB}/components`)].filter((f) => !ui(f));
 const grepFiles = (files: string[], re: RegExp, allow: RegExp[] = []) =>
-  files.filter((f) => !allow.some((a) => a.test(f))).filter((f) => re.test(stripComments(read(f))));
+  files.filter((f) => !allow.some((a) => a.test(f))).filter((f) => re.test(code(f)));
 
 describe("colour comes from design tokens (globals.css)", () => {
   const LITERAL_ALLOWED = [
@@ -45,7 +45,12 @@ describe("banned visual patterns", () => {
   });
 
   it("pending buttons use the Button `busy` prop, not `disabled={pending}`", () => {
-    expect(grepFiles(appCode, /disabled=\{[^}]*\b(pending|isPending|busy|saving|submitting)\b/)).toEqual([]);
+    expect(
+      grepFiles(
+        appCode,
+        /(?<![\w-])disabled=\{\s*[^}]*\b(pending|isPending|busy|saving|isSaving|submitting|loading|isLoading)\b/,
+      ),
+    ).toEqual([]);
   });
 });
 
@@ -64,6 +69,10 @@ describe("the declarative renderer is pack-agnostic", () => {
     const files = [...walk(`${WEB}/components/views`), ...walk(`${WEB}/lib/view-utils`)];
     const re = /["'`](relationships|recipes|cuisine|touchpoints|follow_ups|birthday)["'`]/;
     expect(grepFiles(files, re, [/lib\/view-utils\/schema-form\.ts$/])).toEqual([]);
+  });
+  it("components/views and lib/view-utils never import @core/packs (packs reach the renderer as ViewConfig data)", () => {
+    const files = [...walk(`${WEB}/components/views`), ...walk(`${WEB}/lib/view-utils`)];
+    expect(files.filter((f) => importsOf(f).some((s) => packageOf(s) === "@core/packs"))).toEqual([]);
   });
 });
 
