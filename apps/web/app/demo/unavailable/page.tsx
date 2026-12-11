@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { buttonVariants } from "@/components/ui/button";
+import { RUN_YOUR_OWN_PATH } from "@/lib/links";
 import { demoEnabled } from "@/lib/server/demo/service";
 import { AuthShell } from "../../(auth)/_lib/auth-shell";
 
@@ -38,15 +39,14 @@ export default async function DemoUnavailablePage({
     >
       <div className="flex flex-col gap-5">
         <p className="text-base text-muted-foreground">
-          Or start your own Kibako: it takes a name, an email and a password.
+          Or run your own Kibako: a free Vercel account is enough, and it takes about five minutes.
         </p>
-        <Link href="/sign-up" className={buttonVariants({ size: "lg", className: "w-full" })}>
-          Create your account
+        <Link href={RUN_YOUR_OWN_PATH} className={buttonVariants({ size: "lg", className: "w-full" })}>
+          Run your own
         </Link>
         <p className="text-muted-foreground text-sm">
-          Already have one?{" "}
-          <Link href="/sign-in" className="link font-semibold text-foreground">
-            Sign in
+          <Link href="/" className="link font-semibold text-foreground">
+            Back to the start
           </Link>
         </p>
       </div>

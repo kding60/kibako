@@ -45,6 +45,8 @@ describe("@core/db public API", () => {
         "demoSessionEntriesSince",
         "findUserEmail",
         "findUserIdByEmail",
+        // Single-user sign-up: whether the owner account exists.
+        "hasAccountBesides",
         "listUserIds",
       ].sort(),
     );

@@ -278,6 +278,13 @@
     letter-spacing: -0.012em;
     font-weight: 480;
   }
+  /* The cover line: the landing page's headline and the sign-in binding's sentence. */
+  .t-display {
+    @apply font-heading;
+    font-size: clamp(2.375rem, 1.7rem + 2.4vw, 3.25rem);
+    line-height: 1.06;
+    letter-spacing: -0.02em;
+  }
   .t-section {
     @apply font-heading;
     font-size: 1.375rem;

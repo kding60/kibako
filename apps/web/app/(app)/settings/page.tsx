@@ -1,16 +1,21 @@
+import { getAuthenticatorName } from "@better-auth/passkey";
 import { defaultPacks } from "@core/packs";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { ChatApprovalsSetting } from "@/components/app/chat-approvals-setting";
 import { CopyField } from "@/components/app/copy-field";
 import { PackSettingsRow } from "@/components/app/pack-settings-row";
 import { PageHeader } from "@/components/app/page-header";
+import { type PasskeyRow, PasskeySettings } from "@/components/app/passkey-settings";
 import { StorageSettings } from "@/components/app/storage-settings";
 import { usageDto } from "@/lib/media/messages";
+import { getAuth } from "@/lib/server/auth";
 import { getMediaService, getServices } from "@/lib/server/container";
 import { withTenantBatch } from "@/lib/server/db";
 import { getEnv } from "@/lib/server/env";
 import { loadPackSettings } from "@/lib/server/reads";
 import { requireUser, type SessionUser } from "@/lib/server/session";
+import { getTimeZone } from "@/lib/server/time-zone";
 import { packLead } from "@/lib/view-utils/format";
 import { unwrap } from "@/lib/view-utils/result";
 
@@ -20,9 +25,12 @@ export const metadata: Metadata = { title: "Settings" };
 export default async function SettingsPage() {
   const user = await requireUser();
   const services = getServices(user);
-  const [packsR, settingsR, storage] = await withTenantBatch(user.id, () =>
-    Promise.all([loadPackSettings(user), services.userSettings.get(user.id), loadStorage(user)]),
-  );
+  const [[packsR, settingsR, storage], passkeys] = await Promise.all([
+    withTenantBatch(user.id, () =>
+      Promise.all([loadPackSettings(user), services.userSettings.get(user.id), loadStorage(user)]),
+    ),
+    loadPasskeys(user),
+  ]);
   const packs = unwrap(packsR).packs;
   const settings = unwrap(settingsR);
   const endpoint = `${getEnv().APP_URL}/api/mcp`;
@@ -78,6 +86,14 @@ export default async function SettingsPage() {
       </SettingsSection>
 
       <SettingsSection
+        id="sign-in-heading"
+        title="Sign-in"
+        description="Passkeys let you sign in with your fingerprint, face or device PIN. Your password keeps working."
+      >
+        <PasskeySettings passkeys={passkeys} />
+      </SettingsSection>
+
+      <SettingsSection
         id="mcp-heading"
         title="Connect an assistant"
         description="Any MCP client that supports remote servers with OAuth can connect. You sign in and approve access the first time."
@@ -106,6 +122,30 @@ export default async function SettingsPage() {
       </SettingsSection>
     </div>
   );
+}
+
+/**
+ * The owner's passkeys, newest first. Empty for the read-only demo (its session may not read them)
+ * or when the auth API fails: the section then just offers to add one.
+ */
+async function loadPasskeys(user: SessionUser): Promise<PasskeyRow[]> {
+  if (user.readOnly) return [];
+  try {
+    const [rows, timeZone] = await Promise.all([
+      getAuth().api.listPasskeys({ headers: await headers() }),
+      getTimeZone(),
+    ]);
+    const date = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone });
+    return [...rows]
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .map((p) => ({
+        id: p.id,
+        provider: getAuthenticatorName(p.aaguid) ?? null,
+        added: `Added ${date.format(new Date(p.createdAt))}`,
+      }));
+  } catch {
+    return [];
+  }
 }
 
 /** Storage use and the largest photos (spec 07 §5); null when the media store is misconfigured. */

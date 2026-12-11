@@ -5,7 +5,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AwsClient } from "aws4fetch";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { LocalMediaStore, R2_OBJECT_CACHE_CONTROL, R2MediaStore } from "../src/index.ts";
+import {
+  BLOB_CACHE_MAX_AGE_SECONDS,
+  LocalMediaStore,
+  R2_OBJECT_CACHE_CONTROL,
+  R2MediaStore,
+  type VercelBlobClient,
+  VercelBlobMediaStore,
+} from "../src/index.ts";
 
 const KEY = "u/user-1/0a1b2c3d-0000-4000-8000-00000000abcd/m.webp";
 
@@ -204,5 +211,83 @@ describe.skipIf(!live)("R2MediaStore against real R2", () => {
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
     await store.delete(key);
     expect(await store.get(key)).toBeNull();
+  });
+});
+
+describe("VercelBlobMediaStore", () => {
+  function fakeClient() {
+    const objects = new Map<string, { bytes: Uint8Array; contentType: string }>();
+    const calls: { op: string; pathname: string; options?: unknown }[] = [];
+    const client = {
+      put: async (pathname: string, body: unknown, options: { contentType?: string }) => {
+        calls.push({ op: "put", pathname, options });
+        objects.set(pathname, {
+          bytes: new Uint8Array(body as Buffer),
+          contentType: options.contentType ?? "application/octet-stream",
+        });
+        return { pathname, url: "", downloadUrl: "", contentType: "", contentDisposition: "", etag: "" };
+      },
+      get: async (pathname: string, options: unknown) => {
+        calls.push({ op: "get", pathname, options });
+        const o = objects.get(pathname);
+        if (!o) return null;
+        return {
+          statusCode: 200,
+          stream: new Response(new Uint8Array(o.bytes)).body,
+          headers: new Headers(),
+          blob: { contentType: o.contentType },
+        };
+      },
+      del: async (pathname: string | string[]) => {
+        calls.push({ op: "del", pathname: String(pathname) });
+        objects.delete(String(pathname));
+      },
+    };
+    return { client: client as unknown as VercelBlobClient, calls };
+  }
+
+  it("puts privately without a random suffix, gets the bytes back, deletes idempotently; no direct URL", async () => {
+    const { client, calls } = fakeClient();
+    const store = new VercelBlobMediaStore(client);
+    await store.put(KEY, new Uint8Array([1, 2, 3]), "image/webp");
+    expect(calls[0]).toMatchObject({
+      op: "put",
+      pathname: KEY,
+      options: {
+        access: "private",
+        addRandomSuffix: false,
+        allowOverwrite: true,
+        contentType: "image/webp",
+        cacheControlMaxAge: BLOB_CACHE_MAX_AGE_SECONDS,
+      },
+    });
+    expect(await store.get(KEY)).toEqual({ bytes: new Uint8Array([1, 2, 3]), contentType: "image/webp" });
+    expect(calls[1]).toMatchObject({ op: "get", options: { access: "private" } });
+    expect(await store.signedGetUrl()).toBeNull();
+    await store.delete(KEY);
+    await store.delete(KEY);
+    expect(await store.get(KEY)).toBeNull();
+  });
+
+  it("refuses keys it did not generate", async () => {
+    const { client, calls } = fakeClient();
+    const store = new VercelBlobMediaStore(client);
+    await expect(store.put("../x/s.webp", new Uint8Array([1]), "image/webp")).rejects.toThrow(/Refusing/);
+    await expect(store.get("u/x/y.png")).rejects.toThrow(/Refusing/);
+    await expect(store.delete("/abs/s.webp")).rejects.toThrow(/Refusing/);
+    expect(calls).toEqual([]);
+  });
+
+  it("reports an SDK failure by error class only, never its message", async () => {
+    const { client } = fakeClient();
+    const secretLeak = new Error("token vercel_blob_rw_SECRET rejected");
+    secretLeak.name = "BlobAccessError";
+    client.put = (async () => {
+      throw secretLeak;
+    }) as unknown as VercelBlobClient["put"];
+    const store = new VercelBlobMediaStore(client);
+    const error = await store.put(KEY, new Uint8Array([1]), "image/webp").catch((e: Error) => e);
+    expect(String(error)).toContain("BlobAccessError");
+    expect(String(error)).not.toContain("SECRET");
   });
 });

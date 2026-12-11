@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "vercel-build": "if [ \"$VERCEL_ENV\" = production ]; then pnpm --dir ../.. db:migrate; else echo '[vercel-build] not a production deploy: database left unchanged'; fi && next build",
     "start": "next start",
     "test": "vitest run",
     "typecheck": "next typegen && tsc --noEmit",
@@ -15,6 +16,7 @@
     "@base-ui/react": "^1.9.0",
     "@better-auth/mcp": "1.7.29",
     "@better-auth/oauth-provider": "1.7.29",
+    "@better-auth/passkey": "1.7.29",
     "@core/db": "workspace:*",
     "@core/domain": "workspace:*",
     "@core/media": "workspace:*",

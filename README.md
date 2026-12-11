@@ -2,6 +2,10 @@
 
 Kibako (木箱, "wooden box") is a second brain that your AI assistant keeps for you. Tell Claude, ChatGPT or any other MCP client about a recipe you loved or a friend's news, and it tucks it away in the right place as a tidy, typed record: the recipes you cook, the little things that matter to the people you care about, and more kinds of records to come. You browse, edit, approve and undo everything in a calm dashboard that feels like a recipe box on the kitchen table.
 
+Kibako is self-hosted: you run your own copy, and your notes stay in a database you own. **[Run your own](docs/self-hosting.md)** in a few minutes on a free Vercel account:
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fkding60%2Fkibako&project-name=kibako&repository-name=kibako&root-directory=apps%2Fweb&build-command=pnpm%20run%20vercel-build&env=BETTER_AUTH_SECRET%2CCRON_SECRET&envDescription=Two%20random%20secrets%3A%20BETTER_AUTH_SECRET%20signs%20your%20sessions%2C%20CRON_SECRET%20guards%20the%20daily%20photo%20clean-up.%20Make%20each%20with%3A%20openssl%20rand%20-base64%2032&envLink=https%3A%2F%2Fgithub.com%2Fkding60%2Fkibako%2Fblob%2Fmain%2Fdocs%2Fself-hosting.md%23one-click-on-vercel&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22neon%22%2C%22productSlug%22%3A%22neon%22%2C%22protocol%22%3A%22storage%22%7D%2C%7B%22type%22%3A%22blob%22%2C%22access%22%3A%22private%22%7D%5D)
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/recipe-page-dark.png">
   <img alt="A recipe page in Kibako: a photo of pad thai beside its title, prep and cook times, nutrition per serving and a cooking mode button, with the ingredients and numbered method below." src="docs/screenshots/recipe-page.png">
@@ -86,13 +90,14 @@ Every record has a plain form, grouped into sections, with hints written for peo
 
 ### Private by design
 
-- **Your data is yours alone.** Every user's records are kept apart by the database itself (Postgres Row-Level Security), not only by the app's code. A mistake in a query still cannot show you someone else's records.
-- **Photos are private.** They are stored in a private bucket, stripped of location and camera data, and shown only to you through short-lived links. Assistants can never add or change a photo.
+- **Your copy, your database.** You run Kibako yourself. The first account owns it and sign-up then closes, so nobody else can make an account on it.
+- **Photos are private.** They are never at a public address, are stripped of location and camera data, and are shown only to you. Assistants can never add or change a photo.
+- **Sign in your way.** A password, a passkey (fingerprint, face or device PIN), or GitHub.
 - **Approving from a chat is off by default.** Some chat apps can show Approve and Reject buttons; you can allow that in Settings, knowing the server cannot tell your click from the assistant's.
 
 ### Works with your assistant
 
-Kibako is a remote MCP server with OAuth sign-in, so it works with Claude Code, Claude.ai, Claude Desktop and other MCP clients. There are no API keys to copy: you sign in and approve access once. In chat apps that support MCP Apps, a record appears as a small card with a link back to the dashboard.
+Kibako is a remote MCP server with OAuth sign-in, so it works with Claude, ChatGPT, Cursor, VS Code and other MCP clients. There are no API keys to copy: you sign in and approve access once. In chat apps that support MCP Apps, a record appears as a small card with a link back to the dashboard.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-connect-dark.png">
@@ -134,7 +139,7 @@ pnpm dev                               # terminal 2: http://localhost:3000
 pnpm db:seed                           # optional: a demo account with sample people and recipes
 ```
 
-Open `http://localhost:3000/sign-up` to create an account, or sign in as `demo@example.com` / `demo-password-123` after seeding.
+Open `http://localhost:3000` to create your account, or sign in as `demo@example.com` / `demo-password-123` after seeding.
 
 ## Connect an assistant
 
@@ -146,16 +151,17 @@ claude mcp add --transport http kibako http://localhost:3000/api/mcp
 
 Then run `/mcp`, choose Authenticate, sign in and approve. Claude.ai, Claude Desktop, other clients and troubleshooting are covered in [docs/mcp-setup.md](docs/mcp-setup.md). Settings in the dashboard always shows the exact URL and command for your installation.
 
-## Deploy it
+## Run your own
 
-Kibako runs on Vercel with a Neon Postgres database and a private Cloudflare R2 bucket for photos. The [deploy guide](docs/deploying.md) walks through all three, including the database roles, environment variables and the daily photo clean-up.
+[Self-hosting](docs/self-hosting.md) covers the three ways to run Kibako: one click on Vercel (Neon Postgres and a private Vercel Blob store come with it), your own server, or just your laptop. Photos can go to Vercel Blob, Cloudflare R2 or a local folder.
 
-You can also offer a read-only public demo: visitors open `/demo` and look around a sample account without signing up, and nothing they do changes it. See [public demo](docs/public-demo.md).
+You can also offer a read-only public demo: visitors open `/demo` and look around a sample account, and nothing they do changes it. See [public demo](docs/public-demo.md).
 
 ## Learn more
 
 - [Architecture](docs/architecture.md): how the pieces fit together, the write path, the MCP tools and the security model.
-- [Deploying](docs/deploying.md): Vercel, Neon and Cloudflare R2, step by step.
+- [Self-hosting](docs/self-hosting.md): run your own, on Vercel, your own server or your laptop.
+- [Deploying reference](docs/deploying.md): every variable, Cloudflare R2, and hosting for several people.
 - [Public demo](docs/public-demo.md): let visitors look around a read-only sample account.
 - [Development](docs/development.md): commands, tests, demo data and how to contribute.
 - [Connecting an assistant](docs/mcp-setup.md): Claude Code, Claude.ai and other MCP clients.

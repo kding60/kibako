@@ -8,12 +8,14 @@
  *  - mcp() from @better-auth/mcp (= @better-auth/oauth-provider configured for MCP):
  *    oauth_client, oauth_refresh_token, oauth_access_token, oauth_consent
  *  - session.additionalFields.readOnly (spec 09 D2): the public demo's read-only marker
+ *  - passkey() from @better-auth/passkey: passkey
  *
  * No database connection is needed: the CLI is invoked with `--adapter drizzle --dialect postgresql`.
  * Runtime-only options (login/consent pages, resource URL, DCR flags) do not change the schema; the
  * values here are placeholders.
  */
 import { mcp } from "@better-auth/mcp";
+import { passkey } from "@better-auth/passkey";
 import { betterAuth } from "better-auth";
 import { jwt } from "better-auth/plugins";
 
@@ -28,6 +30,7 @@ export const auth = betterAuth({
   },
   plugins: [
     jwt(),
+    passkey(),
     mcp({
       loginPage: "/sign-in",
       consentPage: "/oauth/consent",

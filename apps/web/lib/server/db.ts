@@ -1,7 +1,7 @@
 import "server-only";
 import { assertRuntimeRoleSafe, createDb, type Db, DrizzleUnitOfWork } from "@core/db";
 import type { TenantRepos, UnitOfWork } from "@core/domain";
-import { type Env, getEnv } from "./env.ts";
+import { type Env, getEnv, signUpPolicy } from "./env.ts";
 
 /**
  * Database singletons (spec 02 §3, ADR-3), created lazily on first use.
@@ -25,9 +25,17 @@ export function getAuthDb(): Db {
   return authDb;
 }
 
-/** Whether the runtime-role guard must run: production only, unless explicitly waived. */
-export function shouldAssertRuntimeRole(env: Pick<Env, "NODE_ENV" | "ALLOW_UNSAFE_DB_ROLE">): boolean {
-  return env.NODE_ENV === "production" && env.ALLOW_UNSAFE_DB_ROLE !== "1";
+/**
+ * Whether the runtime-role guard must run: in production with open sign-up (several people's data in
+ * one database), unless explicitly waived. A single-owner install may connect as the database owner:
+ * every tenant transaction still switches to app_user (`SET LOCAL ROLE`), so RLS applies either way;
+ * the separate login role only guards against a future query that skips `forTenant`, which matters
+ * when strangers share the database.
+ */
+export function shouldAssertRuntimeRole(
+  env: Pick<Env, "NODE_ENV" | "ALLOW_UNSAFE_DB_ROLE" | "SIGN_UP">,
+): boolean {
+  return env.NODE_ENV === "production" && env.ALLOW_UNSAFE_DB_ROLE !== "1" && signUpPolicy(env) === "open";
 }
 
 /**

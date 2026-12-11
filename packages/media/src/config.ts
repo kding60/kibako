@@ -16,6 +16,7 @@ const ACCOUNT = /^[0-9a-f]{32}$/;
 
 export type MediaConfig =
   | { store: "local"; localDir: string; quotaBytes: number }
+  | { store: "vercel-blob"; quotaBytes: number }
   | {
       store: "r2";
       quotaBytes: number;
@@ -30,7 +31,7 @@ export class MediaConfigError extends Error {
 }
 
 const schema = z.object({
-  MEDIA_STORE: optional.pipe(z.enum(["local", "r2"]).optional()),
+  MEDIA_STORE: optional.pipe(z.enum(["local", "r2", "vercel-blob"]).optional()),
   MEDIA_LOCAL_DIR: optional,
   MEDIA_QUOTA_MB: optional.pipe(
     z
@@ -44,11 +45,15 @@ const schema = z.object({
   R2_ACCESS_KEY_ID: optional,
   R2_SECRET_ACCESS_KEY: optional,
   R2_BUCKET: optional,
+  BLOB_READ_WRITE_TOKEN: optional,
+  BLOB_STORE_ID: optional,
 });
 
 /**
- * `MEDIA_STORE=local|r2` (default local). With r2, every `R2_*` variable is required and checked for
- * shape; a missing or malformed one fails fast naming the variable. `repoRoot`: the local store
+ * `MEDIA_STORE=local|r2|vercel-blob`. Unset: `vercel-blob` when a Blob store is connected
+ * (`BLOB_READ_WRITE_TOKEN` or `BLOB_STORE_ID` present, as Vercel sets them), otherwise `local`. With
+ * r2, every `R2_*` variable is required and checked for shape; a missing or malformed one fails fast
+ * naming the variable. With vercel-blob, one of the two Blob variables is required. `repoRoot`: the local store
  * writes to `MEDIA_LOCAL_DIR`, a relative value resolved against the repo root (never the process
  * cwd, which differs between `next dev`, scripts and tests), or `<repoRoot>/.data/media` by default.
  */
@@ -59,8 +64,18 @@ export function parseMediaConfig(source: Record<string, string | undefined>, rep
   }
   const e = parsed.data;
   const quotaBytes = (e.MEDIA_QUOTA_MB ?? 200) * 1024 * 1024;
-  if ((e.MEDIA_STORE ?? "local") === "local") {
+  const blobConnected = e.BLOB_READ_WRITE_TOKEN !== undefined || e.BLOB_STORE_ID !== undefined;
+  const store = e.MEDIA_STORE ?? (blobConnected ? "vercel-blob" : "local");
+  if (store === "local") {
     return { store: "local", localDir: resolve(repoRoot, e.MEDIA_LOCAL_DIR ?? ".data/media"), quotaBytes };
+  }
+  if (store === "vercel-blob") {
+    if (!blobConnected) {
+      throw new MediaConfigError([
+        "BLOB_READ_WRITE_TOKEN or BLOB_STORE_ID: required when MEDIA_STORE=vercel-blob (connect a private Blob store to the project)",
+      ]);
+    }
+    return { store: "vercel-blob", quotaBytes };
   }
   const problems: string[] = [];
   const need = (name: keyof typeof e, ok: (v: string) => boolean, rule: string) => {

@@ -103,7 +103,6 @@ const CALLS: Record<string, () => unknown[]> = {
 const EXEMPT: Record<string, string> = {
   "auth.signOutAction": "ends the caller's own session; no tenant data",
   "demo.exitDemoAction": "ends the caller's own demo session; no tenant data",
-  "demo.signUpFromDemoAction": "ends the caller's own demo session, then goes to sign-up",
 };
 
 /** Every .ts/.tsx file under the given folders of the app. */
