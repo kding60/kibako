@@ -1,13 +1,16 @@
 import { BookOpenIcon } from "lucide-react";
-import { exitDemoAction, signUpFromDemoAction } from "@/lib/actions/demo";
+import { exitDemoAction } from "@/lib/actions/demo";
+import { RUN_YOUR_OWN_PATH } from "@/lib/links";
+import { GitHubLink } from "./github-link";
 
 /**
  * The public demo's banner (spec 09 D11): a slim strip of the box's kraft
  * across the top of the paper, on every app page of a demo session. It says what this is and offers
- * the two ways forward. Both are server-action forms, so they work before hydration too.
+ * the ways forward: run your own (/run-your-own), the source, or leave. All work before
+ * hydration (links and a server-action form).
  */
 export const DEMO_BANNER_TEXT =
-  "You're looking around a demo. Changes aren't saved — sign up to start your own.";
+  "You're looking around a demo. Changes aren't saved — run your own Kibako to keep notes.";
 
 export function DemoBanner() {
   return (
@@ -22,18 +25,16 @@ export function DemoBanner() {
             <BookOpenIcon aria-hidden className="mt-[0.1875rem] size-4 shrink-0 text-rail-muted" />
             <span>
               <span className="font-semibold">You&apos;re looking around a demo.</span>{" "}
-              <span>Changes aren&apos;t saved — sign up to start your own.</span>
+              <span>Changes aren&apos;t saved — run your own Kibako to keep notes.</span>
             </span>
           </p>
           <div className="-ml-2.5 flex items-center gap-1 pl-6.5 sm:ml-0 sm:pl-0">
-            <form action={signUpFromDemoAction}>
-              <button
-                type="submit"
-                className="h-10 rounded-md px-2.5 font-semibold text-sm underline decoration-current/40 underline-offset-4 outline-none transition-colors hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:h-8"
-              >
-                Sign up
-              </button>
-            </form>
+            <a
+              href={RUN_YOUR_OWN_PATH}
+              className="inline-flex h-10 items-center rounded-md px-2.5 font-semibold text-sm underline decoration-current/40 underline-offset-4 outline-none transition-colors hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:h-8"
+            >
+              Run your own
+            </a>
             <form action={exitDemoAction}>
               <button
                 type="submit"
@@ -42,6 +43,7 @@ export function DemoBanner() {
                 Exit demo
               </button>
             </form>
+            <GitHubLink className="size-10 text-sidebar-foreground/85 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground sm:size-8" />
           </div>
         </div>
       </div>

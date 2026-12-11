@@ -20,6 +20,7 @@
     "media:gc": "tsx scripts/media-gc.ts"
   },
   "dependencies": {
+    "@better-auth/passkey": "1.7.29",
     "@core/domain": "workspace:*",
     "@electric-sql/pglite": "^0.6.1",
     "@electric-sql/pglite-pgvector": "^0.1.1",
@@ -31,6 +32,7 @@
   },
   "devDependencies": {
     "@better-auth/mcp": "1.7.29",
+    "@core/media": "workspace:*",
     "@core/packs": "workspace:*",
     "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
@@ -40,7 +42,6 @@
     "drizzle-kit": "^0.31.11",
     "tsx": "^4.23.15",
     "typescript": "~5.9.3",
-    "vitest": "^5.1.2",
-    "@core/media": "workspace:*"
+    "vitest": "^5.1.2"
   }
 }

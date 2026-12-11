@@ -1,11 +1,15 @@
-# Deploying Kibako
+# Deploying Kibako: the full reference
 
-The tested setup is **Vercel** (the Next.js app), **Neon** (Postgres) and **Cloudflare R2** (private photo storage). Any Node host and any Postgres 16+ will do, but the steps below are written for these three.
+For your own Kibako, start with [self-hosting](self-hosting.md): one click on Vercel, or your own server. This page is the long version, for when you want to choose each piece yourself, store photos in Cloudflare R2, or **host Kibako for several people** (`SIGN_UP=open`).
 
-You need two database connections:
+The setup below is written for **Vercel** (the Next.js app), **Neon** (Postgres) and **Cloudflare R2** (private photo storage). Any Node host and any Postgres 16+ will do.
 
-- the **owner** role, for migrations and the Better Auth tables;
-- the **`app_user`** role, for everything the app does at runtime. It is subject to Row-Level Security, so one user can never read another's data ([architecture](architecture.md#data-model-and-tenant-isolation)).
+### One owner, or several people
+
+- **One owner** (`SIGN_UP=owner`, the production default): the app may connect as the database owner. Every query on your notes still runs as the restricted `app_user` role inside its transaction, so Row-Level Security applies either way. Steps 1.3 and the `app_user` URL below are optional.
+- **Several people** (`SIGN_UP=open`): use two connections, and the app refuses to start without them:
+  - the **owner** role, for migrations and the Better Auth tables;
+  - the **`app_user`** role, for everything the app does at runtime. It is subject to Row-Level Security, so one user can never read another's data, even if a future query forgot its tenant ([architecture](architecture.md#data-model-and-tenant-isolation)).
 
 ## 1. Database (Neon)
 
@@ -18,7 +22,7 @@ You need two database connections:
 
    Use the owner string from Neon's **Connect** dialog with connection pooling **off** (the host without `-pooler`). The migrate script reads only the shell, not `.env.local`.
 
-3. **Give `app_user` a login** (Neon SQL editor, as the owner). Use a new password, **not** the owner's: generate one with `openssl rand -hex 24` (hex keeps it URL-safe; otherwise URL-encode `@ : / ? # % &`).
+3. **Several people only: give `app_user` a login** (Neon SQL editor, as the owner). Use a new password, **not** the owner's: generate one with `openssl rand -hex 24` (hex keeps it URL-safe; otherwise URL-encode `@ : / ? # % &`).
 
    ```sql
    ALTER ROLE app_user LOGIN PASSWORD '<strong-password>';
@@ -43,20 +47,21 @@ All of them are validated in `apps/web/lib/server/env.ts`. Mark the secrets as *
 
 | Variable | Required | Secret | Value |
 | --- | --- | --- | --- |
-| `DATABASE_URL` | yes | yes | The `app_user` URL on the pooled host (step 1.3) |
-| `DATABASE_URL_MIGRATIONS` | yes | yes | The owner URL. The Better Auth tables are owner-only; `app_user` has no privileges on them |
+| `DATABASE_URL` | yes | yes | The pooled URL: the owner's for one owner, `app_user`'s (step 1.3) for several people |
+| `DATABASE_URL_MIGRATIONS` | with `SIGN_UP=open` | yes | The owner URL. The Better Auth tables are owner-only; `app_user` has no privileges on them |
+| `SIGN_UP` | no | no | `owner` (default in production): the first account owns this Kibako and sign-up closes. `open`: anyone may create an account |
 | `BETTER_AUTH_SECRET` | yes | yes | Output of `openssl rand -base64 32` (at least 32 characters; placeholder values are rejected in production) |
-| `APP_URL` | yes | no | Your production origin, e.g. `https://brain.example.com`. HTTPS; MCP tokens are bound to `${APP_URL}/api/mcp` |
-| `BETTER_AUTH_URL` | yes | no | The same origin as `APP_URL` |
+| `APP_URL` | off Vercel | no | Your production origin, e.g. `https://brain.example.com`. HTTPS; MCP tokens are bound to `${APP_URL}/api/mcp`. On Vercel it defaults to the project's production domain |
+| `BETTER_AUTH_URL` | off Vercel | no | The same origin as `APP_URL` (its default) |
 | `CRON_SECRET` | yes on Vercel | yes | Output of `openssl rand -base64 32` (at least 16 characters), Production environment. Vercel Cron sends it to the daily photo clean-up; without it that route refuses every call ([below](#photo-clean-up)) |
-| `MEDIA_STORE` | yes | no | `r2` ([step 3](#3-photo-storage-cloudflare-r2)). Without it, photos are written to the function's disk and lost |
+| `MEDIA_STORE` | yes on Vercel | no | `r2` ([step 3](#3-photo-storage-cloudflare-r2)) or `vercel-blob` (a connected **private** Blob store; chosen by itself when Vercel's `BLOB_*` variables are present). Without either, photos are written to the function's disk and lost |
 | `R2_ACCOUNT_ID`, `R2_BUCKET` | with `r2` | no | From step 3 |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | with `r2` | yes | From step 3 |
 | `MEDIA_QUOTA_MB` | no | no | Per-user photo storage, default `200` (about 840 photos) |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | no | the secret | Optional GitHub sign-in (both or neither) |
 | `LINK_PREVIEWS` | no | no | `off` never fetches recipe links. Default `on`: previews and the photo from a recipe's link (spec 08) |
 
-Do **not** set `ALLOW_UNSAFE_DB_ROLE`. In production the server refuses tenant queries if `DATABASE_URL`'s role is a superuser, has `BYPASSRLS` or is a member of `neon_superuser`; that variable switches the guard off and exists only for a production build run against `pnpm db:dev`.
+Do **not** set `ALLOW_UNSAFE_DB_ROLE`. With `SIGN_UP=open`, the server refuses tenant queries if `DATABASE_URL`'s role is a superuser, has `BYPASSRLS` or is a member of `neon_superuser`; that variable switches the guard off and exists only for a production build run against `pnpm db:dev`.
 
 ## 3. Photo storage (Cloudflare R2)
 
@@ -83,9 +88,9 @@ Photos stay private: the bucket is never public. The app checks the session and 
 
 ## 4. Deploy and connect
 
-Deploy, sign up, and connect your assistant to `https://<your-domain>/api/mcp` ([mcp-setup.md](mcp-setup.md)). Settings → "Connect an assistant" shows the exact URL and command for your deployment.
+Deploy, create your account, and connect your assistant to `https://<your-domain>/api/mcp` ([mcp-setup.md](mcp-setup.md)). Settings → "Connect an assistant" shows the exact URL and command for your deployment.
 
-**Each release that adds migrations:** re-run step 1.2 (`pnpm db:migrate` with the owner URL) before or with the deploy.
+**Each release that adds migrations:** on Vercel, set the build command to `pnpm run vercel-build`, which runs `pnpm db:migrate` (with `DATABASE_URL_MIGRATIONS`, `DATABASE_URL_UNPOOLED` or `DATABASE_URL`) before `next build`. Elsewhere, re-run step 1.2 before or with the deploy.
 
 ## Photo clean-up
 

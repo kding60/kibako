@@ -6,6 +6,7 @@ import { cache } from "react";
 import { getAuth, SIGN_IN_PATH } from "./auth.ts";
 import { getEnv } from "./env.ts";
 import { type Principal, principalFor } from "./principal.ts";
+import { isShowcase } from "./sign-up.ts";
 
 /**
  * Seam between auth (owned by M4a) and dashboard (M4b). The signed-in user is also the request's
@@ -51,9 +52,13 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   return principalOf(session, getEnv().DEMO_ACCOUNT_EMAIL);
 });
 
-/** Returns the signed-in user or redirects to /sign-in. For RSC pages and server actions. */
+/**
+ * Returns the signed-in user or redirects: to /sign-in, or on a showcase (no accounts, demo only) to
+ * its landing page, e.g. once a demo session has run out. `/welcome`, not `/`: a leftover session
+ * cookie would send `/` back to the dashboard. For RSC pages and server actions.
+ */
 export async function requireUser(): Promise<SessionUser> {
   const user = await getSessionUser();
-  if (!user) redirect(SIGN_IN_PATH);
+  if (!user) redirect(isShowcase() ? "/welcome" : SIGN_IN_PATH);
   return user;
 }

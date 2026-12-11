@@ -35,6 +35,8 @@ export const env = {
   // Link previews fetch the open web (spec 08); the journey never depends on it.
   LINK_PREVIEWS: "off",
   DEMO_ACCOUNT_EMAIL: E2E_DEMO_EMAIL,
+  // The journey signs up two people (tenant isolation), so sign-up stays open.
+  SIGN_UP: "open",
 };
 
 export default defineConfig({

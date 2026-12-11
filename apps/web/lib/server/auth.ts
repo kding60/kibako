@@ -1,17 +1,19 @@
 import "server-only";
 import { mcp } from "@better-auth/mcp";
-import { authSchema, type Db } from "@core/db";
+import { passkey } from "@better-auth/passkey";
+import { authSchema, type Db, hasAccountBesides } from "@core/db";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { APIError } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { jwt } from "better-auth/plugins";
 import { getAuthDb } from "./db.ts";
 import { demoAuth } from "./demo/auth-plugin.ts";
-import { getEnv, githubEnabled } from "./env.ts";
+import { getEnv, githubEnabled, signUpPolicy } from "./env.ts";
 
 /**
  * Better Auth (spec 04 §1, §5). Mirrors `packages/db/scripts/auth-schema.config.ts`: the same
- * schema-affecting plugins (jwt + mcp) — regenerate the auth schema if this list changes.
+ * schema-affecting plugins (jwt + passkey + mcp) — regenerate the auth schema if this list changes.
  *
  * `mcp()` from `@better-auth/mcp` (= `@better-auth/oauth-provider` preconfigured for MCP) makes this
  * app an OAuth 2.1 authorization server: dynamic client registration, PKCE, JWT access tokens
@@ -35,7 +37,19 @@ export interface AuthConfig {
   github?: { clientId: string; clientSecret: string };
   /** `DEMO_ACCOUNT_EMAIL` (spec 09): the account visitors explore read-only; undefined = demo off. */
   demoEmail?: string;
+  /**
+   * Who may create an account (`SIGN_UP`). `owner`: only while no account exists besides the demo
+   * account, so the first person to sign up owns this Kibako and sign-up then closes. `open`: anyone
+   * (a hosted, multi-user deployment). Default `open`, for tests; the app passes `signUpPolicy(env)`.
+   */
+  signUp?: SignUpPolicy;
 }
+
+export type SignUpPolicy = "owner" | "open";
+
+export const SIGN_UP_CLOSED_MESSAGE = "This Kibako already has its owner. Sign in instead.";
+export const SHOWCASE_SIGN_UP_MESSAGE =
+  "This is Kibako's demo, so it has no accounts. Run your own to keep notes.";
 
 export function mcpResourceUrl(appUrl: string): string {
   return `${appUrl.replace(/\/+$/, "")}${MCP_ROUTE_PATH}`;
@@ -53,6 +67,28 @@ export function createAuth(config: AuthConfig) {
     advanced: { disableOriginCheck: false },
     database: drizzleAdapter(config.db, { provider: "pg", schema: authSchema }),
     emailAndPassword: { enabled: true },
+    databaseHooks: {
+      user: {
+        create: {
+          // Every way in (email and password, GitHub) creates its user here, so this one check closes
+          // them all. Two first sign-ups racing each other could both pass; that window is one
+          // request wide, on a server nobody else knows about yet.
+          before: async (newUser) => {
+            if ((config.signUp ?? "open") === "open") return;
+            if (config.demoEmail && newUser.email.toLowerCase() === config.demoEmail) return;
+            // A single-owner server with the demo on is a public showcase: it has no accounts of its
+            // own (the demo account never counts as an owner, so "first one wins" would let any
+            // visitor claim it). Your own Kibako is a separate deployment.
+            if (config.demoEmail) {
+              throw new APIError("FORBIDDEN", { message: SHOWCASE_SIGN_UP_MESSAGE, code: "SIGN_UP_CLOSED" });
+            }
+            if (await hasAccountBesides(config.db, config.demoEmail)) {
+              throw new APIError("FORBIDDEN", { message: SIGN_UP_CLOSED_MESSAGE, code: "SIGN_UP_CLOSED" });
+            }
+          },
+        },
+      },
+    },
     socialProviders: config.github ? { github: config.github } : {},
     session: {
       // Spec 09 D2: the public demo's read-only marker. `input: false`: no endpoint body can set or
@@ -63,6 +99,13 @@ export function createAuth(config: AuthConfig) {
     },
     plugins: [
       jwt(),
+      // Optional passkeys, added in Settings. Bound to APP_URL's host: a passkey made on one domain
+      // does not work on another.
+      passkey({
+        rpID: new URL(config.appUrl).hostname,
+        rpName: "Kibako",
+        origin: new URL(config.appUrl).origin,
+      }),
       mcp({
         loginPage: SIGN_IN_PATH,
         consentPage: CONSENT_PATH,
@@ -89,6 +132,11 @@ export function createAuth(config: AuthConfig) {
 
 export type Auth = ReturnType<typeof createAuth>;
 
+/** Whether this Kibako's owner exists: any account besides the demo account (sign-up.ts). */
+export function ownerAccountExists(): Promise<boolean> {
+  return hasAccountBesides(getAuthDb(), getEnv().DEMO_ACCOUNT_EMAIL);
+}
+
 let auth: Auth | undefined;
 
 /** The app's Better Auth instance (lazy: env is parsed on first use, not at import/build time). */
@@ -101,6 +149,7 @@ export function getAuth(): Auth {
       baseURL: env.BETTER_AUTH_URL,
       appUrl: env.APP_URL,
       demoEmail: env.DEMO_ACCOUNT_EMAIL,
+      signUp: signUpPolicy(env),
       ...(githubEnabled(env) && env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
         ? { github: { clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET } }
         : {}),

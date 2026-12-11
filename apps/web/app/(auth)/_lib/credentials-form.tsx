@@ -24,7 +24,7 @@ function sentence(message: string | undefined): string | undefined {
   return text ? (/[.!?…]$/.test(text) ? text : `${text}.`) : undefined;
 }
 
-/** Email/password form (+ optional GitHub). Resumes a pending MCP authorization when there is one. */
+/** Email/password form (+ passkey sign-in, optional GitHub). Resumes a pending MCP authorization when there is one. */
 export function CredentialsForm({ mode, githubEnabled }: { mode: Mode; githubEnabled: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -57,6 +57,26 @@ export function CredentialsForm({ mode, githubEnabled }: { mode: Mode; githubEna
       );
     } catch {
       setError("Could not reach the server. Check your connection and try again.");
+      setPending(false);
+    }
+  }
+
+  async function onPasskey() {
+    setError(null);
+    setPending(true);
+    try {
+      const res = await authClient.signIn.passkey();
+      if (res?.error) {
+        // Closing the browser's passkey dialog is a choice, not an error.
+        if (!/cancel|abort|not allowed/i.test(res.error.message ?? "")) {
+          setError("That passkey didn't work. Try again, or sign in with your password.");
+        }
+        setPending(false);
+        return;
+      }
+      await finish({ data: res?.data, error: null });
+    } catch {
+      setError("This browser can't use a passkey here. Sign in with your password.");
       setPending(false);
     }
   }
@@ -129,24 +149,36 @@ export function CredentialsForm({ mode, githubEnabled }: { mode: Mode; githubEna
           {pending ? "Please wait…" : mode === "sign-in" ? "Sign in" : "Create account"}
         </Button>
       </form>
+      {mode === "sign-in" || githubEnabled ? (
+        <div className="flex items-center gap-3 text-xs text-muted-foreground">
+          <Separator className="flex-1" />
+          or
+          <Separator className="flex-1" />
+        </div>
+      ) : null}
+      {mode === "sign-in" ? (
+        <Button
+          type="button"
+          size="lg"
+          variant="outline"
+          busy={pending}
+          onClick={onPasskey}
+          className="w-full"
+        >
+          Sign in with a passkey
+        </Button>
+      ) : null}
       {githubEnabled ? (
-        <>
-          <div className="flex items-center gap-3 text-xs text-muted-foreground">
-            <Separator className="flex-1" />
-            or
-            <Separator className="flex-1" />
-          </div>
-          <Button
-            type="button"
-            size="lg"
-            variant="outline"
-            busy={pending}
-            onClick={onGitHub}
-            className="w-full"
-          >
-            Continue with GitHub
-          </Button>
-        </>
+        <Button
+          type="button"
+          size="lg"
+          variant="outline"
+          busy={pending}
+          onClick={onGitHub}
+          className="w-full"
+        >
+          Continue with GitHub
+        </Button>
       ) : null}
     </div>
   );

@@ -21,4 +21,4 @@ export { assertRuntimeRoleSafe } from "./runtime-role.ts";
 /** Better Auth tables for `drizzleAdapter(authDb, { provider: "pg", schema: authSchema })`. App tables stay internal (repos only). */
 export * as authSchema from "./schema/auth.ts";
 export { DrizzleUnitOfWork } from "./unit-of-work.ts";
-export { listUserIds } from "./users.ts";
+export { hasAccountBesides, listUserIds } from "./users.ts";

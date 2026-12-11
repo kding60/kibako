@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -10,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { signUpFromDemoAction } from "@/lib/actions/demo";
+import { RUN_YOUR_OWN_PATH } from "@/lib/links";
 
 /**
  * The public demo on the client (spec 09 D10). The server refuses every write for a demo session
@@ -57,7 +57,7 @@ export function useDemo(): DemoControls {
   return useContext(DemoContext);
 }
 
-export const DEMO_DIALOG_TITLE = "This is a demo — sign up to make your own Kibako.";
+export const DEMO_DIALOG_TITLE = "This is a demo. Run your own Kibako to keep notes.";
 
 export function DemoProvider({ readOnly, children }: { readOnly: boolean; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -93,7 +93,7 @@ export function DemoProvider({ readOnly, children }: { readOnly: boolean; childr
   );
 }
 
-/** "This is a demo — sign up to make your own Kibako." · Keep looking · Sign up. */
+/** "This is a demo. Run your own Kibako to keep notes." · Keep looking · Run your own. */
 export function DemoDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -109,9 +109,9 @@ export function DemoDialog({ open, onOpenChange }: { open: boolean; onOpenChange
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Keep looking
           </Button>
-          <form action={signUpFromDemoAction} className="contents">
-            <Button type="submit">Sign up</Button>
-          </form>
+          <a href={RUN_YOUR_OWN_PATH} className={buttonVariants()} onClick={() => onOpenChange(false)}>
+            Run your own
+          </a>
         </DialogFooter>
       </DialogContent>
     </Dialog>

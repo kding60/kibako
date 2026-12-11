@@ -49,6 +49,11 @@ export const envSchema = z
     /** Link previews (spec 08 §9): `off` never fetches a page or an image (tests, E2E, offline). */
     LINK_PREVIEWS: z.enum(["on", "off"]).default("on"),
     /**
+     * Who may create an account: `owner` (only the first person, then sign-up closes) or `open`
+     * (anyone; a hosted, multi-user deployment). Default: `owner` in production, `open` otherwise.
+     */
+    SIGN_UP: optionalString.pipe(z.enum(["owner", "open"]).optional()),
+    /**
      * Public read-only demo (spec 09 D1): the seeded account visitors explore at `/demo`. Unset = off
      * (`/demo` is a 404, no link). While set, that account cannot sign in with a password.
      */
@@ -85,9 +90,22 @@ export class EnvError extends Error {
   }
 }
 
+/**
+ * On Vercel, `APP_URL` and `BETTER_AUTH_URL` default to the project's production domain
+ * (`VERCEL_PROJECT_PRODUCTION_URL`, a custom domain once you add one), so a one-click deploy needs
+ * only `BETTER_AUTH_SECRET`. Set them yourself to use another origin.
+ */
+export function withPlatformDefaults(
+  source: Record<string, string | undefined>,
+): Record<string, string | undefined> {
+  const vercelHost = source.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  const appUrl = source.APP_URL?.trim() || (vercelHost ? `https://${vercelHost}` : undefined);
+  return { ...source, APP_URL: appUrl, BETTER_AUTH_URL: source.BETTER_AUTH_URL?.trim() || appUrl };
+}
+
 /** Pure parser (unit-testable): never echoes values, only variable names and problems. */
 export function parseEnv(source: Record<string, string | undefined>): Env {
-  const result = envSchema.safeParse(source);
+  const result = envSchema.safeParse(withPlatformDefaults(source));
   if (!result.success) {
     throw new EnvError(result.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`));
   }
@@ -117,7 +135,11 @@ export function getEnv(): Env {
   return cached;
 }
 
-/** True when GitHub sign-in is configured (both id and secret present). */
+/** `SIGN_UP`, or its default: `owner` in production, `open` in development and tests. */
+export function signUpPolicy(env: Pick<Env, "NODE_ENV" | "SIGN_UP">): "owner" | "open" {
+  return env.SIGN_UP ?? (env.NODE_ENV === "production" ? "owner" : "open");
+}
+
 /**
  * Origins allowed to send cookie-authenticated media requests (upload, discard): APP_URL's and
  * BETTER_AUTH_URL's. A Vercel preview URL is not among them unless APP_URL is set for that preview.
@@ -127,6 +149,7 @@ export function appOrigins(): string[] {
   return [...new Set([new URL(env.APP_URL).origin, new URL(env.BETTER_AUTH_URL).origin])];
 }
 
+/** True when GitHub sign-in is configured (both id and secret present). */
 export function githubEnabled(env: Env): boolean {
   return env.GITHUB_CLIENT_ID !== undefined && env.GITHUB_CLIENT_SECRET !== undefined;
 }
@@ -145,8 +168,8 @@ export function findRepoRoot(from: string): string {
 }
 
 /**
- * Media store configuration (spec 07 §7): `MEDIA_STORE=local|r2`, `MEDIA_LOCAL_DIR` (default
- * `<repo>/.data/media`), `R2_*`, `MEDIA_QUOTA_MB`. Parsed by `@core/media` on first use; a missing or
+ * Media store configuration (spec 07 §7): `MEDIA_STORE=local|r2|vercel-blob`, `MEDIA_LOCAL_DIR`
+ * (default `<repo>/.data/media`), `R2_*`, the Blob variables Vercel sets, `MEDIA_QUOTA_MB`. Parsed by `@core/media` on first use; a missing or
  * malformed R2 variable fails the first request that needs media, naming the variable (never a value).
  */
 export function getMediaConfig(): MediaConfig {
@@ -157,7 +180,7 @@ export function getMediaConfig(): MediaConfig {
       flags.__localMediaWarned = true;
       console.warn(
         "[media] MEDIA_STORE=local in production: photos are written to the server's disk, which serverless " +
-          "hosts discard. Fine for a local preview only; set MEDIA_STORE=r2 for a real deployment (docs/deploying.md).",
+          "hosts discard. Fine on a server with a persistent disk; on Vercel, connect a private Blob store or set MEDIA_STORE=r2 (docs/self-hosting.md).",
       );
     }
   }

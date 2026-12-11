@@ -1,15 +1,13 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { signUpFromDemoAction } from "@/lib/actions/demo";
 import { getAuth } from "@/lib/server/auth";
 import { consentClientName, redirectTarget, verifyConsentQuery } from "@/lib/server/consent";
 import { getEnv } from "@/lib/server/env";
 import { getSessionUser } from "@/lib/server/session";
 import { AuthShell } from "../../(auth)/_lib/auth-shell";
 import { isOAuthRedirect, toQueryString } from "../../(auth)/_lib/query";
+import { RunYourOwnToConnect } from "../../(auth)/_lib/run-your-own";
 import { ConsentActions } from "./consent-actions";
 
 export const metadata: Metadata = { title: "Authorize access" };
@@ -43,24 +41,7 @@ async function clientName(clientId: string): Promise<string | null> {
  */
 function DemoConsent() {
   return (
-    <AuthShell
-      title="Sign up to connect an assistant"
-      description="The demo is read-only, so an AI assistant can't be connected to it."
-    >
-      <div className="flex flex-col gap-5">
-        <p className="text-base text-muted-foreground">
-          With your own Kibako, your assistant files what you ask it to keep, and you check it here.
-        </p>
-        <form action={signUpFromDemoAction}>
-          <Button type="submit" size="lg" className="w-full">
-            Sign up
-          </Button>
-        </form>
-        <Link href="/" className={buttonVariants({ variant: "outline", size: "lg", className: "w-full" })}>
-          Back to the demo
-        </Link>
-      </div>
-    </AuthShell>
+    <RunYourOwnToConnect description="The demo is read-only, so an AI assistant can't be connected to it." />
   );
 }
 

@@ -8,8 +8,8 @@ import { assertNoConsoleErrors, SCREEN_DIR, watchConsole } from "./support";
 
 test.describe.configure({ mode: "serial" });
 
-const BANNER = "You're looking around a demo. Changes aren't saved — sign up to start your own.";
-const DIALOG = "This is a demo — sign up to make your own Kibako.";
+const BANNER = "You're looking around a demo. Changes aren't saved — run your own Kibako to keep notes.";
+const DIALOG = "This is a demo. Run your own Kibako to keep notes.";
 
 test.beforeAll(() => {
   execFileSync("pnpm", ["--dir", "../..", "db:seed"], {
@@ -58,7 +58,7 @@ test("demo: enter from sign-in → browse → Edit asks → server refuses write
   await page.getByRole("link", { name: /^Edit/ }).first().click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText(DIALOG);
-  await expect(dialog.getByRole("button", { name: "Sign up" })).toBeVisible();
+  await expect(dialog.getByRole("link", { name: /^Run your own/ })).toBeVisible();
   await page.screenshot({ path: `${SCREEN_DIR}/demo-edit-dialog.png` });
   await dialog.getByRole("button", { name: "Keep looking" }).click();
   await expect(dialog).toHaveCount(0);
@@ -86,9 +86,38 @@ test("demo: enter from sign-in → browse → Edit asks → server refuses write
 
   // Exit ends the demo session.
   await banner.getByRole("button", { name: "Exit demo" }).click();
-  await page.waitForURL(/\/sign-in$/);
-  await page.goto("/");
-  await page.waitForURL(/\/sign-in$/);
+  // Back on the showcase's landing page (`/` without a session), which leads into the demo again.
+  await page.waitForURL(/\/$/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(
+    "A second brain your AI assistant keeps for you",
+  );
+  await expect(page.getByRole("link", { name: "Look around the demo" })).toHaveAttribute("href", "/demo");
+  await expect(page.getByRole("region", { name: "Demo" })).toHaveCount(0);
+
+  // Every screenshot the page can show (light/dark, phone/wide, lazy or not) exists.
+  const shots = await page.evaluate(() => {
+    const urls = new Set<string>();
+    for (const el of document.querySelectorAll("main img, main source")) {
+      const set = el.getAttribute("srcset") ?? "";
+      for (const part of set.split(",")) {
+        const url = part.trim().split(/\s+/)[0];
+        if (url) urls.add(url);
+      }
+      const src = el.getAttribute("src");
+      if (src) urls.add(src);
+    }
+    return [...urls];
+  });
+  expect(shots.length).toBeGreaterThan(10);
+  for (const url of shots) expect((await page.request.get(url)).status(), url).toBe(200);
+
+  // "Run your own" stays on the site: the short guide with the one deploy button.
+  await page.getByRole("link", { name: "Run your own" }).click();
+  await page.waitForURL(/\/run-your-own$/);
+  await expect(page.getByRole("link", { name: /^Deploy to Vercel/ }).first()).toHaveAttribute(
+    "href",
+    /^https:\/\/vercel\.com\/new\/clone\?/,
+  );
 
   assertNoConsoleErrors(errors);
   await context.close();

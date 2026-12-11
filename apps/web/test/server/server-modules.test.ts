@@ -29,6 +29,17 @@ describe("parseEnv", () => {
     ).toBe(true);
   });
 
+  it("on Vercel, APP_URL and BETTER_AUTH_URL default to the production domain; explicit values win", () => {
+    const { APP_URL: _a, BETTER_AUTH_URL: _b, ...rest } = valid;
+    const env = parseEnv({ ...rest, VERCEL_PROJECT_PRODUCTION_URL: "kibako-me.vercel.app" });
+    expect(env.APP_URL).toBe("https://kibako-me.vercel.app");
+    expect(env.BETTER_AUTH_URL).toBe("https://kibako-me.vercel.app");
+    const own = parseEnv({ ...valid, VERCEL_PROJECT_PRODUCTION_URL: "kibako-me.vercel.app" });
+    expect(own.APP_URL).toBe("https://brain.example.com");
+    expect(own.BETTER_AUTH_URL).toBe("http://localhost:3000");
+    expect(() => parseEnv(rest)).toThrow(/APP_URL/);
+  });
+
   it("LINK_PREVIEWS: on by default, off to never fetch, anything else refused (spec 08 §9)", () => {
     expect(parseEnv(valid).LINK_PREVIEWS).toBe("on");
     expect(parseEnv({ ...valid, LINK_PREVIEWS: "off" }).LINK_PREVIEWS).toBe("off");
@@ -57,11 +68,31 @@ describe("parseEnv", () => {
 });
 
 describe("runtime-role guard", () => {
-  it("runs in production only, unless explicitly waived", () => {
-    expect(shouldAssertRuntimeRole({ NODE_ENV: "production", ALLOW_UNSAFE_DB_ROLE: undefined })).toBe(true);
-    expect(shouldAssertRuntimeRole({ NODE_ENV: "production", ALLOW_UNSAFE_DB_ROLE: "1" })).toBe(false);
-    expect(shouldAssertRuntimeRole({ NODE_ENV: "production", ALLOW_UNSAFE_DB_ROLE: "true" })).toBe(true);
-    expect(shouldAssertRuntimeRole({ NODE_ENV: "development", ALLOW_UNSAFE_DB_ROLE: undefined })).toBe(false);
+  it("runs in production with open sign-up only, unless explicitly waived", () => {
+    const open = { SIGN_UP: "open" as const };
+    expect(
+      shouldAssertRuntimeRole({ NODE_ENV: "production", ALLOW_UNSAFE_DB_ROLE: undefined, ...open }),
+    ).toBe(true);
+    expect(shouldAssertRuntimeRole({ NODE_ENV: "production", ALLOW_UNSAFE_DB_ROLE: "1", ...open })).toBe(
+      false,
+    );
+    expect(shouldAssertRuntimeRole({ NODE_ENV: "production", ALLOW_UNSAFE_DB_ROLE: "true", ...open })).toBe(
+      true,
+    );
+    expect(
+      shouldAssertRuntimeRole({ NODE_ENV: "development", ALLOW_UNSAFE_DB_ROLE: undefined, ...open }),
+    ).toBe(false);
+    // A single-owner install (the production default) may connect as the database owner.
+    expect(
+      shouldAssertRuntimeRole({
+        NODE_ENV: "production",
+        ALLOW_UNSAFE_DB_ROLE: undefined,
+        SIGN_UP: undefined,
+      }),
+    ).toBe(false);
+    expect(
+      shouldAssertRuntimeRole({ NODE_ENV: "production", ALLOW_UNSAFE_DB_ROLE: undefined, SIGN_UP: "owner" }),
+    ).toBe(false);
   });
 
   it("GuardedUnitOfWork awaits the guard before every tenant transaction and fails closed", async () => {

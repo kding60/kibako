@@ -11,7 +11,6 @@ const actions = vi.hoisted(() => ({
   revertRevisionAction: vi.fn(),
   approveAllPendingAction: vi.fn(),
   exitDemoAction: vi.fn(),
-  signUpFromDemoAction: vi.fn(),
 }));
 const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn() }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }));
@@ -27,10 +26,10 @@ vi.mock("@/lib/actions/history", () => ({ revertRevisionAction: actions.revertRe
 vi.mock("@/lib/actions/pending", () => ({ approveAllPendingAction: actions.approveAllPendingAction }));
 vi.mock("@/lib/actions/demo", () => ({
   exitDemoAction: actions.exitDemoAction,
-  signUpFromDemoAction: actions.signUpFromDemoAction,
 }));
 
 const { DEMO_DIALOG_TITLE, DemoProvider, useDemo } = await import("@/components/app/demo");
+const { REPO_URL, RUN_YOUR_OWN_PATH } = await import("@/lib/links");
 const { DEMO_BANNER_TEXT, DemoBanner } = await import("@/components/app/demo-banner");
 const { RecordToolbar } = await import("@/components/app/record-toolbar");
 const { ApproveAllButton } = await import("@/components/app/approve-all-button");
@@ -64,8 +63,8 @@ describe("write controls in a demo session", () => {
     fireEvent.click(screen.getByRole("button", { name: "Archive" }));
     expect(await dialog()).toHaveTextContent(DEMO_DIALOG_TITLE);
     expect(actions.archiveRecordAction).not.toHaveBeenCalled();
-    // Sign up is the primary action, Keep looking closes.
-    expect(screen.getByRole("button", { name: "Sign up" })).toBeInTheDocument();
+    // Run your own (the self-hosting guide) is the primary action, Keep looking closes.
+    expect(screen.getByRole("link", { name: /^Run your own/ })).toHaveAttribute("href", RUN_YOUR_OWN_PATH);
     fireEvent.click(screen.getByRole("button", { name: "Keep looking" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
@@ -117,11 +116,12 @@ describe("write controls in a demo session", () => {
 });
 
 describe("DemoBanner", () => {
-  it("says what this is and offers Sign up and Exit demo", () => {
+  it("says what this is and offers Run your own, Exit demo and the source", () => {
     render(<DemoBanner />);
     const banner = screen.getByRole("region", { name: "Demo" });
     expect(banner).toHaveTextContent(DEMO_BANNER_TEXT);
-    expect(screen.getByRole("button", { name: "Sign up" })).toHaveAttribute("type", "submit");
+    expect(screen.getByRole("link", { name: /^Run your own/ })).toHaveAttribute("href", RUN_YOUR_OWN_PATH);
+    expect(screen.getByRole("link", { name: /^Kibako on GitHub/ })).toHaveAttribute("href", REPO_URL);
     expect(screen.getByRole("button", { name: "Exit demo" })).toHaveAttribute("type", "submit");
   });
 });

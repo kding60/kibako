@@ -36,7 +36,15 @@ export interface DemoAuthOptions {
  * signing in / up as someone else (password or a provider's callback), health and metadata.
  * `/get-session` is not here: it is allowed for a live read-only session, after the gate's checks.
  */
-const SESSIONLESS_PATHS = ["/sign-out", "/ok", "/error", "/demo/start"];
+const SESSIONLESS_PATHS = [
+  "/sign-out",
+  "/ok",
+  "/error",
+  "/demo/start",
+  // Passkey sign-in as someone else (registering one is gated like everything else).
+  "/passkey/generate-authenticate-options",
+  "/passkey/verify-authentication",
+];
 const SESSIONLESS_PREFIXES = ["/sign-in/", "/sign-up/", "/callback/", "/.well-known/"];
 /** What a live read-only session may call besides the sessionless endpoints. */
 const READ_ONLY_ALLOWED = ["/get-session"];

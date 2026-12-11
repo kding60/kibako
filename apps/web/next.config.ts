@@ -38,6 +38,16 @@ export function securityHeaders(env: Record<string, string | undefined>): { key:
 
 export const SECURITY_HEADERS = securityHeaders(process.env);
 
+/**
+ * Better Auth's session cookie, plain (http) and with the `__Secure-` prefix it adds over https.
+ * `sign-up.test.ts` checks these against Better Auth itself, so a `cookiePrefix` can't silently break
+ * the landing rewrite below.
+ */
+export const SESSION_COOKIE_NAMES = [
+  "better-auth.session_token",
+  "__Secure-better-auth.session_token",
+] as const;
+
 const nextConfig: NextConfig = {
   // Separate build output for the Playwright run (`pnpm e2e` sets NEXT_DIST_DIR=.next-e2e) so it never
   // touches the `.next` of a running `next dev`.
@@ -62,6 +72,22 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [{ source: "/:path*", headers: SECURITY_HEADERS }];
+  },
+  // A visitor without a session cookie at `/` sees the landing page. It exists only on a server with
+  // the demo on; everywhere else it sends the visitor to sign-in, as `/` always did. A stale cookie
+  // falls through to the dashboard, which redirects (to the landing page on a showcase).
+  async rewrites() {
+    return {
+      beforeFiles: [
+        {
+          source: "/",
+          missing: SESSION_COOKIE_NAMES.map((key) => ({ type: "cookie" as const, key })),
+          destination: "/welcome",
+        },
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
   },
   turbopack: {
     rules: {

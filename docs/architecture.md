@@ -20,7 +20,7 @@ How Kibako is put together, in one page. The binding rules are executable: `pnpm
                  link previews), Validation Gate, write policy, pack contract, ports  ◄── @core/packs
                 ▼                                                                         (Relationships, Recipes)
    @core/db      Drizzle schema + migrations, RLS, UnitOfWork.forTenant
-   @core/media   photo stores (local folder, Cloudflare R2), sharp, safe link fetcher
+   @core/media   photo stores (local folder, Cloudflare R2, Vercel Blob), sharp, safe link fetcher
                 ▼
    Postgres      app_user role (RLS + FORCE)  ·  owner role (migrations, auth tables)
 ```
@@ -35,7 +35,7 @@ One deployable: the dashboard, the MCP endpoint and the auth endpoints are the s
 | `@core/domain` | `packages/domain` | Pure TypeScript: pack contract, ViewConfig, Validation Gate, write policy, ports and services. Depends only on zod |
 | `@core/packs` | `packages/packs` | The Relationships and Recipes packs (schema, view, agent instructions) |
 | `@core/db` | `packages/db` | Drizzle schema and migrations, RLS, `withTenant`, repositories, PGlite test harness, `db:dev`, the seed |
-| `@core/media` | `packages/media` | Photo storage adapters (local folder, Cloudflare R2 via aws4fetch), the sharp image processor, media config, the SSRF-hardened link fetcher (spec 07, spec 08) |
+| `@core/media` | `packages/media` | Photo storage adapters (local folder, Cloudflare R2 via aws4fetch, private Vercel Blob), the sharp image processor, media config, the SSRF-hardened link fetcher (spec 07, spec 08) |
 
 Internal packages are TypeScript source with no build step; Next compiles them through `transpilePackages`.
 
@@ -64,7 +64,7 @@ Isolation is enforced twice:
 1. Repositories are created per tenant transaction and always filter and insert by that user.
 2. Postgres Row-Level Security, **ENABLE + FORCE**, on every app table, with the policy `user_id = current_setting('app.current_user_id')`. `UnitOfWork.forTenant(userId, fn)` opens a transaction, runs `SET LOCAL ROLE app_user` and sets the tenant id transaction-locally. Nothing session-level is ever set.
 
-The runtime connects as `app_user` (`NOSUPERUSER NOBYPASSRLS`, least-privilege grants, no access to the auth tables, revisions append-only). Migrations run as the owner. In production the server refuses tenant queries if its role is a superuser, has `BYPASSRLS` or belongs to `neon_superuser`. See ADR-2 and ADR-3.
+With several people on one server (`SIGN_UP=open`), the runtime connects as `app_user` (`NOSUPERUSER NOBYPASSRLS`, least-privilege grants, no access to the auth tables, revisions append-only), migrations run as the owner, and the server refuses tenant queries if its role is a superuser, has `BYPASSRLS` or belongs to `neon_superuser`. A single-owner install (`SIGN_UP=owner`, the production default) may connect as the owner: the `SET LOCAL ROLE app_user` above still puts every tenant query under RLS. See ADR-2 and ADR-3.
 
 Neon hosts (`*.neon.tech`) use `@neondatabase/serverless` over WebSockets; other hosts use `pg`; tests use PGlite.
 
@@ -105,8 +105,8 @@ Hosts that support MCP Apps render a card for `get_record` and `upsert_record` r
 Recipes take photos uploaded in the dashboard; agents can never set or change one (ADR-14, spec 07).
 
 - The browser shrinks the photo; the server checks its bytes (JPEG, PNG or WebP), caps size and pixels, rotates it upright, strips metadata, and stores three WebP sizes (about 244 KB together). The original is not kept.
-- Storage is a domain `MediaStore` port: a local folder in development (`.data/media`, or `MEDIA_LOCAL_DIR`) and a private Cloudflare R2 bucket in production (`MEDIA_STORE=r2`).
-- Photos are served only to their owner from `/media/<id>?size=s|m|l`: the route resolves the row under RLS, then redirects to an R2 URL presigned for an hour (or streams the local file). Another user's id is a 404. The CSP's `img-src` allows only the app and that one bucket host.
+- Storage is a domain `MediaStore` port: a local folder (`.data/media`, or `MEDIA_LOCAL_DIR`), a private Cloudflare R2 bucket (`MEDIA_STORE=r2`) or a private Vercel Blob store (`MEDIA_STORE=vercel-blob`, chosen by itself when one is connected).
+- Photos are served only to their owner from `/media/<id>?size=s|m|l`: the route resolves the row under RLS, then redirects to an R2 URL presigned for an hour, or streams the bytes (local folder, Vercel Blob). Another user's id is a 404. The CSP's `img-src` allows only the app and, with R2, that one bucket host.
 - A per-user quota (`MEDIA_QUOTA_MB`, default 200, shown in Settings → Storage) and a per-minute upload limit apply.
 - Clean-up (`MediaService.collectGarbage`) deletes uploads never saved into a record after 24 hours, and photos kept only for undo 30 days after they were replaced or removed. It runs from a daily cron on Vercel, or `pnpm media:gc` elsewhere ([deploying.md](deploying.md#photo-clean-up)).
 

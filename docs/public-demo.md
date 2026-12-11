@@ -1,6 +1,10 @@
 # Public read-only demo
 
-Visitors can look around a seeded Kibako without signing up: `/demo` signs them in to the demo account with a **read-only** session. Every write is refused on the server, and the UI answers each write control with "This is a demo — sign up to make your own Kibako." Design and rules: spec 09.
+Visitors can look around a seeded Kibako without an account: `/demo` signs them in to the demo account with a **read-only** session. Every write is refused on the server, and the UI answers each write control with "This is a demo. Run your own Kibako to keep notes.", linking to [self-hosting](self-hosting.md). Design and rules: spec 09.
+
+A server with the demo on shows a landing page (`app/welcome`) to a visitor without a session at `/`; its main action is "Look around the demo", and "Exit demo" comes back to it.
+
+With `SIGN_UP=owner` (the production default) such a server is a **showcase**: it has no accounts of its own. Every sign-up is refused, `/sign-in` and `/sign-up` lead back to the landing page, and an expired demo session lands there too. Keep your own Kibako on a separate deployment. A hosted server for several people (`SIGN_UP=open`) can run the demo alongside its normal sign-in.
 
 ## Turning it on (Vercel)
 
@@ -32,7 +36,7 @@ Visitors can look around a seeded Kibako without signing up: `/demo` signs them 
   - every write: records, undo, inbox, views, settings, photos, link-preview refresh;
   - account, session and email changes;
   - linking a GitHub (or any other) account to the demo account. Better Auth would otherwise link a GitHub account whose verified email matches. Other users can still link accounts;
-  - connecting an MCP assistant. The consent page says "Sign up to connect an assistant".
+  - connecting an MCP assistant. The consent page says "Run your own Kibako to connect an assistant".
 - **Visitor data:** nothing per visitor is written to the demo account's data. The only rows a visitor creates are their own session rows.
 
 ## Trusting the address, and a WAF rule

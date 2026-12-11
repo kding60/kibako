@@ -2,12 +2,13 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { getAuth, SIGN_IN_PATH } from "@/lib/server/auth";
+import { getAuth } from "@/lib/server/auth";
 
 /**
- * The demo banner and dialog (spec 09 D11). Both end the visitor's own demo session (allowed for a
- * read-only session: it only removes that session) and leave: "Exit demo" to sign-in, "Sign up" to
- * the sign-up form, which would otherwise send a signed-in visitor straight home.
+ * The demo banner's "Exit demo" (spec 09 D11): ends the visitor's own demo session (allowed for a
+ * read-only session: it only removes that session) and goes back to where demo visitors come from:
+ * the showcase's landing page, which `/` shows to anyone without a session (next.config.ts). The
+ * demo only runs on a showcase, so that page always exists here.
  */
 async function endSession(): Promise<void> {
   await getAuth().api.signOut({ headers: await headers() });
@@ -15,10 +16,5 @@ async function endSession(): Promise<void> {
 
 export async function exitDemoAction(): Promise<never> {
   await endSession();
-  redirect(SIGN_IN_PATH);
-}
-
-export async function signUpFromDemoAction(): Promise<never> {
-  await endSession();
-  redirect("/sign-up");
+  redirect("/");
 }

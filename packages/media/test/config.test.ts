@@ -25,6 +25,25 @@ describe("parseMediaConfig", () => {
     });
   });
 
+  it("vercel-blob: chosen explicitly, or by default when a Blob store is connected", () => {
+    expect(parseMediaConfig({ BLOB_STORE_ID: "store_abc" }, "/x")).toEqual({
+      store: "vercel-blob",
+      quotaBytes: 200 * 1024 * 1024,
+    });
+    expect(
+      parseMediaConfig({ MEDIA_STORE: "vercel-blob", BLOB_READ_WRITE_TOKEN: "vercel_blob_rw_x" }, "/x").store,
+    ).toBe("vercel-blob");
+    // An explicit choice wins over a connected store.
+    expect(parseMediaConfig({ MEDIA_STORE: "local", BLOB_STORE_ID: "store_abc" }, "/x").store).toBe("local");
+    expect(mediaImageOrigin(parseMediaConfig({ BLOB_STORE_ID: "store_abc" }, "/x"))).toBeUndefined();
+  });
+
+  it("vercel-blob without a connected store fails fast, naming the variables", () => {
+    expect(() => parseMediaConfig({ MEDIA_STORE: "vercel-blob" }, "/x")).toThrow(
+      /BLOB_READ_WRITE_TOKEN or BLOB_STORE_ID/,
+    );
+  });
+
   it("r2: parses, and allows exactly the bucket's virtual-hosted origin in img-src", () => {
     const c = parseMediaConfig(r2, "/x");
     expect(c.store).toBe("r2");

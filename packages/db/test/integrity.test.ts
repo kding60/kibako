@@ -311,7 +311,7 @@ describe("C4: app_user privileges (auth tables are off-limits)", () => {
     });
   });
 
-  it.each(["session", "jwks", "user", "account", "verification", "oauth_access_token"])(
+  it.each(["session", "jwks", "user", "account", "verification", "oauth_access_token", "passkey"])(
     "inside withTenant, select from %s fails with 42501",
     async (table) => {
       const err = await fail(

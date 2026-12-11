@@ -23,7 +23,7 @@ export function AuthShell({
       <aside className="hidden flex-col justify-between bg-binding p-12 text-binding-foreground lg:flex xl:p-16">
         <BrandMark className="self-start" />
         <div>
-          <p className="max-w-[17ch] text-balance font-heading text-[2.75rem] leading-[1.06] tracking-[-0.02em]">
+          <p className="t-display max-w-[17ch] text-balance text-[2.75rem]">
             What your assistant remembers, filed where you can check it.
           </p>
           <p className="mt-6 max-w-[40ch] text-base text-binding-muted">
