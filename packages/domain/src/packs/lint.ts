@@ -22,7 +22,8 @@ import { PACK_TYPE_PATTERN, type PackDefinition } from "./types.ts";
  * 3 `field_ref` — every view field ref (and array item key) resolves in the JSON Schema
  * 4 `field_type` — toggles/checked_key target booleans; scalable checklists have quantity_key; fields
  *   match their use (renderers number/currency/rating → number, date → string; badge_list → string or
- *   string[]; tag_list/numbered_steps → string[]; timeline/checklist → array)
+ *   string[]; tag_list/numbered_steps/list → string[], or array with label_key; timeline/checklist →
+ *   array; label_key/note_key → string item properties)
  * 5 `migrations` — migration keys are exactly 1..version-1
  * 6 `strict_schema` — every object schema has additionalProperties: false
  * 7 `form` — when a form layout marks sections `essential`, every required top-level field is in one
@@ -264,6 +265,13 @@ function lintView(pack: PackDefinition, json: JsonSchemaNode | undefined, issues
           rule: "field_type",
           path: at,
           message: `${role} "${key}" must be a boolean item property`,
+        });
+      }
+      if ((role === "label_key" || role === "note_key") && !isStringOnly(keySchema)) {
+        issues.push({
+          rule: "field_type",
+          path: at,
+          message: `${role} "${key}" must be a string item property`,
         });
       }
       if (role === "due_key" && !isStringOnly(keySchema)) {

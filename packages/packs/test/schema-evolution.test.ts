@@ -16,6 +16,7 @@ import { defaultPacks } from "../src/index.ts";
 const PINNED: Record<string, string> = {
   "relationships@1": "12896cd574019a63a8e1bd6c54b740c8dd60ce74cbfd843cdc2176ebe43e8845",
   "recipes@1": "7f5ccb9514ae1d72466044972a2eca8a7be551adcc4ccfcacce5e2295c0b29dc",
+  "articles@1": "d167caf6ad58cb491f93acf55fa6cddef0126ff40ce81c4528b7bd6ce823a489",
 };
 
 const COPY_KEYS = new Set(["description", "title", "examples", "$comment"]);

@@ -1,7 +1,7 @@
 import type { CardSpec } from "@core/domain";
 import { getField } from "@core/domain/client";
 import { cn } from "@/lib/utils";
-import { coverFace, subtitleText } from "@/lib/view-utils/card";
+import { capitalizesSubtitle, coverFace, subtitleParts } from "@/lib/view-utils/card";
 import { scalarText } from "@/lib/view-utils/format";
 import { CoverBand } from "./cover-band";
 import { ElementList, ElementRenderer } from "./elements";
@@ -40,7 +40,8 @@ export function CardRenderer({
   priorityCover = false,
 }: CardRendererProps) {
   const title = scalarText(getField(record.data, config.header.title)) ?? record.title ?? "Untitled";
-  const subtitle = subtitleText(record.data, config.header.subtitle);
+  const subtitle = subtitleParts(record.data, config.header.subtitle);
+  const separator = typeof config.header.subtitle === "object" ? config.header.subtitle.separator : "";
   const cover = config.cover;
   const href = (actions?.detailHref ?? defaultDetailHref)(record);
   const shared = { record, actions, now, timeZone };
@@ -94,8 +95,34 @@ export function CardRenderer({
               {title}
             </a>
           </Title>
-          {subtitle ? (
-            <p className="mt-0.5 truncate text-muted-foreground text-sm first-letter:uppercase">{subtitle}</p>
+          {subtitle.length > 0 ? (
+            // When it does not fit, the leading parts give way and the last one stays whole
+            // ("Martin Kleppmann, Adam Wi… · Ink & Switch", "VP Eng… at Acme Robotics").
+            <p className="mt-0.5 flex min-w-0 text-muted-foreground text-sm">
+              {/* The separator's leading space ends the first span (a line-end space takes no width), so
+                  the text still reads "VP Engineering at Acme" while a truncated part's ellipsis is not
+                  followed by a doubled gap; the padding stands in for that space. */}
+              <span
+                className={cn(
+                  "min-w-0 truncate",
+                  capitalizesSubtitle(config.header.subtitle) && "first-letter:uppercase",
+                )}
+              >
+                {subtitle.length > 1
+                  ? `${subtitle.slice(0, -1).join(separator)}${leadingSpace(separator)}`
+                  : subtitle[0]}
+              </span>
+              {subtitle.length > 1 ? (
+                <span
+                  className={cn(
+                    "max-w-[60%] shrink-0 truncate whitespace-pre",
+                    leadingSpace(separator) && "pl-[0.25em]",
+                  )}
+                >
+                  {`${separator.trimStart()}${subtitle.at(-1)}`}
+                </span>
+              ) : null}
+            </p>
           ) : null}
         </div>
         {cover ? null : (
@@ -140,4 +167,9 @@ export function CardRenderer({
       ) : null}
     </article>
   );
+}
+
+/** The whitespace a separator starts with (" · " → " "). */
+function leadingSpace(separator: string): string {
+  return /^\s*/.exec(separator)?.[0] ?? "";
 }

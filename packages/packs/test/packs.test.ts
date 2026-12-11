@@ -9,7 +9,14 @@ import {
   validateRecord,
 } from "@core/domain";
 import { describe, expect, it } from "vitest";
-import { defaultPacks, fixtures, recipesPack, relationshipsPack, touchpointChannels } from "../src/index.ts";
+import {
+  articlesPack,
+  defaultPacks,
+  fixtures,
+  recipesPack,
+  relationshipsPack,
+  touchpointChannels,
+} from "../src/index.ts";
 
 const registry = createPackRegistry(defaultPacks);
 
@@ -27,8 +34,8 @@ function undescribedProperties(node: JsonSchemaNode, at = ""): string[] {
 }
 
 describe("defaultPacks", () => {
-  it("contains relationships and recipes, in that order", () => {
-    expect(defaultPacks.map((p) => p.type)).toEqual(["relationships", "recipes"]);
+  it("contains relationships, recipes and articles, in that order", () => {
+    expect(defaultPacks.map((p) => p.type)).toEqual(["relationships", "recipes", "articles"]);
   });
 
   it.each(defaultPacks.map((p) => [p.type, p] as const))("%s lints clean", (_type, pack) => {
@@ -49,6 +56,14 @@ describe("defaultPacks", () => {
       identityFields: ["title"],
       titleField: "title",
       icon: "chef-hat",
+    });
+    expect(articlesPack).toMatchObject({
+      version: 1,
+      captureMode: "auto",
+      identityFields: ["title"],
+      titleField: "title",
+      icon: "book-open",
+      sourceLink: { field: "url" },
     });
   });
 
@@ -113,6 +128,7 @@ describe("fixtures", () => {
   const cases: Array<[string, PackDefinition, readonly unknown[]]> = [
     ["relationships", relationshipsPack, fixtures.relationships],
     ["recipes", recipesPack, fixtures.recipes],
+    ["articles", articlesPack, fixtures.articles],
   ];
 
   it.each(cases)("%s fixtures validate and are already in stored (parsed) form", (_type, pack, records) => {

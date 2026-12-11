@@ -148,3 +148,74 @@ describe("CardRenderer", () => {
     }
   });
 });
+
+describe("excerpt element", () => {
+  const spec: CardSpec = {
+    type: "card",
+    header: { title: "data.title" },
+    body: [{ type: "excerpt", field: "data.summary", lines: 3 }],
+  };
+
+  it("shows the field as a paragraph clamped to the given number of lines", () => {
+    render(
+      <CardRenderer
+        data={{ id: "a", packType: "articles", data: { title: "T", summary: "The gist of it." } }}
+        config={spec}
+      />,
+    );
+    const p = screen.getByText("The gist of it.");
+    expect(p.tagName).toBe("P");
+    expect(p).toHaveClass("line-clamp-3");
+  });
+
+  it("renders nothing for a missing, blank or non-string value", () => {
+    for (const summary of [undefined, "  ", 42]) {
+      const { container } = render(
+        <CardRenderer
+          data={{ id: "a", packType: "articles", data: { title: "T", summary } }}
+          config={spec}
+        />,
+      );
+      expect(container.querySelector("p.line-clamp-3")).toBeNull();
+    }
+  });
+});
+
+describe("subtitle parts", () => {
+  const cardWith = (subtitle: CardSpec["header"]["subtitle"]): CardSpec => ({
+    type: "card",
+    header: { title: "data.title", subtitle },
+    body: [],
+  });
+  const data = { id: "a", packType: "articles", data: { title: "T", author: "Ada", site: "x.com" } };
+
+  it("reads as one line, keeps the last part whole and capitalises by default", () => {
+    render(
+      <CardRenderer
+        data={data}
+        config={cardWith({ fields: ["data.author", "data.site"], separator: " · " })}
+      />,
+    );
+    const p = screen.getByText("Ada").closest("p");
+    expect(p).toHaveTextContent(/^Ada · x\.com$/);
+    expect(screen.getByText("Ada")).toHaveClass("first-letter:uppercase");
+    expect(screen.getByText("· x.com")).toHaveClass("shrink-0", "pl-[0.25em]");
+  });
+
+  it("capitalize: false keeps a lone domain as written", () => {
+    const spec = cardWith({ fields: ["data.author", "data.site"], separator: " · ", capitalize: false });
+    render(<CardRenderer data={{ ...data, data: { title: "T", site: "x.com" } }} config={spec} />);
+    expect(screen.getByText("x.com")).not.toHaveClass("first-letter:uppercase");
+  });
+
+  it("a separator without a leading space gets no extra gap", () => {
+    render(
+      <CardRenderer
+        data={data}
+        config={cardWith({ fields: ["data.author", "data.site"], separator: ", " })}
+      />,
+    );
+    expect(screen.getByText("Ada").closest("p")).toHaveTextContent(/^Ada, x\.com$/);
+    expect(screen.getByText(", x.com")).not.toHaveClass("pl-[0.25em]");
+  });
+});

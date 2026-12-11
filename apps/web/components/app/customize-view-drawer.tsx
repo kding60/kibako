@@ -70,6 +70,8 @@ function elementLabel(el: ViewElement): string {
       return "The “why now” line (birthdays, follow-ups, favourites)";
     case "avatar":
       return "Avatar";
+    case "excerpt":
+      return `Excerpt: ${el.field.slice(5).replaceAll("_", " ")}`;
     default:
       return "Element";
   }

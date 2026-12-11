@@ -1,9 +1,10 @@
 import type { DetailBlock, SignalRule } from "@core/domain";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { BlockRenderer } from "@/components/views/blocks";
+import { BlockRenderer, blockHasContent } from "@/components/views/blocks";
 import { ChecklistBlock } from "@/components/views/blocks/checklist";
 import { KeyValueBlock } from "@/components/views/blocks/key-value";
+import { ListBlock } from "@/components/views/blocks/list";
 import { MarkdownBlock } from "@/components/views/blocks/markdown";
 import { NumberedStepsBlock } from "@/components/views/blocks/numbered-steps";
 import { SignalsBlock } from "@/components/views/blocks/signals";
@@ -90,6 +91,52 @@ describe("numbered_steps", () => {
     );
     const items = screen.getAllByRole("listitem");
     expect(items.map((li) => li.textContent)).toEqual(["1Soak", "2Fry", "3Serve"]);
+  });
+});
+
+describe("list", () => {
+  it("renders a list of strings as ruled rows, skipping blank entries", () => {
+    render(
+      <ListBlock
+        block={{ title: "Key points", field: "data.points" }}
+        data={{ points: ["Ship less often.", " ", "Talk to users."] }}
+      />,
+    );
+    const region = screen.getByRole("region", { name: "Key points" });
+    expect(region.querySelectorAll("li")).toHaveLength(2);
+    expect(region).toHaveTextContent("Ship less often.");
+  });
+
+  it("sets quotes as blockquotes with their note as a caption", () => {
+    const { container } = render(
+      <ListBlock
+        block={{ title: "Quotes", field: "data.quotes", label_key: "text", note_key: "note", style: "quote" }}
+        data={{
+          quotes: [
+            { text: "A changelog nobody reads is a diary.", note: "Ha." },
+            { text: "Plain." },
+            { note: "x" },
+          ],
+        }}
+      />,
+    );
+    expect(container.querySelectorAll("blockquote")).toHaveLength(2);
+    expect(container.querySelector("figcaption")).toHaveTextContent("Ha.");
+  });
+
+  it("renders nothing, and counts as empty, when no item has text", () => {
+    const block = { type: "list" as const, field: "data.points" };
+    const { container } = render(<ListBlock block={block} data={{ points: [] }} />);
+    expect(container).toBeEmptyDOMElement();
+    expect(blockHasContent(block, { points: [""] })).toBe(false);
+    expect(blockHasContent(block, { points: ["One"] })).toBe(true);
+  });
+
+  it("renders only the items' text (no stray source text)", () => {
+    const { container } = render(
+      <ListBlock block={{ title: "Key points", field: "data.p" }} data={{ p: ["One.", "Two."] }} />,
+    );
+    expect(container.textContent).toBe("Key pointsOne.Two.");
   });
 });
 
@@ -252,7 +299,7 @@ describe("signals block (detail strip)", () => {
 });
 
 describe("markdown note style", () => {
-  it("sets the text on a note card with an italic title", () => {
+  it("sets the text in a note box under its own heading", () => {
     render(
       <MarkdownBlock
         block={{ title: "Your tweaks", field: "data.t", style: "note" }}
@@ -260,7 +307,8 @@ describe("markdown note style", () => {
       />,
     );
     const note = screen.getByRole("region", { name: "Your tweaks" });
-    expect(note).toHaveClass("note-card");
+    expect(note).toHaveAttribute("data-style", "note");
+    expect(within(note).getByRole("heading", { name: "Your tweaks" })).toBeInTheDocument();
     expect(note).toHaveTextContent("More lime.");
   });
 });

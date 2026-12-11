@@ -212,6 +212,15 @@ export const viewElementSchema = z.union([
     }),
   /** Initials in a tinted circle (people). The tint is derived from `tint_field` (default: `field`). */
   z.strictObject({ type: z.literal("avatar"), field: fieldRefSchema, tint_field: fieldRefSchema.optional() }),
+  /**
+   * A few lines of a text field as a quiet paragraph, cut off after `lines` (default 2), e.g. an
+   * article's summary (articles, 2026-12-10). Plain text: markdown is shown as written.
+   */
+  z.strictObject({
+    type: z.literal("excerpt"),
+    field: fieldRefSchema,
+    lines: z.number().int().min(1).max(4).optional(),
+  }),
   /** A row of icon + value facts. */
   z.strictObject({ type: z.literal("facts"), items: z.array(factSchema).min(1).max(6) }),
   /** "Why this matters now" line(s), e.g. "Birthday in 12 days". */
@@ -225,7 +234,15 @@ export const viewElementSchema = z.union([
 /** A subtitle from one field, or several joined ("VP Engineering" + " at " + "Acme"); empty parts are skipped. */
 export const subtitleSchema = z.union([
   fieldRefSchema,
-  z.strictObject({ fields: z.array(fieldRefSchema).min(2).max(4), separator: z.string().max(10) }),
+  z.strictObject({
+    fields: z.array(fieldRefSchema).min(2).max(4),
+    separator: z.string().max(10),
+    /**
+     * Default true: the first letter is capitalised, for values stored lowercase ("thai"). false
+     * keeps values as written, e.g. names and domains ("mcfunley.com"; articles, 2026-12-10).
+     */
+    capitalize: z.boolean().optional(),
+  }),
 ]);
 
 /**
@@ -357,6 +374,20 @@ export const detailBlockSchema = z.union([
     servings_field: fieldRefSchema.optional(),
   }),
   z.strictObject({ type: z.literal("numbered_steps"), title: blockTitle, field: fieldRefSchema }),
+  /**
+   * A ruled list (articles, 2026-12-10), e.g. an article's key points. `field` holds a list of
+   * strings, or (with `label_key`) a list of objects whose `label_key` is the item's text and whose
+   * optional `note_key` is a quieter line under it. `style: "quote"` sets each item as a quotation
+   * (passages kept word for word); the default is a ruled list (no bullets, DESIGN.md).
+   */
+  z.strictObject({
+    type: z.literal("list"),
+    title: blockTitle,
+    field: fieldRefSchema,
+    label_key: itemKeySchema.optional(),
+    note_key: itemKeySchema.optional(),
+    style: z.literal("quote").optional(),
+  }),
   z.strictObject({
     type: z.literal("timeline"),
     title: blockTitle,
@@ -533,6 +564,15 @@ export const viewConfigSchema = viewConfigShapeSchema.superRefine((view, ctx) =>
       message: `default_layout "${layout}" requires collection.${layout}`,
     });
   }
+  view.detail.main.concat(view.detail.sidebar ?? []).forEach((block) => {
+    if (block.type === "list" && block.note_key !== undefined && block.label_key === undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["detail"],
+        message: "a list's note_key requires label_key (a list of objects)",
+      });
+    }
+  });
   const hasSidebar = view.detail.sidebar !== undefined;
   if (view.detail.layout === "two_column" && !hasSidebar) {
     ctx.addIssue({

@@ -1,6 +1,7 @@
 // Realistic, schema-valid records in stored (parsed) form: every default is present, so each fixture is
 // both a valid upsert payload and what the database would hold (except the Pad Thai photo, whose upload
 // does not exist: as an upsert it is refused as unknown_media, spec 07). Reused by dashboard component tests.
+import type { ArticleData } from "./articles/index.ts";
 import type { RecipeData } from "./recipes/index.ts";
 import type { RelationshipData } from "./relationships/index.ts";
 
@@ -122,13 +123,44 @@ const overnightOats: RecipeData = {
   bookmarked: false,
 };
 
+const slowSoftware: ArticleData = {
+  title: "The Case for Slow Software",
+  url: "https://example.com/essays/slow-software",
+  site: "Field Notes",
+  author: "Ada Brennan",
+  published_date: "2026-10-02",
+  tags: ["software", "craft"],
+  summary:
+    "Brennan argues that teams shipping weekly lose the feedback that slower, deliberate releases give them, and that users notice the churn more than the features.",
+  key_points: [
+    "Frequent releases train users to ignore change notes.",
+    "Teams that release monthly report fewer rollbacks in the essay's survey.",
+    "Slowness only helps when the extra time goes to talking to users.",
+  ],
+  quotes: [
+    { text: "Most of what we shipped last year, nobody had asked for.", note: "Going on the wall." },
+    { text: "A changelog nobody reads is a diary." },
+  ],
+  notes: "Not sure about the survey numbers. **Bring up** at the Friday retro.",
+};
+
+const citiesForWalking: ArticleData = {
+  title: "Cities Built for Walking",
+  url: "https://example.com/cities-for-walking",
+  tags: [],
+  key_points: [],
+  quotes: [],
+};
+
 export interface PackFixtures {
   relationships: readonly RelationshipData[];
   recipes: readonly RecipeData[];
+  articles: readonly ArticleData[];
 }
 
 /** Valid records per pack type. Treat as read-only; structuredClone before mutating. */
 export const fixtures: PackFixtures = {
   relationships: [sarahJenkins, tomOkafor, mum],
   recipes: [padThai, overnightOats],
+  articles: [slowSoftware, citiesForWalking],
 };

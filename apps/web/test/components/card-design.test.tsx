@@ -432,7 +432,10 @@ describe("CardRenderer with the pack designs", () => {
       />,
     );
     expect(container.textContent).toContain("SJ");
-    expect(screen.getByText("VP Engineering at Acme Robotics")).toBeTruthy();
+    // The parts are separate spans (the last stays whole when space runs out); together they read as one.
+    const subtitle = screen.getByText("Acme Robotics", { exact: false }).closest("p");
+    expect(subtitle).toHaveTextContent(/^VP Engineering at Acme Robotics$/);
+    expect(screen.getByText("VP Engineering")).toHaveClass("truncate");
     expect(screen.getByTitle("Location").textContent).toContain("Lisbon");
     expect(screen.getByText("Birthday Dec 18")).toBeTruthy();
     expect(screen.queryByText(/Last noted/)).toBeNull();

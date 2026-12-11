@@ -1,4 +1,5 @@
 import { getField } from "@core/domain";
+import { PencilLineIcon } from "lucide-react";
 import { MarkdownField } from "../fields/markdown";
 import { BlockFrame } from "./block-frame";
 
@@ -10,8 +11,9 @@ export interface MarkdownBlockProps {
 }
 
 /**
- * Markdown text. `style: "note"` sets it as the person's own note: butter card stock ruled at the
- * text's line height, the title in the serif italic (the dashboard's "note in the margin" voice).
+ * Markdown text. `style: "note"` sets it as the person's own note: a quiet box of the page's own
+ * paper, a shade deeper (like "Things to remember"), under a serif italic title with a pencil, so
+ * their words read as theirs beside what was gathered for them.
  */
 export function MarkdownBlock({ block, data, level }: MarkdownBlockProps) {
   const value = getField(data, block.field);
@@ -21,12 +23,16 @@ export function MarkdownBlock({ block, data, level }: MarkdownBlockProps) {
     return (
       <section
         aria-label={block.title}
-        className="note-card min-w-0 rounded-lg px-5 pt-3 pb-[calc(var(--note-line)-0.25rem)] shadow-(--shadow-card)"
+        data-style="note"
+        className="min-w-0 rounded-xl bg-foreground/[0.035] px-5 py-4 sm:px-6"
       >
         {block.title ? (
-          <Heading className="font-heading text-[1.1875rem] italic">{block.title}</Heading>
+          <Heading className="mb-2 flex items-center gap-2 font-heading text-[1.1875rem] text-muted-foreground italic">
+            <PencilLineIcon aria-hidden className="size-4 shrink-0" />
+            {block.title}
+          </Heading>
         ) : null}
-        <MarkdownField value={value} className="max-w-[62ch] text-base leading-(--note-line)" />
+        <MarkdownField value={value} className="max-w-[62ch] text-base leading-7" />
       </section>
     );
   }
