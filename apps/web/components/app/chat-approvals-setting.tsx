@@ -26,7 +26,7 @@ export function ChatApprovalsSetting({ enabled }: { enabled: boolean }) {
         </label>
         <p id={`${id}-help`} className="mt-1 max-w-[60ch] text-muted-foreground">
           Lets chat apps that show a preview card (e.g. Claude) offer Approve and Reject buttons for changes
-          waiting in your Inbox. When this is off, you approve suggestions here in the Inbox only.
+          waiting in Suggestions. When this is off, you approve them here in Suggestions only.
         </p>
         <p className="mt-2 max-w-[60ch] text-muted-foreground">
           <span className="font-semibold text-foreground">The risk:</span> this server cannot tell your click

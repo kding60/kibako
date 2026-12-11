@@ -75,7 +75,7 @@ describe("defaultPacks", () => {
         "upsert_record",
         "revert_record",
         "revision_id",
-        "Pending Inbox",
+        "Suggestions",
         "DUPLICATE_CANDIDATE",
         "merge patch",
         "Capture mode",

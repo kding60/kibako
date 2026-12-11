@@ -309,11 +309,11 @@ describe("upsert_record", () => {
     expect(direct?.approved_via).toBeNull();
   });
 
-  it("create in a suggest pack → pending; reading it says it is still in the Pending Inbox", async () => {
+  it("create in a suggest pack → pending; reading it says it is still waiting in Suggestions", async () => {
     const s = ok(await call(claude, "upsert_record", { pack_type: "recipes", data: padThai }));
     expect(s).toMatchObject({ status: "pending", pending_change_id: expect.stringMatching(UUID) });
     expect(s.revision_id).toBeUndefined();
-    expect(s.receipt).toMatch(/Pending Inbox/);
+    expect(s.receipt).toMatch(/in Suggestions/);
 
     const result = await call(claude, "get_record", { id: s.record_id });
     expect(fail(result)).toEqual({
@@ -322,7 +322,7 @@ describe("upsert_record", () => {
       pending_change_id: s.pending_change_id,
       pending_changes: [{ id: s.pending_change_id, operation: "create" }],
     });
-    expect(textOf(result)).toMatch(/still pending in the Inbox/);
+    expect(textOf(result)).toMatch(/still waiting for the user's approval in Suggestions/);
     expect(textOf(result)).toContain(s.pending_change_id as string);
   });
 
@@ -595,7 +595,7 @@ describe("revert_record", () => {
     const staged = ok(await call(claude, "upsert_record", { pack_type: "recipes", data: padThai }));
     const result = await call(claude, "revert_record", { id: staged.record_id });
     expect(fail(result)).toMatchObject({ error: "NOT_FOUND", pending_changes: [{ operation: "create" }] });
-    expect(textOf(result)).toMatch(/pending in the Inbox/);
+    expect(textOf(result)).toMatch(/approval in Suggestions/);
   });
 });
 

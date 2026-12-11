@@ -12,7 +12,7 @@ type Mode = "auto" | "suggest" | "explicit";
 
 const MODE_HELP: Record<Mode, string> = {
   auto: "Save right away",
-  suggest: "Ask me first (Inbox)",
+  suggest: "Ask me first",
   explicit: "Only when I say so",
 };
 

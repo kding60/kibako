@@ -44,7 +44,7 @@ export interface CardModel {
   pending_change_id?: string;
   /** Other changes of this (active) record still waiting in the Inbox. */
   pending_count: number;
-  inbox_url?: string;
+  suggestions_url?: string;
   /**
    * True only when `resolve_pending` is available for this request: the user opted in to in-chat
    * approvals AND the client declared MCP Apps support (the same gate as the tool itself).
@@ -230,7 +230,7 @@ export function buildCardModel(input: CardInput): CardModel {
     safeHref(input.url) ??
     safeHref(
       input.status === "pending" && input.pendingChangeId
-        ? `${base}/inbox#${encodeURIComponent(input.pendingChangeId)}`
+        ? `${base}/suggestions#${encodeURIComponent(input.pendingChangeId)}`
         : `${base}/records/${encodeURIComponent(input.recordId)}`,
     );
   const pending = input.status === "pending";
@@ -249,7 +249,7 @@ export function buildCardModel(input: CardInput): CardModel {
     ...(url ? { url } : {}),
     ...(pending && input.pendingChangeId ? { pending_change_id: input.pendingChangeId } : {}),
     pending_count: input.pendingCount ?? 0,
-    ...(safeHref(`${base}/inbox`) ? { inbox_url: safeHref(`${base}/inbox`) } : {}),
+    ...(safeHref(`${base}/suggestions`) ? { suggestions_url: safeHref(`${base}/suggestions`) } : {}),
     // Never offer Approve/Reject for a saved record: only for a pending change with an id.
     can_resolve: pending && input.pendingChangeId !== undefined && input.canResolve,
   };

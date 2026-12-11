@@ -16,15 +16,15 @@ export function RecordNotFoundMessage({ pendingChangeId }: { pendingChangeId?: s
       </h1>
       <p className="mt-4 text-base text-muted-foreground">
         {waiting
-          ? "Your assistant suggested it, but it is not saved until you approve it in the Inbox."
-          : "If your assistant just suggested it, it is waiting for your approval in the Inbox. Otherwise it may have been removed or the link is wrong."}
+          ? "Your assistant suggested it, but it is not saved until you approve it in Suggestions."
+          : "If your assistant just suggested it, it is waiting for your approval in Suggestions. Otherwise it may have been removed or the link is wrong."}
       </p>
       <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3">
         <Link
-          href={waiting ? `/inbox?item=${encodeURIComponent(pendingChangeId)}` : "/inbox"}
+          href={waiting ? `/suggestions?item=${encodeURIComponent(pendingChangeId)}` : "/suggestions"}
           className={buttonVariants({ size: "sm" })}
         >
-          Open the Inbox
+          Review suggestions
         </Link>
         <Link
           href="/"

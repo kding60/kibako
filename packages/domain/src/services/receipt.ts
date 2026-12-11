@@ -102,7 +102,7 @@ export function formatReceipt(input: ReceiptInput): string {
       return (
         `Staged for review: ${STAGED_VERB[input.operation]} ${subject}${what} — pending change ` +
         `${input.pendingChangeId}, NOT saved until the user approves it.\n` +
-        `Staged for review in Pending Inbox: ${input.url}`
+        `Staged for review in Suggestions: ${input.url}`
       );
     }
     case "approved": {
@@ -112,7 +112,7 @@ export function formatReceipt(input: ReceiptInput): string {
       return `Approved ${input.operation} of ${subject} (pending change ${input.pendingChangeId}${rev}).\n${link}: ${input.url}`;
     }
     case "rejected":
-      return `Rejected ${input.operation} of ${subject} (pending change ${input.pendingChangeId}; nothing written).\nInbox: ${input.url}`;
+      return `Rejected ${input.operation} of ${subject} (pending change ${input.pendingChangeId}; nothing written).\nSuggestions: ${input.url}`;
     case "alreadyReverted":
       return (
         `Already in that state: ${subject} already matches its state before the ` +

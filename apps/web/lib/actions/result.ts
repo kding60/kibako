@@ -65,7 +65,7 @@ function mapServiceError(error: ServiceError): ActionError {
       return {
         code: error.code,
         message: error.pendingChanges?.length
-          ? "This record is still waiting for approval in the Inbox."
+          ? "This record is still waiting for approval in Suggestions."
           : "This record no longer exists.",
       };
     case "PACK_MISMATCH":

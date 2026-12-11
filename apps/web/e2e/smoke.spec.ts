@@ -192,7 +192,7 @@ test("forms: quick add asks before discarding; the edit page asks before leaving
     .getByLabel(/^Summary/)
     .first()
     .fill("Talked about Bernoulli numbers.");
-  await page.getByRole("link", { name: "Inbox" }).first().click();
+  await page.getByRole("link", { name: "Suggestions" }).first().click();
   const leave = page.getByRole("dialog", { name: "Discard your changes?" });
   await expect(leave).toBeVisible();
   await leave.getByRole("button", { name: "Keep editing" }).click();
@@ -202,14 +202,14 @@ test("forms: quick add asks before discarding; the edit page asks before leaving
   await expect(page.getByText("Talked about Bernoulli numbers.")).toBeVisible();
 });
 
-test("recipes: an MCP suggestion waits in the Inbox review desk; approving moves on to the next", async () => {
+test("recipes: an MCP suggestion waits in Suggestions; approving moves on to the next", async () => {
   await page.goto("/packs/recipes");
   await expect(page.locator("article[data-record-id]").filter({ hasText: padThai.title })).toHaveCount(0);
-  await page.goto("/inbox");
+  await page.goto("/suggestions");
   // The queue links select a change (?item=); the selected one is reviewed beside it.
   const queue = page.getByRole("navigation", { name: "Waiting for review" });
   await queue.getByRole("link", { name: new RegExp(padThai.title) }).click();
-  await expect(page).toHaveURL(/\/inbox\?item=/);
+  await expect(page).toHaveURL(/\/suggestions\?item=/);
   await expect(page.getByRole("heading", { name: padThai.title, level: 2 })).toBeVisible();
   await page.getByRole("button", { name: "Approve", exact: true }).click();
   await expect(page.getByText(`Approved ${padThai.title}.`)).toBeVisible();
@@ -628,7 +628,7 @@ test("screenshots: every page, light/dark/system, desktop 1440 and mobile 390, n
     ["recipe-detail", `/records/${recipeId}`],
     ["relationship-edit", `/records/${sarahId}/edit`],
     ["recipe-edit", `/records/${recipeId}/edit`],
-    ["inbox", "/inbox"],
+    ["suggestions", "/suggestions"],
     ["activity", "/activity"],
     ["history", `/records/${sarahId}/history`],
     ["settings", "/settings"],

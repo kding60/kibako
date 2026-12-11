@@ -260,7 +260,7 @@ export function diffData(before: JsonObject | null, after: JsonObject | null): D
 export interface Urls {
   record(id: string): string;
   history(id: string): string;
-  inbox(pendingChangeId: string): string;
+  suggestions(pendingChangeId: string): string;
 }
 
 export function makeUrls(appUrl: string): Urls {
@@ -269,7 +269,7 @@ export function makeUrls(appUrl: string): Urls {
   return {
     record: (id) => `${base}/records/${enc(id)}`,
     history: (id) => `${base}/records/${enc(id)}/history`,
-    inbox: (pendingChangeId) => `${base}/inbox#${enc(pendingChangeId)}`,
+    suggestions: (pendingChangeId) => `${base}/suggestions#${enc(pendingChangeId)}`,
   };
 }
 

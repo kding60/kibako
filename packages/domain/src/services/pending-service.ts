@@ -101,12 +101,12 @@ function approvalActor(pending: PendingChangeEntity, approver: Actor, via: Appro
 
 /** FORBIDDEN text of `resolve` while the user has not opted in to in-chat approvals. */
 export const CHAT_APPROVALS_DISABLED_MESSAGE =
-  "In-chat approvals are disabled; enable them in Settings or approve in the Inbox.";
+  "In-chat approvals are disabled; enable them in Settings or approve in Suggestions.";
 
 function forbidden(what: string): { ok: false; error: ApprovalError } {
   return err({
     code: "FORBIDDEN",
-    message: `Only the user can ${what} (in the dashboard Pending Inbox); agents cannot approve their own changes.`,
+    message: `Only the user can ${what} (in Suggestions, in the dashboard); agents cannot approve their own changes.`,
   });
 }
 
@@ -169,7 +169,7 @@ export class PendingService {
         await repos.pending.resolve(id, "rejected");
         const pack = this.deps.packs.get(pending.packType);
         const record = await repos.records.findById(pending.recordId);
-        const url = this.urls.inbox(id);
+        const url = this.urls.suggestions(id);
         return ok({
           pendingChangeId: id,
           status: "rejected" as const,

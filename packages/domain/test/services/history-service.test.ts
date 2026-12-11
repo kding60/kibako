@@ -289,8 +289,8 @@ describe("HistoryService.revert by agents: never auto-destroy (ADR-8)", () => {
       revertedRevisionId: revisionId,
       status: "pending",
       pendingChangeId: expect.any(String),
-      receipt: expect.stringContaining("Staged for review in Pending Inbox"),
-      url: `https://app.test/inbox#${res.pendingChangeId}`,
+      receipt: expect.stringContaining("Staged for review in Suggestions"),
+      url: `https://app.test/suggestions#${res.pendingChangeId}`,
     });
     expect(res.revisionId).toBeUndefined();
     expect(res.receipt).toContain("archive of Notes › Pad Thai");

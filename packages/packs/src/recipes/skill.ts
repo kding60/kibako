@@ -22,7 +22,7 @@ Do not capture recipes you merely discussed or suggested unless the user wants t
 1. **Search by title first**: \`search_records\` with \`pack_type: "recipes"\` and the dish name as \`query\`. If it exists, update it (pass \`id\`) instead of creating a duplicate. \`DUPLICATE_CANDIDATE\` means a recipe with that title exists — update it, or use \`allow_duplicate: true\` only for a genuinely different recipe the user wants kept separately (then give it a distinguishing title, e.g. "Pad Thai (vegan)").
 2. **Structure the recipe** using the rules below.
 3. **Validation error?** Fix exactly the listed paths and call \`upsert_record\` again.
-4. **Confirm in one line** that matches the result's \`status\`: for \`"pending"\`, "Proposed Pad Thai — approve it in your Pending Inbox."; only for \`"active"\`, "Saved Pad Thai."
+4. **Confirm in one line** that matches the result's \`status\`: for \`"pending"\`, "Proposed Pad Thai — approve it in Suggestions."; only for \`"active"\`, "Saved Pad Thai."
 
 ## Structuring rules
 
@@ -51,12 +51,12 @@ With \`id\`, \`data\` is a **JSON merge patch**: included fields are set, omitte
 
 ## Undo
 
-\`revert_record\` undoes an **applied** change (it does not touch the Pending Inbox):
+\`revert_record\` undoes an **applied** change (it does not touch Suggestions):
 
 - If your write returned a \`revision_id\`, pass it: \`revert_record({ id, revision_id })\` undoes exactly that write.
 - If your write was staged and the user approved it later, you have no \`revision_id\`. Call \`get_record\`, check \`recent_revisions\` to confirm the latest change is the one to undo, then call \`revert_record\` with just the \`id\` (it reverts the latest applied change).
 - \`CONFLICT\` means newer changes exist — explain them and only pass \`discard_newer: true\` after the user confirms.
-- A change still waiting in the Pending Inbox has not been applied: tell the user to reject it there.
+- A change still waiting in Suggestions has not been applied: tell the user to reject it there.
 
 ## Examples
 

@@ -22,10 +22,10 @@ function model(over: Partial<CardModel> = {}): CardModel {
     badges: ["thai"],
     facts: [{ label: "Prep", text: "15 m" }],
     changed_fields: ["title"],
-    url: "https://brain.test/inbox#p1",
+    url: "https://brain.test/suggestions#p1",
     pending_change_id: "p1",
     pending_count: 0,
-    inbox_url: "https://brain.test/inbox",
+    suggestions_url: "https://brain.test/suggestions",
     can_resolve: true,
     ...over,
   };
@@ -173,12 +173,12 @@ describe("record card app", () => {
 
     show(model({ can_resolve: false }));
     expect(buttons()).toEqual([]);
-    expect(links()).toEqual([{ text: "Review in Inbox", href: "https://brain.test/inbox#p1" }]);
+    expect(links()).toEqual([{ text: "Review suggestions", href: "https://brain.test/suggestions#p1" }]);
 
     await boot({ openLinks: {} }); // no serverTools
     show(model());
     expect(buttons()).toEqual([]);
-    expect(links().map((l) => l.text)).toEqual(["Review in Inbox"]);
+    expect(links().map((l) => l.text)).toEqual(["Review suggestions"]);
   });
 
   it("opens links through the host (ui/open-link) when it supports openLinks", async () => {
@@ -195,10 +195,13 @@ describe("record card app", () => {
     app.handleMessage({
       jsonrpc: "2.0",
       method: "ui/notifications/tool-result",
-      params: { content: [], structuredContent: { status: "pending", url: "https://brain.test/inbox#p9" } },
+      params: {
+        content: [],
+        structuredContent: { status: "pending", url: "https://brain.test/suggestions#p9" },
+      },
     });
     expect(document.querySelector(".status")?.textContent).toBe("Pending approval");
-    expect(links()).toEqual([{ text: "Review in Inbox", href: "https://brain.test/inbox#p9" }]);
+    expect(links()).toEqual([{ text: "Review suggestions", href: "https://brain.test/suggestions#p9" }]);
   });
 
   it("the serialized page script runs on its own and renders a tool result", () => {

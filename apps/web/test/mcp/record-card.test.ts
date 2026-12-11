@@ -133,7 +133,7 @@ describe("card model in tool results", () => {
       subtitle: "Thai",
       badges: ["thai", "noodles"],
       pending_change_id: s.pending_change_id,
-      url: `${APP_URL}/inbox#${s.pending_change_id}`,
+      url: `${APP_URL}/suggestions#${s.pending_change_id}`,
       can_resolve: false,
     });
     expect(cardOf(staged).facts).toContainEqual({ label: "Total time", text: "15 min" });
@@ -227,6 +227,6 @@ describe("buildCardModel", () => {
     expect(m.facts[0]).toEqual({ label: "Site", text: "https://ex.com/a", href: "https://ex.com/a" });
     expect(m.can_resolve).toBe(false);
     const withId = buildCardModel({ ...base, status: "pending", data: { name: "A" }, pendingChangeId: "p1" });
-    expect(withId).toMatchObject({ can_resolve: true, url: "https://brain.test/inbox#p1" });
+    expect(withId).toMatchObject({ can_resolve: true, url: "https://brain.test/suggestions#p1" });
   });
 });

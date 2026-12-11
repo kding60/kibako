@@ -24,13 +24,13 @@ Mention something in a chat and your assistant files it in the right place, with
 
 ### You stay in control
 
-- **Changes the assistant shouldn't make on its own wait in your Inbox.** It can add freely, but anything that overwrites or removes information, and every deletion, waits for you. You decide per collection whether new records save right away or ask first.
+- **Changes the assistant shouldn't make on its own wait in Suggestions for your approval.** It can add freely, but anything that overwrites or removes information, and every deletion, waits for you. You decide per collection whether new records save right away or ask first.
 - **Every change can be undone**, from the dashboard or by asking your assistant. Undoing is itself a change, so you can undo that too.
 - **History shows who changed what**: you, Claude, or Claude with your approval, with the values before and after.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/inbox-review-dark.png">
-  <img alt="The Inbox: a queue of four suggested changes on the left, and on the right Claude's suggested edit to where Aisha Bello lives, with the old value struck through, the new one below, and Approve, Edit &amp; approve and Reject buttons." src="docs/screenshots/inbox-review.png">
+  <img alt="Suggestions: a queue of four suggested changes on the left, and on the right Claude's suggested edit to where Aisha Bello lives, with the old value struck through, the new one below, and Approve, Edit &amp; approve and Reject buttons." src="docs/screenshots/inbox-review.png">
 </picture>
 
 <picture>
@@ -40,7 +40,7 @@ Mention something in a chat and your assistant files it in the right place, with
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-capture-modes-dark.png">
-  <img alt="Settings for each collection: people save right away, recipes ask first through the Inbox, and either can be switched off." src="docs/screenshots/settings-capture-modes.png">
+  <img alt="Settings for each collection: people save right away, recipes ask first through Suggestions, and either can be switched off." src="docs/screenshots/settings-capture-modes.png">
 </picture>
 
 ### The people you care about

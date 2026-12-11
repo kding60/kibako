@@ -137,7 +137,7 @@ export function describeError(error: ServiceError): { text: string; details: Rec
         const main = pending.find((p) => p.operation === "create") ?? pending[0];
         const list = pending.map((p) => `${p.operation} ${p.id}`).join(", ");
         return {
-          text: `Record ${error.id} is not saved yet: it is still pending in the Inbox, waiting for the user's approval (${list}). It becomes readable once the user approves it; do not create it again.`,
+          text: `Record ${error.id} is not saved yet: it is still waiting for the user's approval in Suggestions (${list}). It becomes readable once the user approves it; do not create it again.`,
           details: { id: error.id, pending_change_id: main?.id, pending_changes: pending },
         };
       }

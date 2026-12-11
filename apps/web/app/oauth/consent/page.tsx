@@ -103,7 +103,8 @@ export default async function ConsentPage({ searchParams }: PageProps<"/oauth/co
           <ul className="flex list-disc flex-col gap-1.5 pl-5 text-muted-foreground">
             <li>Read and search your records</li>
             <li>
-              Create and update records (changes that overwrite or delete data wait in your Pending Inbox)
+              Create and update records (changes that overwrite or delete data wait in Suggestions for your
+              approval)
             </li>
             {scopes.map((scope) => (
               <li key={scope}>

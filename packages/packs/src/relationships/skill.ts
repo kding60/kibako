@@ -28,7 +28,7 @@ Do **not** capture:
 - The user themselves.
 - Transient states ("Sarah is tired today") — only facts that will still matter in a month.
 
-If you are unsure whether the user wants something remembered, ask, or pass \`mode: "suggest"\` so it goes to the Pending Inbox instead of being saved directly. In an \`explicit\` pack, only write on the user's direct command.
+If you are unsure whether the user wants something remembered, ask, or pass \`mode: "suggest"\` so it goes to Suggestions instead of being saved directly. In an \`explicit\` pack, only write on the user's direct command.
 
 ## Privacy rules (hard)
 
@@ -42,7 +42,7 @@ If you are unsure whether the user wants something remembered, ask, or pass \`mo
 2. **Found them?** Update that record (pass its \`id\`). Several plausible matches? Ask the user which one.
 3. **Not found?** Create a new record with at least \`name\`. If you get \`DUPLICATE_CANDIDATE\`, the person already exists — update the candidate instead. Only pass \`allow_duplicate: true\` when the user confirms these are two different people with the same name.
 4. **Validation error?** Fix exactly the listed paths (the \`expected\` hint often says "did you mean …") and call \`upsert_record\` again.
-5. **Confirm in one line** that matches the result's \`status\`: "Saved Sarah Jenkins (added touchpoint)." only for \`"active"\`; for \`"pending"\` say "Sarah's update is waiting for your approval in the Pending Inbox." Do not dump the record back.
+5. **Confirm in one line** that matches the result's \`status\`: "Saved Sarah Jenkins (added touchpoint)." only for \`"active"\`; for \`"pending"\` say "Sarah's update is waiting for your approval in Suggestions." Do not dump the record back.
 
 ## How updates work
 
@@ -82,12 +82,12 @@ Only when the user asks ("check my email for who I've been in touch with") **and
 ## What the result means
 
 - \`status: "active"\` — saved. Keep the returned \`revision_id\`; it lets you undo exactly this write.
-- \`status: "pending"\` — staged in the Pending Inbox (\`pending_change_id\`), **not saved yet**. Tell the user it is waiting for their approval. This is not an error: do not retry.
+- \`status: "pending"\` — staged in Suggestions (\`pending_change_id\`), **not saved yet**. Tell the user it is waiting for their approval. This is not an error: do not retry.
 - Deleting: \`delete_record\` is always staged for review. Only delete when the user asks.
 
 ## Undo
 
-If the user says "undo that" / "that was wrong", call \`revert_record\` with the record \`id\` and the \`revision_id\` from your write. If you get \`CONFLICT\`, newer changes exist — tell the user what they are and only pass \`discard_newer: true\` after they confirm. If the write was staged and approved later you have no \`revision_id\`: check \`recent_revisions\` from \`get_record\`, then call \`revert_record\` with just the \`id\` (it reverts the latest applied change). Pending changes cannot be reverted; the user rejects them in the Pending Inbox.
+If the user says "undo that" / "that was wrong", call \`revert_record\` with the record \`id\` and the \`revision_id\` from your write. If you get \`CONFLICT\`, newer changes exist — tell the user what they are and only pass \`discard_newer: true\` after they confirm. If the write was staged and approved later you have no \`revision_id\`: check \`recent_revisions\` from \`get_record\`, then call \`revert_record\` with just the \`id\` (it reverts the latest applied change). Pending changes cannot be reverted; the user rejects them in Suggestions.
 
 ## Examples
 

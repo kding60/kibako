@@ -25,7 +25,7 @@ vi.mock("@/lib/actions/pending", () => pendingActions);
 
 const { NewRecordSheet } = await import("@/components/app/new-record-sheet");
 const { EditRecordForm } = await import("@/components/app/record-edit");
-const { InboxItemActions } = await import("@/components/app/inbox-item");
+const { InboxItemActions } = await import("@/components/app/suggestions-item");
 
 const recipeSchema = packJsonSchema(recipesPack.schema) as Record<string, unknown>;
 const recipeSections = resolveFormSections(recipeSchema, recipesPack.view.form);
@@ -216,7 +216,7 @@ describe("full form (edit page)", () => {
   it("an in-app link while there are changes asks before leaving", async () => {
     render(
       <>
-        <a href="/inbox">Inbox</a>
+        <a href="/suggestions">Inbox</a>
         <EditRecordForm
           recordId="r1"
           packType="relationships"
@@ -230,7 +230,7 @@ describe("full form (edit page)", () => {
     fireEvent.change(screen.getByLabelText(/^Company/), { target: { value: "Globex" } });
     fireEvent.click(screen.getByRole("link", { name: "Inbox" }));
     fireEvent.click(await screen.findByRole("button", { name: "Discard changes" }));
-    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/inbox"));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/suggestions"));
   });
 
   it("saving untouched sends nothing (no revision) and goes back", async () => {
@@ -361,7 +361,7 @@ describe("the recipe photo in forms (uploads, spec 07; hidden before 2026-12-08)
         }}
         schema={recipeSchema}
         sections={recipeSections}
-        nextHref="/inbox"
+        nextHref="/suggestions"
       >
         <p>diff</p>
       </InboxItemActions>,
