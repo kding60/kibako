@@ -90,7 +90,7 @@ Photos stay private: the bucket is never public. The app checks the session and 
 
 Deploy, create your account, and connect your assistant to `https://<your-domain>/api/mcp` ([mcp-setup.md](mcp-setup.md)). Settings → "Connect an assistant" shows the exact URL and command for your deployment.
 
-**Each release that adds migrations:** on Vercel, set the build command to `pnpm run vercel-build`, which runs `pnpm db:migrate` (with `DATABASE_URL_MIGRATIONS`, `DATABASE_URL_UNPOOLED` or `DATABASE_URL`) before `next build`. Elsewhere, re-run step 1.2 before or with the deploy.
+**Each release that adds migrations:** on Vercel, set the build command to `pnpm run vercel-build`, which runs `pnpm db:migrate` (with `DATABASE_URL_MIGRATIONS`, `DATABASE_URL_UNPOOLED` or `DATABASE_URL`) before `next build` on production deploys only (`VERCEL_ENV=production`); preview deploys skip it, so a branch never migrates the production database. Elsewhere, re-run step 1.2 before or with the deploy.
 
 ## Photo clean-up
 

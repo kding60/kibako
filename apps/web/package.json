@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "vercel-build": "pnpm --dir ../.. db:migrate && next build",
+    "vercel-build": "if [ \"$VERCEL_ENV\" = production ]; then pnpm --dir ../.. db:migrate; else echo '[vercel-build] not a production deploy: database left unchanged'; fi && next build",
     "start": "next start",
     "test": "vitest run",
     "typecheck": "next typegen && tsc --noEmit",

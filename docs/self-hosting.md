@@ -38,7 +38,7 @@ The app's address is your project's production domain (`https://<project>.vercel
 
 On GitHub, open your copy of the repository and choose **Sync fork**. Vercel deploys the new version, and the build applies any new database changes before the app starts.
 
-If you created preview deployments with their own database branches, each runs its own changes; nothing extra to do.
+Only production deploys change the database. Preview deployments (from a pull request or another branch) build the app but leave the database alone, so an unmerged change can never alter your notes' tables.
 
 ## Photo storage
 
