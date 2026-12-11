@@ -231,8 +231,8 @@ describe("starter packs: default views render every fixture record", () => {
         .getAllByRole("button")
         .map((b) => b.textContent),
     ).toEqual(["1", "2", "4", "8"]);
-    // The tweaks are a note card; the cooking-mode toggle is offered beside the strip.
-    expect(screen.getByRole("region", { name: "Your tweaks" })).toHaveClass("note-card");
+    // The tweaks are set as the person's own note; the cooking-mode toggle is offered beside the strip.
+    expect(screen.getByRole("region", { name: "Your tweaks" })).toHaveAttribute("data-style", "note");
     expect(screen.getByRole("button", { name: /Cooking mode/ })).toHaveAttribute("aria-pressed", "false");
     // The source link: one copy in the sidebar (lg+), one at the end of the page below lg (CSS).
     const links = screen.getAllByRole("link", { name: /example\.com/ });

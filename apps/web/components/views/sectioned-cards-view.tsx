@@ -1,7 +1,7 @@
 import type { CardSpec, SectionsSpec } from "@core/domain";
 import { getField } from "@core/domain/client";
 import { cn } from "@/lib/utils";
-import { subtitleText } from "@/lib/view-utils/card";
+import { capitalizesSubtitle, subtitleText } from "@/lib/view-utils/card";
 import { scalarText } from "@/lib/view-utils/format";
 import { groupBySignals } from "@/lib/view-utils/signals";
 import { CardRenderer } from "./card-renderer";
@@ -147,7 +147,12 @@ export function SectionedCardsView({
                           {titleOf(record, config)}
                         </a>
                         {subtitle ? (
-                          <p className="truncate text-muted-foreground text-sm first-letter:uppercase">
+                          <p
+                            className={cn(
+                              "truncate text-muted-foreground text-sm",
+                              capitalizesSubtitle(config.header.subtitle) && "first-letter:uppercase",
+                            )}
+                          >
                             {subtitle}
                           </p>
                         ) : facts ? (

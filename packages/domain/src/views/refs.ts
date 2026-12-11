@@ -32,7 +32,8 @@ export type ItemKeyRole =
   | "where_key"
   | "due_key"
   | "done_key"
-  | "url_key";
+  | "url_key"
+  | "note_key";
 
 export interface FieldRefUse {
   ref: FieldRef;
@@ -128,6 +129,9 @@ function elementRefs(elements: ViewElement[] | undefined, at: string, out: Field
         break;
       case "field":
         out.push(use(el.display.field, `${p}/display/field`, byRenderer(el.display.renderer)));
+        break;
+      case "excerpt":
+        out.push(use(el.field, `${p}/field`, { expects: "string" }));
         break;
       case "avatar":
         out.push(use(el.field, `${p}/field`, { expects: "string" }));
@@ -225,6 +229,16 @@ function blockRefs(blocks: readonly DetailBlock[] | undefined, at: string, out: 
       case "numbered_steps":
         out.push(use(block.field, `${p}/field`, { expects: "string_array" }));
         break;
+      case "list": {
+        if (block.label_key === undefined) {
+          out.push(use(block.field, `${p}/field`, { expects: "string_array" }));
+          break;
+        }
+        const itemKeys: FieldRefUse["itemKeys"] = [{ role: "label_key", key: block.label_key }];
+        if (block.note_key !== undefined) itemKeys.push({ role: "note_key", key: block.note_key });
+        out.push(use(block.field, `${p}/field`, { expects: "array", itemKeys }));
+        break;
+      }
       case "markdown":
         out.push(use(block.field, `${p}/field`));
         break;

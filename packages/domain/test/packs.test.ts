@@ -700,3 +700,59 @@ describe("follow-ups and contact additions (spec 01, 2026-12-07)", () => {
     expect(at).toMatch(/url_key "nope_url"/);
   });
 });
+
+describe("list block (articles, 2026-12-10)", () => {
+  it("lints clean for a list of strings and for objects with string label and note keys", () => {
+    const pack = withView((v) => {
+      v.detail.main = [
+        ...v.detail.main,
+        { type: "list", title: "Points", field: "data.tags" },
+        { type: "list", field: "data.events", label_key: "summary", note_key: "channel", style: "quote" },
+      ];
+    });
+    expect(lintPack(pack)).toEqual([]);
+  });
+
+  it("checks the field's type and the item keys", () => {
+    const issues = lintPack(
+      withView((v) => {
+        v.detail.main = [
+          ...v.detail.main,
+          { type: "list", field: "data.ingredients" },
+          { type: "list", field: "data.ingredients", label_key: "quantity" },
+          { type: "list", field: "data.events", label_key: "summary", note_key: "nope_note" },
+        ];
+      }),
+    );
+    const at = issues.map((i) => `${i.rule} ${i.path} ${i.message}`).join("\n");
+    expect(at).toMatch(/field_type view\/detail\/main\/\d\/field "data.ingredients" must be/);
+    expect(at).toMatch(/label_key "quantity" must be a string item property/);
+    expect(at).toMatch(/field_ref view\/detail\/main\/\d\/field note_key "nope_note"/);
+  });
+
+  it("a note_key needs a label_key", () => {
+    const issues = lintPack(
+      withView((v) => {
+        v.detail.main = [...v.detail.main, { type: "list", field: "data.tags", note_key: "x" }];
+      }),
+    );
+    expect(issues.map((i) => i.rule)).toContain("view_schema");
+  });
+});
+
+describe("excerpt card element (articles, 2026-12-10)", () => {
+  it("needs a string field", () => {
+    const ok = withView((v) => {
+      v.collection.cards?.body.push({ type: "excerpt", field: "data.notes", lines: 3 });
+    });
+    expect(lintPack(ok)).toEqual([]);
+    const issues = lintPack(
+      withView((v) => {
+        v.collection.cards?.body.push({ type: "excerpt", field: "data.tags" });
+      }),
+    );
+    expect(issues.map((i) => [i.rule, i.path])).toEqual([
+      ["field_type", "view/collection/cards/body/2/field"],
+    ]);
+  });
+});

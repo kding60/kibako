@@ -1,5 +1,6 @@
 import { recipesPack, relationshipsPack } from "@core/packs";
 import { describe, expect, it } from "vitest";
+import { subtitleParts, subtitleText } from "@/lib/view-utils/card";
 import { formatQuantity, normalizeChecklist, scaleQuantity, toggleChecked } from "@/lib/view-utils/checklist";
 import { formatDateValue, parseDateValue } from "@/lib/view-utils/dates";
 import { capitalizeFirst, packLead, userFacingDescription } from "@/lib/view-utils/format";
@@ -225,5 +226,17 @@ describe("capitalizeFirst", () => {
     expect(capitalizeFirst("thai")).toBe("Thai");
     expect(capitalizeFirst("middle eastern")).toBe("Middle eastern");
     expect(capitalizeFirst("")).toBe("");
+  });
+});
+
+describe("subtitleParts / subtitleText", () => {
+  const spec = { fields: ["data.author", "data.site"], separator: " · " };
+  it("keeps the present, trimmed parts in order and joins them", () => {
+    expect(subtitleParts({ author: " Ada ", site: "x.com" }, spec)).toEqual(["Ada", "x.com"]);
+    expect(subtitleParts({ site: "x.com" }, spec)).toEqual(["x.com"]);
+    expect(subtitleText({ author: "Ada", site: "x.com" }, spec)).toBe("Ada · x.com");
+    expect(subtitleText({}, spec)).toBeUndefined();
+    expect(subtitleText({ role: "VP" }, "data.role")).toBe("VP");
+    expect(subtitleParts({}, undefined)).toEqual([]);
   });
 });

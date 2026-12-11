@@ -228,6 +228,31 @@ function SignalLine({
   );
 }
 
+// Fixed classes per line count (Tailwind only ships class names it can see in the source).
+const CLAMP: Record<number, string> = {
+  1: "line-clamp-1",
+  2: "line-clamp-2",
+  3: "line-clamp-3",
+  4: "line-clamp-4",
+};
+
+/** A quiet paragraph of a text field, cut off after a few lines (e.g. an article's summary). */
+function Excerpt({
+  element,
+  record,
+}: {
+  element: Extract<ViewElement, { type: "excerpt" }>;
+  record: ViewRecord;
+}) {
+  const value = getField(record.data, element.field);
+  if (typeof value !== "string" || value.trim() === "") return null;
+  return (
+    <p className={cn("max-w-[62ch] text-muted-foreground text-sm leading-6", CLAMP[element.lines ?? 2])}>
+      {value}
+    </p>
+  );
+}
+
 /** One card element. Unknown element types render nothing. */
 export function ElementRenderer({ element, record, actions, now, timeZone }: ElementProps) {
   switch (element.type) {
@@ -252,6 +277,8 @@ export function ElementRenderer({ element, record, actions, now, timeZone }: Ele
         </span>
       );
     }
+    case "excerpt":
+      return <Excerpt element={element} record={record} />;
     case "button":
       return <ActionButton element={element} record={record} actions={actions} />;
     case "avatar":

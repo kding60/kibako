@@ -716,8 +716,145 @@ const kimchiRice: JsonObject = {
   source_url: "https://www.maangchi.com/recipe/kimchi-bokkeumbap",
 };
 
+// Articles (2026-12-10): six well-known essays on varied subjects, captured the way the articles skill
+// asks. Each was read in full; every quote was checked character for character against the page;
+// dates only where the page states them (none for Orwell, whose page gives only "April 1946", or for
+// Kelly, whose page is an undated rewrite of a 2008 essay).
+const tailEnd: JsonObject = {
+  title: "The Tail End",
+  url: "https://waitbutwhy.com/2015/12/the-tail-end.html",
+  site: "Wait But Why",
+  author: "Tim Urban",
+  published_date: "2015-12-11",
+  tags: ["life", "relationships", "time"],
+  summary:
+    "Urban measures his remaining life in activities and events rather than years, and finds that time with the people he loves is not spread evenly across a life. Because so much of it happened in childhood and school years, he may already be near the end of his time with his parents, sisters and old friends. He concludes that where you live and how you set your priorities both matter.",
+  key_points: [
+    "Instead of measuring a life in units of time, you can measure it in activities or events, such as the winters, books or ocean swims you have left.",
+    "Most activities happen at a similar rate each year, but time with the people you love is not spread evenly through life.",
+    "By the time he finished high school, Urban estimates he had already used up 93% of his in-person time with his parents.",
+    "The same pattern holds for his sisters and his old school friends: only a small fraction of their time together remains.",
+    "Living in the same place as the people you love matters; he reckons he has ten times more time left with people in his own city.",
+    "Your priorities should be set by you rather than by unconscious inertia, and time with someone you may be in your last 10% with is precious.",
+  ],
+  quotes: [
+    {
+      text: "When you look at that reality, you realize that despite not being at the end of your life, you may very well be nearing the end of your time with some of the most important people in your life.",
+      note: "The line that made me call my parents.",
+    },
+    { text: "Make sure this list is set by you—not by unconscious inertia." },
+  ],
+};
+
+const orwell: JsonObject = {
+  title: "Politics and the English Language",
+  url: "https://www.orwellfoundation.com/the-orwell-foundation/orwell/essays-and-other-works/politics-and-the-english-language/",
+  site: "The Orwell Foundation",
+  author: "George Orwell",
+  tags: ["writing", "language", "politics"],
+  summary:
+    "Orwell argues that sloppy language and foolish thinking feed each other, but that the decline can be reversed by deliberately dropping bad habits. He shows how stale metaphors, padded phrases, pretentious words and meaningless terms let writers avoid thinking, and how political writing uses vague, euphemistic language to defend the indefensible. He ends with six rules for writing that expresses thought rather than hiding it.",
+  key_points: [
+    "Language becomes ugly and inaccurate because our thoughts are foolish, but sloppy language also makes foolish thoughts easier, and the process can be reversed.",
+    "Modern prose, especially political writing, is built from ready-made phrases rather than words chosen for their meaning.",
+    "Dying metaphors, verbal false limbs, pretentious diction and meaningless words let writers skip the work of building their own sentences.",
+    "Political language leans on euphemism, question-begging and cloudy vagueness because it often defends things too brutal to state plainly.",
+    "If thought corrupts language, language can also corrupt thought: ready-made phrases can think your thoughts for you.",
+    "His six rules: avoid familiar figures of speech, long words, needless words, the passive voice and jargon, and break any of them rather than write something barbarous.",
+  ],
+};
+
+const trueFans: JsonObject = {
+  title: "1,000 True Fans",
+  url: "https://kk.org/thetechnium/1000-true-fans/",
+  site: "The Technium",
+  author: "Kevin Kelly",
+  tags: ["creators", "business"],
+  summary:
+    "Kelly argues that a creator does not need millions of customers to make a living: about a thousand true fans, each paying around $100 a year directly, can be enough. The web makes this possible by letting creators sell directly and keep the full price, and by putting even very niche work one click away from the people who want it. Cultivating fans takes real work, though, and does not suit everyone.",
+  key_points: [
+    "A true fan will buy anything you produce, and roughly a thousand of them can provide a living if you are content with a living rather than a fortune.",
+    "The model depends on earning about $100 profit per true fan each year, with fans paying you directly.",
+    "The number 1,000 is a rough order of magnitude, to be adjusted for what fans spend, what you need to live on and how big the team is.",
+    "The internet puts the most obscure work one click away from the most popular, so even a one-in-a-million appeal can find its thousand fans.",
+    "Crowdfunding lets fans pay for a creator's next work, and most successful Kickstarter projects have far fewer than a thousand backers.",
+    "Cultivating true fans is time-consuming and not for everyone; creators can hire help or combine it with traditional intermediaries.",
+  ],
+};
+
+const psychMoney: JsonObject = {
+  title: "The Psychology of Money",
+  url: "https://collabfund.com/blog/the-psychology-of-money/",
+  site: "Collaborative Fund",
+  author: "Morgan Housel",
+  published_date: "2018-06-01",
+  tags: ["investing", "personal finance", "psychology"],
+  summary:
+    "Housel argues that doing well with money depends less on what you know than on how you behave, and that finance talks too much about what to do and too little about what happens in your head when you try to do it. He walks through twenty common flaws and biases in how people handle money, from underestimating luck and compounding to chasing social proof and short-term forecasts.",
+  key_points: [
+    "Grace Groner, a secretary who lived quietly, left $7 million to charity through decades of patient compounding, while a former Merrill Lynch executive went bankrupt on borrowed money.",
+    "Investing is less the study of finance than the study of how people behave with money, and behaviour is hard to teach, even to very smart people.",
+    "Every financial reward has a price beyond the visible fee, such as volatility and uncertainty, and people who try to dodge it usually get caught.",
+    "Wealth is what you don't see: the cars not bought and the upgrades declined, so spending says little about how rich someone is.",
+    "Room for error lets you stay in the game long enough for the odds to work for you; Housel argues that no risk that could wipe you out is worth taking.",
+    "The common thread is humility, adaptability, long time horizons and scepticism of what is popular.",
+  ],
+};
+
+const checklist: JsonObject = {
+  title: "The Checklist",
+  url: "https://www.newyorker.com/magazine/2007/12/10/the-checklist",
+  site: "The New Yorker",
+  author: "Atul Gawande",
+  published_date: "2007-12-03",
+  tags: ["medicine", "health care"],
+  summary:
+    "Gawande argues that intensive care has become too complex for even highly trained specialists to carry out reliably from memory, and that simple checklists can prevent many of the errors that harm patients. He follows Peter Pronovost's checklists from Johns Hopkins to hospitals across Michigan, where they sharply cut infections and saved lives, and asks why medicine has been so slow to adopt them.",
+  key_points: [
+    "The average I.C.U. patient needs about 178 individual actions a day, so even a one per cent error rate means two errors a day for every patient.",
+    "Line infections are so common they are treated as routine: eighty thousand people a year in the US get one, and they are fatal in five to twenty-eight per cent of cases.",
+    "After Boeing's Model 299 crashed in 1935 because it was too complex to fly from memory, test pilots wrote a checklist, and the plane then flew 1.8 million miles without an accident.",
+    "At Johns Hopkins, Pronovost's five-step checklist for central lines, with nurses allowed to stop doctors who skipped a step, cut the ten-day infection rate from eleven per cent to zero.",
+    "In Michigan, I.C.U. infection rates fell by sixty-six per cent within three months, and in eighteen months the hospitals saved an estimated $175 million and more than fifteen hundred lives.",
+    "Gawande argues that medicine prizes expert audacity but good care also needs the discipline of routine, and finds the slow uptake of Pronovost's work hard to justify.",
+  ],
+  quotes: [
+    {
+      text: "I.C.U. life support has become too much medicine for one person to fly.",
+      note: "The B-17 parallel is what made the whole argument click.",
+    },
+    { text: "This is the reality of intensive care: at any point, we are as apt to harm as we are to heal." },
+  ],
+};
+
+const unhappyMeals: JsonObject = {
+  title: "Unhappy Meals",
+  url: "https://michaelpollan.com/articles-archive/unhappy-meals/",
+  site: "The New York Times Magazine",
+  author: "Michael Pollan",
+  published_date: "2007-01-28",
+  tags: ["food", "nutrition", "health"],
+  summary:
+    "Pollan argues that we have learned to think about food in terms of nutrients rather than foods, an ideology he calls nutritionism that serves the food industry, nutrition science and journalism better than it serves eaters. He argues that decades of nutrient-based advice have done little for public health, and proposes simple rules instead: eat food, not too much, mostly plants.",
+  key_points: [
+    "His short answer to what to eat to be healthy: eat food, not too much, mostly plants.",
+    "After meat and dairy lobbying forced a 1977 Senate committee to soften its advice to eat less red meat, official guidance stopped naming foods and began speaking of nutrients.",
+    "Pollan calls nutritionism an ideology rather than a science, and argues it suits processed-food makers, who can reformulate products and add health claims in a way whole foods cannot.",
+    "Studying one nutrient at a time misleads: beta carotene that seemed protective in whole foods raised the risk of some cancers when taken as a supplement.",
+    "Pollan notes that large diet studies rely on food-frequency questionnaires, and that people eat between a fifth and a third more than they report on them.",
+    "The Western diet has shifted from whole foods to refined ones, from leaves to seeds, and from food culture to food science.",
+  ],
+  quotes: [
+    { text: "Eat food. Not too much. Mostly plants." },
+    {
+      text: "Don’t eat anything your great-great-grandmother wouldn’t recognize as food.",
+      note: "The easiest rule here to actually use at the supermarket.",
+    },
+  ],
+};
+
 /**
- * The story: an agent captures people and recipes over a few weeks, the user tidies some up in the
+ * The story: an agent captures people, recipes and articles over a few weeks, the user tidies some up in the
  * dashboard, and a handful of agent proposals are still waiting in the Pending Inbox. The people are
  * mostly friends and family, written as things worth remembering (2026-12-09), never as a pipeline.
  */
@@ -758,6 +895,12 @@ const storySteps: SeedStep[] = [
   { kind: "create", key: "pancakes", pack: "recipes", who: "user", data: pancakes, daysLater: 13 },
   { kind: "create", key: "kimchiRice", pack: "recipes", who: "agent", data: kimchiRice, daysLater: 13 },
   { kind: "approve", key: "kimchiRice", daysLater: 13 },
+  { kind: "create", key: "tailEnd", pack: "articles", who: "agent", data: tailEnd, daysLater: 13 },
+  { kind: "create", key: "orwell", pack: "articles", who: "agent", data: orwell, daysLater: 13 },
+  { kind: "create", key: "trueFans", pack: "articles", who: "agent", data: trueFans, daysLater: 14 },
+  { kind: "create", key: "psychMoney", pack: "articles", who: "agent", data: psychMoney, daysLater: 14 },
+  { kind: "create", key: "checklist", pack: "articles", who: "agent", data: checklist, daysLater: 15 },
+  { kind: "create", key: "unhappyMeals", pack: "articles", who: "agent", data: unhappyMeals, daysLater: 15 },
   // The user corrects things in the dashboard (applied directly).
   {
     kind: "update",
@@ -809,6 +952,75 @@ const storySteps: SeedStep[] = [
   { kind: "approve", key: "sarah", daysLater: 16 },
   // Additive agent updates (filling an empty field) apply directly.
   { kind: "update", key: "elena", who: "agent", data: { birthday: "--03-07" }, daysLater: 17 },
+  // "Keep those lines": quotes appended to a saved article, so applied directly (additive).
+  {
+    kind: "update",
+    key: "orwell",
+    who: "agent",
+    data: {
+      quotes: [
+        { text: "The great enemy of clear language is insincerity." },
+        {
+          text: "What is above all needed is to let the meaning choose the word, and not the other way about.",
+          note: "Above my desk for editing days.",
+        },
+      ],
+    },
+    daysLater: 17,
+  },
+  {
+    kind: "update",
+    key: "trueFans",
+    who: "agent",
+    data: {
+      quotes: [
+        {
+          text: "If you have roughly a thousand of true fans like this (also known as super fans), you can make a living — if you are content to make a living but not a fortune.",
+          note: "Good antidote to chasing follower counts.",
+        },
+        { text: "You don’t need a million fans to justify producing something new." },
+      ],
+    },
+    daysLater: 17,
+  },
+  {
+    kind: "update",
+    key: "psychMoney",
+    who: "agent",
+    data: {
+      quotes: [
+        {
+          text: "Wealth, in fact, is what you don’t see.",
+          note: "For whenever someone's car or house makes me feel behind.",
+        },
+        {
+          text: "The line between bold and reckless is thinner than people think, and you cannot believe in risk without believing in luck, because they are two sides of the same coin.",
+        },
+      ],
+    },
+    daysLater: 17,
+  },
+  // The user's own notes, written in the dashboard.
+  {
+    kind: "update",
+    key: "tailEnd",
+    who: "user",
+    data: {
+      notes:
+        "Did the maths for my own parents and it was sobering. **Booking a trip home this spring** instead of waiting for the holidays.",
+    },
+    daysLater: 18,
+  },
+  {
+    kind: "update",
+    key: "checklist",
+    who: "user",
+    data: {
+      notes:
+        "Struck that the hard part in Michigan was stocking the right soap and drapes. Which boring steps in my own work deserve a checklist?",
+    },
+    daysLater: 18,
+  },
   // The user archives an old recipe.
   { kind: "archive", key: "banana", who: "user", daysLater: 18 },
   // Still waiting in the Pending Inbox:

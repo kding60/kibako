@@ -7,6 +7,7 @@ import { KeyValueBlock } from "./key-value";
 import { LinkPreviewBlock } from "./link-preview";
 import type { RefreshPreviewFn } from "./link-preview-controls";
 import { LinksBlock, linkItems } from "./links";
+import { ListBlock, listItems } from "./list";
 import { MarkdownBlock } from "./markdown";
 import { NumberedStepsBlock } from "./numbered-steps";
 import { SignalsBlock, signalsFor } from "./signals";
@@ -31,6 +32,8 @@ export function blockHasContent(
     case "tag_list":
     case "numbered_steps":
       return toStringList(getField(data, block.field)).length > 0;
+    case "list":
+      return listItems(getField(data, block.field), block).length > 0;
     case "checklist":
       return normalizeChecklist(getField(data, block.field), block).length > 0;
     case "timeline":
@@ -109,6 +112,8 @@ export function BlockRenderer({
       );
     case "numbered_steps":
       return <NumberedStepsBlock block={block} data={data} level={level} />;
+    case "list":
+      return <ListBlock block={block} data={data} level={level} />;
     case "timeline":
       return (
         <TimelineBlock

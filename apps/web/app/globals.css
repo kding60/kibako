@@ -369,30 +369,6 @@
   .prose-note code {
     font-size: 0.875em;
   }
-  /* The person's own notes (recipe tweaks, notes about someone): butter card stock ruled at the
-     text's own line height, so every line of handwriting-free text sits on a rule. */
-  .note-card {
-    --note-line: 1.75rem;
-    background-color: var(--tint-6);
-    background-image: repeating-linear-gradient(
-      to bottom,
-      transparent 0 calc(var(--note-line) - 1px),
-      color-mix(in oklch, var(--tint-6-ink) 16%, transparent) calc(var(--note-line) - 1px) var(--note-line)
-    );
-    background-position: 0 0.75rem;
-    color: var(--tint-6-ink);
-    line-height: var(--note-line);
-  }
-  .note-card .prose-note > * + * {
-    margin-top: 0;
-  }
-  .note-card .prose-note li + li {
-    margin-top: 0;
-  }
-  .note-card .prose-note li::marker,
-  .note-card .prose-note a {
-    color: currentColor;
-  }
   /* Keyboard keys in hints ("J next, K previous"): a small key cap in the paper's own colours. */
   kbd {
     display: inline-block;

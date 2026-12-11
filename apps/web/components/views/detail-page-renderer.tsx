@@ -1,6 +1,6 @@
 import { type DetailBlock, type DetailSpec, getField, type LinkPreviewView } from "@core/domain";
 import { cn } from "@/lib/utils";
-import { type CoverFace, creditSite, subtitleText } from "@/lib/view-utils/card";
+import { type CoverFace, capitalizesSubtitle, creditSite, subtitleText } from "@/lib/view-utils/card";
 import { scalarText } from "@/lib/view-utils/format";
 import type { Signal } from "@/lib/view-utils/signals";
 import { BlockRenderer, blockHasContent } from "./blocks";
@@ -69,6 +69,7 @@ export function DetailPageRenderer({
   const data = record.data;
   const title = scalarText(getField(data, config.header.title)) ?? record.title ?? "Untitled";
   const subtitle = subtitleText(data, config.header.subtitle);
+  const capitalize = capitalizesSubtitle(config.header.subtitle);
   const badges = (config.header.badges ?? []).map((ref) => ({ ref, value: getField(data, ref) }));
   const hasBadges = badges.some((b) => b.value !== undefined);
   const context = { createdAt: record.createdAt, now, timeZone };
@@ -81,6 +82,10 @@ export function DetailPageRenderer({
   const sidebar = config.layout === "two_column" ? keep(config.sidebar) : [];
   const twoColumn = main.length > 0 && sidebar.length > 0;
   const leads = config.sidebar_position === "start";
+  // A main column of prose only (markdown, ruled lists) is capped at the reading measure (62ch of
+  // body text, ~34rem): the grid gives it exactly that and the sidebar takes the rest, so there is
+  // no dead band before the divider on wide screens and the text is not squeezed at lg.
+  const proseMain = main.every((b) => b.type === "markdown" || b.type === "list");
   const followLabel =
     config.follow_along && main.some((b) => b.type === "numbered_steps")
       ? config.follow_along.label
@@ -216,7 +221,7 @@ export function DetailPageRenderer({
   ) : null;
   const coverSubtitle =
     cover && subtitle && subtitle.toLowerCase() !== cover.label?.toLowerCase() ? (
-      <p className="t-lead mt-2 first-letter:uppercase">{subtitle}</p>
+      <p className={cn("t-lead mt-2", capitalize && "first-letter:uppercase")}>{subtitle}</p>
     ) : null;
   const face = cover ? (
     // A recipe's cover slot (photo-first covers, 2026-12-07 round 2; breakpoints rounds 3-4): the
@@ -253,7 +258,9 @@ export function DetailPageRenderer({
       {leading ? <div className="shrink-0">{leading}</div> : null}
       <div className="min-w-0 flex-1">
         <h1 className="t-page break-words">{title}</h1>
-        {subtitle ? <p className="t-lead mt-1.5 first-letter:uppercase">{subtitle}</p> : null}
+        {subtitle ? (
+          <p className={cn("t-lead mt-1.5", capitalize && "first-letter:uppercase")}>{subtitle}</p>
+        ) : null}
         {chips}
       </div>
     </header>
@@ -312,7 +319,9 @@ export function DetailPageRenderer({
           twoColumn &&
             (leads
               ? "lg:grid-cols-[minmax(15rem,19rem)_minmax(0,1fr)]"
-              : "lg:grid-cols-[minmax(0,1fr)_minmax(17rem,22rem)]"),
+              : proseMain
+                ? "lg:grid-cols-[minmax(0,34rem)_minmax(16rem,1fr)]"
+                : "lg:grid-cols-[minmax(0,1fr)_minmax(17rem,22rem)]"),
         )}
       >
         {twoColumn ? (

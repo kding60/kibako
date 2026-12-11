@@ -41,17 +41,28 @@ export function initialsOf(text: string): string {
   return `${words[0]}${words.at(-1)}`;
 }
 
+/** Whether a subtitle's first letter is capitalised (the default; see `subtitleSchema`). */
+export function capitalizesSubtitle(spec: SubtitleSpec | undefined): boolean {
+  return typeof spec !== "object" || spec.capitalize !== false;
+}
+
+/** The subtitle's present parts, in order ("VP Engineering", "Acme"); empty when none is set. */
+export function subtitleParts(data: Record<string, unknown>, spec: SubtitleSpec | undefined): string[] {
+  if (spec === undefined) return [];
+  const fields = typeof spec === "string" ? [spec] : spec.fields;
+  return fields
+    .map((f) => scalarText(getField(data, f))?.trim())
+    .filter((p): p is string => p !== undefined && p !== "");
+}
+
 /** Subtitle text: one field, or the present parts of several joined by the separator. */
 export function subtitleText(
   data: Record<string, unknown>,
   spec: SubtitleSpec | undefined,
 ): string | undefined {
-  if (spec === undefined) return undefined;
-  if (typeof spec === "string") return scalarText(getField(data, spec));
-  const parts = spec.fields
-    .map((f) => scalarText(getField(data, f))?.trim())
-    .filter((p): p is string => p !== undefined && p !== "");
-  return parts.length > 0 ? parts.join(spec.separator) : undefined;
+  const parts = subtitleParts(data, spec);
+  if (parts.length === 0) return undefined;
+  return parts.join(typeof spec === "object" ? spec.separator : "");
 }
 
 /**

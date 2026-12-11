@@ -263,13 +263,26 @@ describe("demo link previews (spec 08 §8)", () => {
         where p.user_id = ${res.userId} order by 1`),
     );
     expect(rows.map((r) => [r.title, r.status, r.p_title, r.site, r.photo_state])).toEqual([
+      // Articles have no photo field, so their previews never look for one (photo_state "none").
+      ["1,000 True Fans", "ready", "1,000 True Fans", "The Technium", "none"],
       ["Kimchi Fried Rice", "ready", "Kimchi fried rice (Kimchi-bokkeumbap)", "Maangchi", "had_photo"],
+      [
+        "Politics and the English Language",
+        "ready",
+        "Politics and the English Language",
+        "The Orwell Foundation",
+        "none",
+      ],
       ["Pork Carnitas Tacos", "ready", "Crispy Pork Carnitas Tacos", "Bon Appétit", "had_photo"],
       ["Shakshuka", "ready", null, null, "had_photo"],
+      ["The Checklist", "ready", "The Checklist", "The New Yorker", "none"],
+      ["The Psychology of Money", "ready", "The Psychology of Money", "Collaborative Fund", "none"],
+      ["The Tail End", "ready", "The Tail End", "Wait But Why", "none"],
+      ["Unhappy Meals", "ready", "Unhappy Meals", "Michael Pollan", "none"],
       ["Weeknight Pad Thai", "ready", "Weeknight Pad Thai", "Serious Eats", "had_photo"],
     ]);
     for (const row of rows) expect(Object.keys(SEED_LINK_PAGES)).toContain(row.url);
-    expect(fetchPage).toHaveBeenCalledTimes(4);
+    expect(fetchPage).toHaveBeenCalledTimes(10);
     expect(fetchImage).not.toHaveBeenCalled();
     // Previews never write to the records: no system revisions in the demo.
     expect(
