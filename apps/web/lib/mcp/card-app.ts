@@ -244,7 +244,7 @@ export function recordCardApp(win: Window, post?: (msg: unknown) => void): CardA
           () => {
             approve.disabled = false;
             reject.disabled = false;
-            result.textContent = "Could not reach the server. Try again, or review it in the Inbox.";
+            result.textContent = "Could not reach the server. Try again, or review it in Suggestions.";
           },
         );
       };
@@ -252,12 +252,17 @@ export function recordCardApp(win: Window, post?: (msg: unknown) => void): CardA
       reject.addEventListener("click", () => decide("reject"));
       foot.appendChild(approve);
       foot.appendChild(reject);
-      foot.appendChild(link("Open in dashboard", str(model.url) || str(model.inbox_url), "btn btn-quiet"));
+      foot.appendChild(
+        link("Open in dashboard", str(model.url) || str(model.suggestions_url), "btn btn-quiet"),
+      );
     } else if (status === "pending") {
-      foot.appendChild(link("Review in Inbox", str(model.url) || str(model.inbox_url), "btn btn-primary"));
+      foot.appendChild(
+        link("Review suggestions", str(model.url) || str(model.suggestions_url), "btn btn-primary"),
+      );
     } else {
       foot.appendChild(link("Open in dashboard", str(model.url), "btn"));
-      if (pendingCount > 0) foot.appendChild(link("Review in Inbox", str(model.inbox_url), "btn btn-quiet"));
+      if (pendingCount > 0)
+        foot.appendChild(link("Review suggestions", str(model.suggestions_url), "btn btn-quiet"));
     }
     card.appendChild(foot);
     r.appendChild(card);

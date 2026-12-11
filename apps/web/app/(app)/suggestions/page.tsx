@@ -6,12 +6,12 @@ import Link from "next/link";
 import { ApproveAllButton } from "@/components/app/approve-all-button";
 import { DiffView } from "@/components/app/diff-view";
 import { EmptyState } from "@/components/app/empty-state";
-import { InboxKeys, QueueLink, ReviewHeading } from "@/components/app/inbox-desk";
-import { InboxItemActions } from "@/components/app/inbox-item";
 import { PackIcon } from "@/components/app/pack-icon";
 import { PageHeader } from "@/components/app/page-header";
 import { Provenance } from "@/components/app/provenance";
 import { RelativeTime } from "@/components/app/relative-time";
+import { InboxKeys, QueueLink, ReviewHeading } from "@/components/app/suggestions-desk";
+import { InboxItemActions } from "@/components/app/suggestions-item";
 import { buttonVariants } from "@/components/ui/button";
 import { RecordMark } from "@/components/views/record-mark";
 import { getServices } from "@/lib/server/container";
@@ -25,14 +25,14 @@ import { unwrap } from "@/lib/view-utils/result";
 import { fieldLabels, properties } from "@/lib/view-utils/schema-form";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Inbox" };
+export const metadata: Metadata = { title: "Suggestions" };
 
 const OPERATION_ICON = { create: FilePlusIcon, update: PencilLineIcon, archive: ArchiveIcon } as const;
 /** Short form for the queue ("New", "Edit", "Archive"); the review pane spells it out. */
 const OPERATION_SHORT = { create: "New", update: "Edit", archive: "Archive" } as const;
 
 function itemHref(id: string): string {
-  return `/inbox?item=${encodeURIComponent(id)}`;
+  return `/suggestions?item=${encodeURIComponent(id)}`;
 }
 
 /**
@@ -40,7 +40,7 @@ function itemHref(id: string): string {
  * reviewed. Selection is `?item=<id>` (links, so it works without JS and can be shared); after a
  * decision the desk moves to the next change. Oldest first, like "Approve all".
  */
-export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
+export default async function InboxPage({ searchParams }: PageProps<"/suggestions">) {
   const user = await requireUser();
   const services = getServices(user);
   const sp = await searchParams;
@@ -73,7 +73,7 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
     return (
       <div>
         <PageHeader
-          title="Inbox"
+          title="Suggestions"
           description="Changes your assistant suggested. Nothing here is saved until you approve it."
         />
         <EmptyState
@@ -254,7 +254,7 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
           sections={formSections}
           hints={packDef?.fieldHints}
           keywordFields={packDef?.keywordFields}
-          nextHref={after ? itemHref(after.id) : "/inbox"}
+          nextHref={after ? itemHref(after.id) : "/suggestions"}
         >
           {item.operation === "archive" ? (
             <p className="text-base">
@@ -285,7 +285,7 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
   return (
     <div>
       <PageHeader
-        title="Inbox"
+        title="Suggestions"
         count={items.length}
         countLabel={items.length === 1 ? "change" : "changes"}
         description="Changes your assistant suggested. Nothing here is saved until you approve it."

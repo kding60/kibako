@@ -71,11 +71,11 @@ export function InboxKeys({
 }) {
   const router = useRouter();
 
-  // Older links (and the chat card) point at /inbox#<id>: select that change.
+  // Older links (and the chat card) point at /suggestions#<id>: select that change.
   useEffect(() => {
     const hash = decodeURIComponent(window.location.hash.slice(1));
     if (hash && hash !== currentId && ids.includes(hash)) {
-      router.replace(`/inbox?item=${encodeURIComponent(hash)}`);
+      router.replace(`/suggestions?item=${encodeURIComponent(hash)}`);
     }
   }, [ids, currentId, router]);
 

@@ -45,7 +45,7 @@ export default async function SettingsPage() {
       <SettingsSection
         id="packs-heading"
         title="Packs"
-        description="Turn a pack off to stop your assistant writing to it; you can still browse and edit it here. Archiving always goes to your Inbox first."
+        description="Turn a pack off to stop your assistant writing to it; you can still browse and edit it here. Archiving always waits in Suggestions first."
         first
       >
         <ul className="divide-y divide-rule">
@@ -68,7 +68,7 @@ export default async function SettingsPage() {
       <SettingsSection
         id="approvals-heading"
         title="Approvals"
-        description="Where suggestions waiting in your Inbox can be approved."
+        description="Where suggestions can be approved."
       >
         <ChatApprovalsSetting enabled={settings.allowChatApprovals} />
       </SettingsSection>

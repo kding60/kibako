@@ -41,9 +41,9 @@ export function Sidebar({
           <HomeIcon aria-hidden className="size-4" />
           Home
         </NavLink>
-        <NavLink href="/inbox">
+        <NavLink href="/suggestions">
           <InboxIcon aria-hidden className="size-4" />
-          <span className="flex-1">Inbox</span>
+          <span className="flex-1">Suggestions</span>
           {pendingCount > 0 ? (
             <span className="tabular min-w-5 rounded-full bg-pending px-1.5 text-center font-semibold text-[0.75rem] text-pending-ink leading-5">
               {pendingCount}

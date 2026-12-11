@@ -186,9 +186,9 @@ const KEEPS = [
 const SAFETY = [
   {
     title: "Changes wait for you",
-    body: "Your assistant can add freely. When it wants to change or remove something you already have, the suggestion waits in your Inbox: you see exactly what would change, then approve, edit or reject it.",
+    body: "Your assistant can add freely. When it wants to change or remove something you already have, the suggestion waits for you in Suggestions: you see exactly what would change, then approve, edit or reject it.",
     shot: contentShot("inbox", 620, { width: 460, height: 275 }, "(min-width: 64rem) 42rem, 100vw"),
-    alt: "A suggested edit in the Inbox: a person's location from Berlin to Lisbon, the old value struck through, with Approve, Edit and approve, and Reject.",
+    alt: "A suggested edit in Suggestions: a person's location from Berlin to Lisbon, the old value struck through, with Approve, Edit and approve, and Reject.",
   },
   {
     title: "Every change can be undone",

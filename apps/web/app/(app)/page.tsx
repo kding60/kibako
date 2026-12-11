@@ -114,15 +114,15 @@ export default async function HomePage() {
               <h2 id="waiting-heading" className="t-section">
                 {pending} {pending === 1 ? "change is" : "changes are"} waiting for your review
               </h2>
-              <Link href="/inbox" className={buttonVariants({ variant: "outline", size: "sm" })}>
-                Review in Inbox
+              <Link href="/suggestions" className={buttonVariants({ variant: "outline", size: "sm" })}>
+                Review suggestions
               </Link>
             </div>
             <ul className="border-pending/25 border-t">
               {waiting.map((item) => (
                 <li key={item.id} className="border-pending/20 border-b last:border-b-0">
                   <Link
-                    href={`/inbox?item=${encodeURIComponent(item.id)}`}
+                    href={`/suggestions?item=${encodeURIComponent(item.id)}`}
                     className="flex items-baseline gap-3 px-5 py-3 outline-none transition-colors last:rounded-b-lg hover:bg-pending/8 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:py-2.5"
                   >
                     <span className="min-w-0 flex-1 sm:truncate">
@@ -139,7 +139,7 @@ export default async function HomePage() {
             </ul>
             {pending > waiting.length ? (
               <p className="border-pending/20 border-t px-5 py-2.5 text-xs">
-                and {pending - waiting.length} more in the Inbox
+                and {pending - waiting.length} more in Suggestions
               </p>
             ) : null}
           </section>

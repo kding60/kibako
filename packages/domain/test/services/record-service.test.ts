@@ -102,8 +102,8 @@ describe("RecordService.upsert — create", () => {
     const res = value(await t.records.upsert(ALICE, agent, { packType: "drafts", data: { title: "Idea" } }));
     expect(res).toMatchObject({ recordId, status: "pending", pendingChangeId: expect.any(String) });
     expect(res.revisionId).toBeUndefined();
-    expect(res.url).toBe(`https://app.test/inbox#${res.pendingChangeId}`);
-    expect(res.receipt).toContain("Staged for review in Pending Inbox: https://app.test/inbox#");
+    expect(res.url).toBe(`https://app.test/suggestions#${res.pendingChangeId}`);
+    expect(res.receipt).toContain("Staged for review in Suggestions: https://app.test/suggestions#");
     expect(res.receipt).toContain(res.pendingChangeId);
     expect(res.receipt.split("\n")).toHaveLength(2);
     await t.as(ALICE, async (r) => {

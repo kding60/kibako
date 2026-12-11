@@ -58,11 +58,11 @@ Production values and which ones are secrets: [deploying.md](deploying.md#enviro
 
 ## Demo data
 
-`pnpm db:seed` creates one account with 15 people and 15 recipes, written through the real services over a simulated three weeks: agent captures, dashboard edits, Inbox approvals, an archive, and 4 changes still waiting in the Pending Inbox.
+`pnpm db:seed` creates one account with 15 people and 15 recipes, written through the real services over a simulated three weeks: agent captures, dashboard edits, approvals in Suggestions, an archive, and 4 changes still waiting in Suggestions.
 
 - It never runs automatically (not on `db:dev`, `db:migrate` or app start), and it is idempotent: if the email already exists it changes nothing.
 - When the demo set changes, `pnpm db:seed --reset` refreshes the demo account, deleting its stored photos first. To start over completely, stop `db:dev`, delete `.data/pglite`, restart it and seed again.
-- **Photos.** Every demo recipe has a photo of the dish, except the one an assistant suggested that is still in the Inbox. The seed uploads the bundled JPEGs (`packages/db/scripts/seed/photos/`, public domain, CC0 or CC BY from Wikimedia Commons; credits and per-file licences in [CREDITS.md](../packages/db/scripts/seed/photos/CREDITS.md); which recipe gets which in `packages/db/scripts/seed/recipe-photos.ts`) through the same pipeline as a dashboard upload, into the configured photo store.
+- **Photos.** Every demo recipe has a photo of the dish, except the one an assistant suggested that is still waiting in Suggestions. The seed uploads the bundled JPEGs (`packages/db/scripts/seed/photos/`, public domain, CC0 or CC BY from Wikimedia Commons; credits and per-file licences in [CREDITS.md](../packages/db/scripts/seed/photos/CREDITS.md); which recipe gets which in `packages/db/scripts/seed/recipe-photos.ts`) through the same pipeline as a dashboard upload, into the configured photo store.
 - **Link previews.** Four recipes link to real recipe sites. Their previews come from bundled pages (`packages/db/scripts/seed/link-pages/`), so seeding never uses the network. The preview text in those pages is illustrative, written for this demo, not copied from the sites (the real pages say something else). Shakshuka's page declares nothing, which shows the plain-link fallback.
 - **Environment.** The seed reads `DATABASE_URL`, `DATABASE_URL_MIGRATIONS`, `APP_URL` and the media variables from the shell, falling back to `apps/web/.env.local`. `SEED_EMAIL`, `SEED_PASSWORD` and `SEED_NAME` override the defaults. Against Neon, `SEED_PASSWORD` (12+ characters) is required, since a public default password would let anyone in.
 
@@ -84,7 +84,7 @@ Tests never use the network: the link fetcher takes injected DNS and transport. 
 
 `pnpm e2e` runs a Playwright smoke test that is not part of `check`. One-time setup: `pnpm --filter @app/web exec playwright install chromium`.
 
-It starts its own stack and never touches a running dev setup: `db:dev` on a scratch PGlite dir and port 5434, then `next build && next start -p 3210` into a separate build folder (`.next-e2e`). It then runs the user journey: sign-up, real MCP OAuth and tools, edit and undo, Inbox approval, checklist scaling, settings, the MCP Apps card, and light, dark and mobile screenshots (`E2E_SCREENSHOT_DIR`, default `apps/web/test-results/screens`). It fails on any browser console error.
+It starts its own stack and never touches a running dev setup: `db:dev` on a scratch PGlite dir and port 5434, then `next build && next start -p 3210` into a separate build folder (`.next-e2e`). It then runs the user journey: sign-up, real MCP OAuth and tools, edit and undo, approving a suggestion, checklist scaling, settings, the MCP Apps card, and light, dark and mobile screenshots (`E2E_SCREENSHOT_DIR`, default `apps/web/test-results/screens`). It fails on any browser console error.
 
 ### Screenshots of the running app
 

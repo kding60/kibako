@@ -3,8 +3,8 @@
 import { fixtures, recipesPack, relationshipsPack } from "@core/packs";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { InboxKeys } from "@/components/app/inbox-desk";
-import { InboxItemActions } from "@/components/app/inbox-item";
+import { InboxKeys } from "@/components/app/suggestions-desk";
+import { InboxItemActions } from "@/components/app/suggestions-item";
 import { CollectionRenderer } from "@/components/views/collection-renderer";
 import { DetailPageRenderer } from "@/components/views/detail-page-renderer";
 import { byLetter, indexLetter } from "@/components/views/sectioned-cards-view";
@@ -164,15 +164,20 @@ describe("Inbox review desk: keyboard shortcuts", () => {
   });
 
   const keys = (
-    <InboxKeys prevHref="/inbox?item=a" nextHref="/inbox?item=c" ids={["a", "b", "c"]} currentId="b" />
+    <InboxKeys
+      prevHref="/suggestions?item=a"
+      nextHref="/suggestions?item=c"
+      ids={["a", "b", "c"]}
+      currentId="b"
+    />
   );
 
   it("j / k move to the next / previous change", () => {
     render(keys);
     fireEvent.keyDown(window, { key: "j" });
-    expect(router.push).toHaveBeenLastCalledWith("/inbox?item=c");
+    expect(router.push).toHaveBeenLastCalledWith("/suggestions?item=c");
     fireEvent.keyDown(window, { key: "k" });
-    expect(router.push).toHaveBeenLastCalledWith("/inbox?item=a");
+    expect(router.push).toHaveBeenLastCalledWith("/suggestions?item=a");
   });
 
   it("a / r press the change's own Approve / Reject buttons", () => {
@@ -215,10 +220,10 @@ describe("Inbox review desk: keyboard shortcuts", () => {
     expect(router.push).not.toHaveBeenCalled();
   });
 
-  it("selects the change named by an older /inbox#<id> link", () => {
+  it("selects the change named by an older /suggestions#<id> link", () => {
     window.location.hash = "#c";
     render(keys);
-    expect(router.replace).toHaveBeenCalledWith("/inbox?item=c");
+    expect(router.replace).toHaveBeenCalledWith("/suggestions?item=c");
     window.location.hash = "";
   });
 
@@ -228,7 +233,7 @@ describe("Inbox review desk: keyboard shortcuts", () => {
       <InboxItemActions
         item={{ id: "b", operation: "update", title: "Marcus", currentData: {}, proposedData: {} }}
         schema={null}
-        nextHref="/inbox?item=c"
+        nextHref="/suggestions?item=c"
       >
         <p>diff</p>
       </InboxItemActions>,
@@ -236,7 +241,9 @@ describe("Inbox review desk: keyboard shortcuts", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     });
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/inbox?item=c", { scroll: false }));
+    await waitFor(() =>
+      expect(router.replace).toHaveBeenCalledWith("/suggestions?item=c", { scroll: false }),
+    );
   });
 });
 

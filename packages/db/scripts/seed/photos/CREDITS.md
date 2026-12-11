@@ -23,4 +23,4 @@ Which recipe gets which file: `packages/db/scripts/seed/recipe-photos.ts`. To sw
 
 Licences: [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
-No photo: Paella Valenciana, the recipe an assistant suggested that is still waiting in the Inbox. Assistants never set a photo, so it shows the cover's tint and dish icon if you approve it.
+No photo: Paella Valenciana, the recipe an assistant suggested that is still waiting in Suggestions. Assistants never set a photo, so it shows the cover's tint and dish icon if you approve it.

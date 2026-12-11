@@ -87,7 +87,7 @@ describe("serviceErrorResult", () => {
     [{ code: "NOT_FOUND", id: "r1" }, /No record with id r1/, { id: "r1" }],
     [
       { code: "NOT_FOUND", id: "r1", pendingChanges: [{ id: "p1", operation: "create" }] },
-      /still pending in the Inbox, waiting for the user's approval \(create p1\)/,
+      /still waiting for the user's approval in Suggestions \(create p1\)/,
       { pending_change_id: "p1", pending_changes: [{ id: "p1", operation: "create" }] },
     ],
     [

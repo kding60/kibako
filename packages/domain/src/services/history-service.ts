@@ -321,7 +321,7 @@ export class HistoryService {
         reason: "non_additive_update",
       });
     }
-    const url = this.urls.inbox(pending.id);
+    const url = this.urls.suggestions(pending.id);
     return {
       recordId: record.id,
       revertedRevisionId: target.id,

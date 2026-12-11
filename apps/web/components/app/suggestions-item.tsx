@@ -10,8 +10,8 @@ import type { ActionError } from "@/lib/actions/result";
 import type { FormSectionModel } from "@/lib/view-utils/form-layout";
 import { type SchemaNode, topLevelMergePatch } from "@/lib/view-utils/schema-form";
 import { useDemo } from "./demo";
-import { arriveFocused } from "./inbox-desk";
 import { SchemaForm } from "./schema-form";
+import { arriveFocused } from "./suggestions-desk";
 
 export interface InboxItemData {
   id: string;

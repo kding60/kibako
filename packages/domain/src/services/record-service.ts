@@ -385,7 +385,7 @@ export class RecordService {
         if (!isUser(actor)) {
           // Idempotent: an archive already waiting for this record is returned instead of duplicated.
           const pending = await stageArchive(repos, actor, record, pack.version);
-          const url = this.urls.inbox(pending.id);
+          const url = this.urls.suggestions(pending.id);
           return ok({
             recordId: id,
             status: "pending" as const,
@@ -529,7 +529,7 @@ export class RecordService {
       schemaVersion: pack.version,
       reason: mode.reason ?? "capture_mode_suggest",
     });
-    const url = this.urls.inbox(pending.id);
+    const url = this.urls.suggestions(pending.id);
     return {
       recordId: id,
       status: "pending",
@@ -623,7 +623,7 @@ export class RecordService {
       schemaVersion: pack.version,
       reason: mode.reason ?? "capture_mode_suggest",
     });
-    const url = this.urls.inbox(pending.id);
+    const url = this.urls.suggestions(pending.id);
     return {
       recordId: record.id,
       status: "pending",

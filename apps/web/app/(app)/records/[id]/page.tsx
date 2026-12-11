@@ -97,7 +97,7 @@ export default async function RecordPage({ params }: PageProps<"/records/[id]">)
     <div>
       {pendingCount > 0 ? (
         <Link
-          href={`/inbox?item=${encodeURIComponent(record.pendingChanges[0]?.id ?? "")}`}
+          href={`/suggestions?item=${encodeURIComponent(record.pendingChanges[0]?.id ?? "")}`}
           className="mb-7 flex items-center gap-3 rounded-md border border-pending/35 bg-pending-surface px-4 py-2.5 text-pending-foreground outline-none transition-colors hover:border-pending focus-visible:ring-2 focus-visible:ring-ring"
         >
           <InboxIcon aria-hidden className="size-4 shrink-0" />

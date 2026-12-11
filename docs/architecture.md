@@ -74,7 +74,7 @@ Every write, from the assistant or from you, goes through the same domain servic
 
 1. **Validation Gate.** The data is checked against the pack's strict schema. Errors carry JSON Pointers and plain messages the model can fix and retry. An update is a JSON Merge Patch applied to the current data, and the merged result is validated (ADR-7).
 2. **Duplicate guard.** A create that matches an existing record's identity fields is refused with the candidate's id, unless the agent says it is a different record (ADR-9).
-3. **Write policy.** Each pack has a capture mode (save right away, ask first, or only when you explicitly ask), which you can change in Settings. The stricter of your setting and the agent's request wins. "Add freely, never destroy": an agent update that overwrites or removes data, every agent archive, and risky agent reverts always wait in the **Pending Inbox**. Your own edits in the dashboard apply directly (ADR-8).
+3. **Write policy.** Each pack has a capture mode (save right away, ask first, or only when you explicitly ask), which you can change in Settings. The stricter of your setting and the agent's request wins. "Add freely, never destroy": an agent update that overwrites or removes data, every agent archive, and risky agent reverts always wait in **Suggestions** for your approval. Your own edits in the dashboard apply directly (ADR-8).
 4. **Revisions.** Every applied change writes a revision with the actor (you, the agent and its client name, or the system), the operation, and the data before and after. Undo reverts a revision, and the revert is itself a revision, so undo is undoable (ADR-6).
 
 See spec 03.
@@ -90,7 +90,7 @@ Six model-visible tools (spec 04):
 | `get_record` | One record |
 | `upsert_record` | Create, or update with a merge patch; returns the revision id |
 | `delete_record` | Archive (always staged for your approval) |
-| `revert_record` | Undo a revision; an agent's revert applies directly only when it undoes the latest change and leaves the record active, otherwise it waits in the Inbox (your own reverts always apply) |
+| `revert_record` | Undo a revision; an agent's revert applies directly only when it undoes the latest change and leaves the record active, otherwise it waits in Suggestions (your own reverts always apply) |
 
 Plus `resolve_pending`, which is **app-only**: it is listed only to MCP Apps clients, never to the model, and only if you turned on "Allow approving suggestions from chat" in Settings (off by default). The server cannot prove a human clicked, so the service re-checks that setting on every call and records such approvals as "Approved in chat (client)" (ADR-13).
 
