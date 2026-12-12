@@ -23,6 +23,8 @@ export interface DetailPageRendererProps {
   meta?: React.ReactNode;
   /** Closing line under the blocks (who last changed the record, and when). */
   footer?: React.ReactNode;
+  /** Links between records ("Connected"), above the footer. */
+  connections?: React.ReactNode;
   /** Visual anchor left of the title (e.g. the card's avatar). Ignored when `cover` is given. */
   leading?: React.ReactNode;
   /** The card's cover: the page opens with it as a hero band (photo or tint), the title under it. */
@@ -68,6 +70,7 @@ export function DetailPageRenderer({
   timeZone,
   linkPreview,
   headerCover,
+  connections,
 }: DetailPageRendererProps) {
   const data = record.data;
   const title = scalarText(getField(data, config.header.title)) ?? record.title ?? "Untitled";
@@ -354,6 +357,7 @@ export function DetailPageRenderer({
           {blocks(trailing)}
         </div>
       ) : null}
+      {connections}
       {previewWaiting ? <LinkPreviewPoller active /> : null}
       {footer ? (
         <footer className="mt-12 border-rule border-t pt-4 text-muted-foreground text-xs">{footer}</footer>

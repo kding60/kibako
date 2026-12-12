@@ -1,4 +1,5 @@
 // Starter packs' form layouts (forms redesign, 2026-12-07).
+import { RELATED_FIELD } from "@core/domain";
 import { describe, expect, it } from "vitest";
 import { defaultPacks } from "../src/index.ts";
 
@@ -12,12 +13,15 @@ describe("form layouts", () => {
       const named = [...(form?.sections.flatMap((s) => s.fields) ?? []), ...(form?.hidden ?? [])].map((f) =>
         f.slice("data.".length),
       );
-      expect([...named].sort()).toEqual(Object.keys(pack.schema.shape).sort());
+      // Links between records are edited on the record page, never in the form.
+      const fields = Object.keys(pack.schema.shape).filter((k) => k !== RELATED_FIELD);
+      expect([...named].sort()).toEqual(fields.sort());
       expect(new Set(named).size).toBe(named.length);
       const essential = new Set(
         form?.sections.filter((s) => s.essential).flatMap((s) => s.fields.map((f) => f.slice(5))) ?? [],
       );
       for (const [key, field] of Object.entries(pack.schema.shape)) {
+        if (key === RELATED_FIELD) continue;
         if (!field.safeParse(undefined).success) expect(essential, key).toContain(key);
       }
     },

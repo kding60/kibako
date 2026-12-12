@@ -71,14 +71,17 @@ export {
 } from "./pending-service.ts";
 export { notifyingUnitOfWork, type RecordWrittenListener } from "./post-commit.ts";
 export { formatReceipt, type ReceiptInput } from "./receipt.ts";
+export { RELATED_HINT } from "./record-links.ts";
 export {
   type ArchiveResult,
+  type LinkingRecord,
   type ListInput,
   type PackListing,
   type PackSchema,
   type RecordDetail,
   RecordService,
   type RecordSummary,
+  type RelatedRecord,
   type RestoreResult,
   type SearchHit,
   type SearchInput,

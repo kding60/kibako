@@ -137,6 +137,33 @@ describe("seedDemo", () => {
     expect(kinds.filter((k) => k === "friend" || k === "family").length).toBeGreaterThan(kinds.length / 2);
   });
 
+  it("links records across packs, and the link index matches every record's data", async () => {
+    await seed();
+    const linked = rowsOf<{ title: string; n: number | string }>(
+      await t.ownerDb.execute(sql`
+        select r.data->>'name' as title, count(*) as n from record_links l
+        join records r on r.id = l.to_record_id group by 1 order by 1`),
+    );
+    expect(linked.map((r) => [r.title, Number(r.n)])).toEqual(
+      expect.arrayContaining([
+        ["Mum", 2],
+        ["Sam Rivera", 2],
+      ]),
+    );
+    // The index is derived from data: no record names a link the index lacks, and vice versa.
+    const drift = await count(sql`
+      select count(*) as n from (
+        (select r.id, (x->>'record_id')::uuid as to_id from records r,
+           jsonb_array_elements(coalesce(r.data->'related', '[]'::jsonb)) x
+         except select from_record_id, to_record_id from record_links)
+        union all
+        (select from_record_id, to_record_id from record_links
+         except select r.id, (x->>'record_id')::uuid from records r,
+           jsonb_array_elements(coalesce(r.data->'related', '[]'::jsonb)) x)
+      ) d`);
+    expect(drift).toBe(0);
+  });
+
   it("is idempotent: a second run with the same email changes nothing", async () => {
     const first = await seed();
     const records = await count(sql`select count(*) as n from records`);

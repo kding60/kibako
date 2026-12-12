@@ -12,7 +12,7 @@ import {
 } from "@core/domain";
 import { and, desc, eq, getTableColumns, inArray, type SQL, sql } from "drizzle-orm";
 import { constraintOf, sqlStateOf } from "../errors.ts";
-import { records } from "../schema/app.ts";
+import { recordLinks, records } from "../schema/app.ts";
 import { decodeCursor, encodeCursor } from "./cursor.ts";
 import { toRecordEntity } from "./mappers.ts";
 import type { TenantScope } from "./scope.ts";
@@ -51,6 +51,16 @@ export class DrizzleRecordRepo implements RecordRepo {
       .where(and(this.mine, eq(records.id, id)))
       .for("update");
     return rows[0] ? toRecordEntity(rows[0]) : null;
+  }
+
+  async findByIds(ids: readonly string[]): Promise<RecordEntity[]> {
+    const valid = [...new Set(ids.filter(isUuid))];
+    if (valid.length === 0) return [];
+    const rows = await this.scope.tx
+      .select()
+      .from(records)
+      .where(and(this.mine, inArray(records.id, valid)));
+    return rows.map(toRecordEntity);
   }
 
   async findByIdentity(packType: string, fields: Record<string, string>): Promise<RecordEntity[]> {
@@ -131,6 +141,13 @@ export class DrizzleRecordRepo implements RecordRepo {
     if (q.packType !== undefined) conds.push(eq(records.packType, q.packType));
     const contains = containment(q.filters);
     if (contains) conds.push(contains);
+    if (q.linkedTo !== undefined) {
+      if (!isUuid(q.linkedTo)) return [];
+      // Probes record_links' primary key (user_id, from_record_id, …) per candidate row.
+      conds.push(
+        sql`exists (select 1 from ${recordLinks} where ${recordLinks.userId} = ${this.scope.userId} and ${recordLinks.fromRecordId} = ${records.id} and ${recordLinks.toRecordId} = ${q.linkedTo})`,
+      );
+    }
 
     let score: SQL<number> = sql<number>`0::float8`;
     const text = q.text?.trim() ?? "";

@@ -104,6 +104,8 @@ const CALLS: Record<string, () => unknown[]> = {
 const EXEMPT: Record<string, string> = {
   "auth.signOutAction": "ends the caller's own session; no tenant data",
   "demo.exitDemoAction": "ends the caller's own demo session; no tenant data",
+  "records.findLinkCandidatesAction":
+    "a read (search for the link picker); the services refuse any write anyway",
 };
 
 /** Every .ts/.tsx file under the given folders of the app. */

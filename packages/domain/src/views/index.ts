@@ -24,6 +24,20 @@ export {
 } from "./photo.ts";
 export { projectForCollection } from "./project.ts";
 export { collectFieldRefs, collectFieldRefUses, type FieldRefUse } from "./refs.ts";
+export {
+  collectRecordRefs,
+  diffLinks,
+  type LinkKey,
+  linkKeysOf,
+  MAX_RELATED,
+  MAX_RELATED_NOTE,
+  RECORD_ID_PATTERN,
+  RECORD_REF_KEY,
+  RELATED_FIELD,
+  type RecordRef,
+  recordRefSchema,
+  relatedSchema,
+} from "./related.ts";
 export * from "./schema.ts";
 export {
   collectHighlights,

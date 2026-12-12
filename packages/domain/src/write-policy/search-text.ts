@@ -1,5 +1,6 @@
 // Lexical search text for records.search_text (spec 03 §3).
 import { isPlainObject } from "../json.ts";
+import { RECORD_REF_KEY } from "../views/related.ts";
 
 export const MAX_SEARCH_TEXT_LENGTH = 20_000;
 
@@ -12,11 +13,12 @@ function collect(value: unknown, out: string[]): void {
   } else if (Array.isArray(value)) {
     for (const item of value) collect(item, out);
   } else if (isPlainObject(value)) {
-    for (const item of Object.values(value)) collect(item, out);
+    // Record ids are not words anyone searches for; a link's note is.
+    for (const [key, item] of Object.entries(value)) if (key !== RECORD_REF_KEY) collect(item, out);
   }
 }
 
-/** All string leaves and numbers, depth-first in key order, joined with spaces; capped at 20k chars. */
+/** All string leaves and numbers (record ids excepted), depth-first in key order, joined with spaces; capped at 20k chars. */
 export function flattenSearchText(data: unknown): string {
   const parts: string[] = [];
   collect(data, parts);

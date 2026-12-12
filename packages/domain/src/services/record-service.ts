@@ -15,10 +15,12 @@ import type {
 import type { GateError } from "../validation/validate-record.ts";
 import { validateRecord } from "../validation/validate-record.ts";
 import { fieldRefSegments } from "../views/get-field.ts";
+import { collectRecordRefs, RECORD_ID_PATTERN } from "../views/related.ts";
 import { effectiveCaptureMode, type RequestedMode } from "../write-policy/capture-mode.ts";
 import { prepareUpdate } from "../write-policy/prepare-update.ts";
 import { assertAgentLeavesPhotos } from "./media-refs.ts";
 import { formatReceipt } from "./receipt.ts";
+import { assertRelatedTargets } from "./record-links.ts";
 import { err, ok, type Result, type RevisionSummary } from "./result.ts";
 import {
   assertAgentMayWrite,
@@ -86,11 +88,35 @@ export interface RecordSummary {
   updatedAt: Date;
 }
 
+/** A record this one links to (its `related` list, in order), resolved for display. */
+export interface RelatedRecord {
+  id: string;
+  packType: string;
+  title: string;
+  /** An archived record stays linked; the page shows it muted. */
+  status: RecordStatus;
+  note: string | null;
+}
+
+/** A record linking to this one ("Linked from"): always active. */
+export interface LinkingRecord {
+  id: string;
+  packType: string;
+  title: string;
+  /** The linking record's note about this one, if it wrote one. */
+  note: string | null;
+  linkedAt: Date;
+}
+
 export interface RecordDetail extends RecordSummary {
   /** Changes for this record still waiting in the Pending Inbox, oldest first. */
   pendingChanges: PendingChangeEntity[];
   /** Last 5 revisions, newest first. */
   recentRevisions: RevisionSummary[];
+  /** The records this one links to, in its own order (unknown ids are left out). */
+  related: RelatedRecord[];
+  /** Active records linking to this one, newest link first; `truncated` when there are more. */
+  linkedFrom: { items: LinkingRecord[]; truncated: boolean };
 }
 
 export interface SearchInput {
@@ -103,6 +129,8 @@ export interface SearchInput {
   /** 1..50, default 20. */
   limit?: number;
   includeArchived?: boolean;
+  /** Only records that link to this record id. */
+  linkedTo?: string;
 }
 
 export interface SearchHit extends RecordSummary {
@@ -219,15 +247,34 @@ export class RecordService {
         const record = await repos.records.findById(id);
         if (!record) return err(await notFound(repos, id));
         const pack = requirePack(this.deps.packs, record.packType);
-        const [pendingChanges, revisions] = await Promise.all([
+        const summary = this.summary(pack, record);
+        const refs = collectRecordRefs(summary.data);
+        const [pendingChanges, revisions, targets, inbound] = await Promise.all([
           repos.pending.listPendingForRecord(id),
           repos.revisions.listForRecord(id, 5),
+          refs.length > 0 ? repos.records.findByIds(refs.map((r) => r.recordId)) : Promise.resolve([]),
+          repos.links.listInbound(record.id),
         ]);
         const reverted = await revertedRefs(repos, revisions);
+        const byId = new Map(targets.map((t) => [t.id, t] as const));
         return ok({
-          ...this.summary(pack, record),
+          ...summary,
           pendingChanges,
           recentRevisions: revisions.map((r) => summarizeRevision(r, reverted)),
+          related: refs.flatMap((ref) => {
+            const target = byId.get(ref.recordId);
+            if (!target) return [];
+            const { id: tid, packType, title, status } = this.summaryOf(target);
+            return [{ id: tid, packType, title, status, note: ref.note }];
+          }),
+          linkedFrom: {
+            items: inbound.items.map(({ record: source, linkedAt }) => {
+              const s = this.summaryOf(source);
+              const note = collectRecordRefs(s.data).find((r) => r.recordId === record.id)?.note ?? null;
+              return { id: s.id, packType: s.packType, title: s.title, note, linkedAt };
+            }),
+            truncated: inbound.truncated,
+          },
         });
       }),
     );
@@ -309,6 +356,14 @@ export class RecordService {
           ),
         );
       }
+      if (input.linkedTo !== undefined && !RECORD_ID_PATTERN.test(input.linkedTo)) {
+        return err(
+          validationFailed(
+            [{ path: "/linked_to", code: "invalid_format", message: "linked_to must be a record id." }],
+            "Pass the id of a record, from search_records or get_record.",
+          ),
+        );
+      }
       const text = (input.query ?? input.semanticQuery ?? "").trim();
       const rows = await this.deps.uow.forTenant(userId, (r) =>
         r.records.search({
@@ -317,13 +372,11 @@ export class RecordService {
           filters: input.filters && Object.keys(input.filters).length > 0 ? input.filters : undefined,
           text: text === "" ? undefined : text,
           limit: input.limit,
+          ...(input.linkedTo !== undefined ? { linkedTo: input.linkedTo } : {}),
         }),
       );
       return ok({
-        records: rows.map(({ score, ...rec }) => {
-          const recPack = packs.get(rec.packType);
-          return recPack ? { ...this.summary(recPack, rec), score } : { ...rawSummary(rec), score }; // a pack removed from the registry: show stored data as-is
-        }),
+        records: rows.map(({ score, ...rec }) => ({ ...this.summaryOf(rec), score })),
       });
     });
   }
@@ -483,6 +536,12 @@ export class RecordService {
 
   // ---------------------------------------------------------------- internals
 
+  /** Summary of a record of any pack; a pack removed from the registry shows its stored data as-is. */
+  private summaryOf(record: RecordEntity): RecordSummary {
+    const pack = this.deps.packs.get(record.packType);
+    return pack ? this.summary(pack, record) : rawSummary(record);
+  }
+
   private summary(pack: PackDefinition, record: RecordEntity): RecordSummary {
     const data = readData(pack, record);
     return {
@@ -504,6 +563,7 @@ export class RecordService {
     if (!gate.ok) return fail(validationFailed(gate.errors, gate.hint));
     const data = gate.data;
     if (!isUser(actor)) assertAgentLeavesPhotos(null, data);
+    await assertRelatedTargets(repos, null, null, data);
     if (!input.allowDuplicate) {
       const identity = identityOf(pack, data);
       if (identity) {
@@ -592,6 +652,7 @@ export class RecordService {
     const prepared = prepareUpdate(pack, record, patch);
     if (!prepared.ok) return fail(validationFailed(prepared.errors, prepared.hint));
     if (!isUser(actor)) assertAgentLeavesPhotos(prepared.previous, prepared.next);
+    await assertRelatedTargets(repos, record.id, prepared.previous, prepared.next);
     const title = titleOf(pack, prepared.next, record.id);
     if (!prepared.changed) {
       return {

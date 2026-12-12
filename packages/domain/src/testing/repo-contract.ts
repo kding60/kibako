@@ -1212,6 +1212,7 @@ export function repoContractTests(name: string, makeUow: () => Promise<RepoContr
           revisionsForRecord: { default: 50, max: 500 },
           revisionsRecent: { default: 20, max: 200 },
           pendingList: { default: 50, max: 200 },
+          inboundLinks: { default: 20, max: 100 },
         });
       });
     });
@@ -1293,6 +1294,99 @@ export function repoContractTests(name: string, makeUow: () => Promise<RepoContr
         await expect(as(bob, (r) => r.covers.put(uuid(), found))).rejects.toThrow();
         expect(await as(bob, (r) => r.covers.find(rec.id))).toBeNull();
         expect(await as(bob, (r) => r.covers.listFor([rec.id]))).toEqual([]);
+      });
+    });
+
+    describe("record links (2026-12-11)", () => {
+      const t0 = new Date("2026-04-01T10:00:00.000Z");
+      const t1 = new Date("2026-04-02T10:00:00.000Z");
+      const rel = (toRecordId: string) => ({ path: "/related", toRecordId });
+
+      it("findByIds returns this tenant's records once each, any status, skipping unknown and malformed ids", async () => {
+        const a = await as(alice, (r) => insertRecord(r, { name: "A" }));
+        const b = await as(alice, (r) => insertRecord(r, { name: "B" }));
+        await as(alice, (r) => r.records.update(b.id, { status: "archived" }));
+        const theirs = await as(bob, (r) => insertRecord(r, { name: "Theirs" }));
+        const found = await as(alice, (r) =>
+          r.records.findByIds([a.id, b.id, a.id, theirs.id, uuid(), "nope"]),
+        );
+        expect(found.map((x) => x.id).sort()).toEqual([a.id, b.id].sort());
+        expect(found.find((x) => x.id === b.id)?.status).toBe("archived");
+        expect(await as(alice, (r) => r.records.findByIds([]))).toEqual([]);
+      });
+
+      it("add is idempotent; listFrom and remove work per (path, target)", async () => {
+        const [from, x, y] = await as(alice, async (r) => [
+          await insertRecord(r, { name: "From" }),
+          await insertRecord(r, { name: "X" }),
+          await insertRecord(r, { name: "Y" }),
+        ]);
+        await as(alice, (r) => r.links.add(from.id, [rel(x.id), rel(y.id)], t0));
+        await as(alice, (r) => r.links.add(from.id, [rel(x.id)], t1));
+        const listed = await as(alice, (r) => r.links.listFrom(from.id));
+        expect(listed.map((l) => l.toRecordId).sort()).toEqual([x.id, y.id].sort());
+        expect(listed.find((l) => l.toRecordId === x.id)).toMatchObject({
+          fromRecordId: from.id,
+          path: "/related",
+          createdAt: t0,
+        });
+        await as(alice, (r) => r.links.remove(from.id, [rel(x.id), rel(uuid())]));
+        expect((await as(alice, (r) => r.links.listFrom(from.id))).map((l) => l.toRecordId)).toEqual([y.id]);
+      });
+
+      it("listInbound: active sources only, newest link first, limited with truncated", async () => {
+        const [to, s1, s2, s3] = await as(alice, async (r) => [
+          await insertRecord(r, { name: "To" }),
+          await insertRecord(r, { name: "S1" }),
+          await insertRecord(r, { name: "S2" }),
+          await insertRecord(r, { name: "S3" }),
+        ]);
+        await as(alice, async (r) => {
+          await r.links.add(s1.id, [rel(to.id)], t0);
+          await r.links.add(s2.id, [rel(to.id)], t1);
+          await r.links.add(s3.id, [rel(to.id)], t1);
+          await r.records.update(s3.id, { status: "archived" });
+        });
+        const all = await as(alice, (r) => r.links.listInbound(to.id));
+        expect(all.items.map((i) => i.record.id)).toEqual([s2.id, s1.id]);
+        expect(all.items[0]).toMatchObject({ path: "/related", linkedAt: t1 });
+        expect(all.items[0]?.record.data).toEqual({ name: "S2" });
+        expect(all.truncated).toBe(false);
+        const one = await as(alice, (r) => r.links.listInbound(to.id, 1));
+        expect(one).toMatchObject({ truncated: true });
+        expect(one.items).toHaveLength(1);
+        expect(await as(alice, (r) => r.links.listInbound("nope"))).toEqual({ items: [], truncated: false });
+      });
+
+      it("search linkedTo keeps only records linking to that id", async () => {
+        const [to, s1, other] = await as(alice, async (r) => [
+          await insertRecord(r, { name: "To" }),
+          await insertRecord(r, { name: "Linked" }),
+          await insertRecord(r, { name: "Unlinked" }),
+        ]);
+        await as(alice, (r) => r.links.add(s1.id, [rel(to.id)], t0));
+        const hits = await as(alice, (r) => r.records.search({ linkedTo: to.id }));
+        expect(hits.map((h) => h.id)).toEqual([s1.id]);
+        expect(hits.some((h) => h.id === other.id)).toBe(false);
+        expect(await as(alice, (r) => r.records.search({ linkedTo: "nope" }))).toEqual([]);
+      });
+
+      it("a link cannot reach another tenant's record, and another tenant sees none of them", async () => {
+        const mine = await as(alice, (r) => insertRecord(r, { name: "Mine" }));
+        const target = await as(alice, (r) => insertRecord(r, { name: "Target" }));
+        const theirs = await as(bob, (r) => insertRecord(r, { name: "Theirs" }));
+        await expect(as(alice, (r) => r.links.add(mine.id, [rel(theirs.id)], t0))).rejects.toThrow(
+          RecordNotFoundError,
+        );
+        await expect(as(alice, (r) => r.links.add(mine.id, [rel(uuid())], t0))).rejects.toThrow(
+          RecordNotFoundError,
+        );
+        await expect(as(bob, (r) => r.links.add(theirs.id, [rel(mine.id)], t0))).rejects.toThrow(
+          RecordNotFoundError,
+        );
+        await as(alice, (r) => r.links.add(mine.id, [rel(target.id)], t0));
+        expect(await as(bob, (r) => r.links.listFrom(mine.id))).toEqual([]);
+        expect((await as(bob, (r) => r.links.listInbound(target.id))).items).toEqual([]);
       });
     });
 

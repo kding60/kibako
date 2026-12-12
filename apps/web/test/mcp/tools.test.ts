@@ -207,7 +207,7 @@ describe("get_schema", () => {
     expect(schema.additionalProperties).toBe(false);
     expect(Object.keys(schema.properties)).toEqual(expect.arrayContaining(["title", "ingredients"]));
     const text = textOf(result);
-    expect(text).toMatch(/^Pack recipes \(Recipes\) v1, capture mode suggest/);
+    expect(text).toMatch(/^Pack recipes \(Recipes\) v2, capture mode suggest/);
     // Compact (not pretty-printed) schema in the text; the long instructions appear exactly once
     // (in the text, not again in structuredContent).
     expect(text).toContain(JSON.stringify(schema));
@@ -757,4 +757,60 @@ async function allowChatApprovals(userId: string, allow: boolean): Promise<void>
 async function rawOwnerQuery(sql: string, params: unknown[]): Promise<void> {
   const owner = h.db.ownerDb as unknown as { $client: { query(q: string, p: unknown[]): Promise<unknown> } };
   await owner.$client.query(sql, params);
+}
+
+describe("links between records (2026-12-11)", () => {
+  it("an agent links a recipe to a person; get_record shows both directions; search_records filters by linked_to", async () => {
+    const sarahId = (await createSarah()).record_id as string;
+    const recipeId = await createApprovedRecipe();
+    // Appending a link is additive, but recipes stage every agent write (capture mode suggest).
+    const staged = ok(
+      await call(claude, "upsert_record", {
+        pack_type: "recipes",
+        id: recipeId,
+        data: { related: [{ record_id: sarahId, note: "she taught me" }] },
+      }),
+    );
+    expect(staged.status).toBe("pending");
+    value(
+      await h.services.pending.approve(
+        alice,
+        { kind: "user", detail: "dashboard" },
+        staged.pending_change_id as string,
+      ),
+    );
+
+    const recipe = ok(await call(claude, "get_record", { id: recipeId }));
+    expect(recipe.related).toEqual([
+      {
+        id: sarahId,
+        pack_type: "relationships",
+        title: "Sarah Jenkins",
+        status: "active",
+        note: "she taught me",
+      },
+    ]);
+    const person = ok(await call(claude, "get_record", { id: sarahId }));
+    expect(person.linked_from).toEqual([
+      { id: recipeId, pack_type: "recipes", title: "Weeknight Pad Thai", note: "she taught me" },
+    ]);
+    expect(person.linked_from_truncated).toBeUndefined();
+
+    const hits = ok(await call(claude, "search_records", { linked_to: sarahId }));
+    expect((hits.records as { id: string }[]).map((r) => r.id)).toEqual([recipeId]);
+  });
+
+  it("a link to an unknown record is a validation error the agent can act on", async () => {
+    const result = await call(claude, "upsert_record", {
+      pack_type: "relationships",
+      data: { name: "Ann", related: [{ record_id: "8f2b1c3e-4a5d-4e6f-8a7b-9c0d1e2f3a4b" }] },
+    });
+    expect(textOf(result)).toContain("related/0/record_id");
+    fail(result);
+  });
+});
+
+function value<T>(r: { ok: true; value: T } | { ok: false; error: unknown }): T {
+  if (!r.ok) throw new Error(JSON.stringify(r.error));
+  return r.value;
 }

@@ -35,9 +35,10 @@ export type MethodName<T> = {
  */
 export const READ_REPO_METHODS = {
   covers: ["find", "listFor"],
+  links: ["listFrom", "listInbound"],
   linkPreviews: ["find", "countAttemptsSince"],
   media: ["findById", "usage", "countCreatedSince", "listLargestInUse", "listGcCandidates", "listAll"],
-  records: ["findById", "findByIdentity", "search", "list", "listActive", "countsByPack"],
+  records: ["findById", "findByIds", "findByIdentity", "search", "list", "listActive", "countsByPack"],
   revisions: ["listForRecord", "latestForRecord", "countForRecord", "findById", "listRecent"],
   pending: ["findById", "list", "listPendingForRecord", "countPending"],
   viewConfigs: ["get"],
@@ -99,6 +100,7 @@ export function readOnlyRepos(repos: TenantRepos): TenantRepos {
     denyingRepo(key, repos[key], READ_REPO_METHODS[key]);
   return {
     covers: wrap("covers"),
+    links: wrap("links"),
     linkPreviews: wrap("linkPreviews"),
     media: wrap("media"),
     records: wrap("records"),

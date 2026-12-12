@@ -5,7 +5,9 @@ import { recipesView } from "./view.ts";
 
 export const recipesPack = definePack({
   type: "recipes",
-  version: 1,
+  version: 2,
+  // 2 (2026-12-11): `related` (links between records), optional: stored data needs no change.
+  migrations: { 1: (data) => data },
   displayName: "Recipes",
   description: "The user's cookbook: structured, scalable recipes with personal tweaks and ratings.",
   dashboardLead: "Dishes you cook or want to try, with your own tweaks and ratings.",

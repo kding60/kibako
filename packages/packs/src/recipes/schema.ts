@@ -1,4 +1,4 @@
-import { photoValueSchema } from "@core/domain";
+import { photoValueSchema, relatedSchema } from "@core/domain";
 import { z } from "zod";
 import { keyword } from "../shared/keyword.ts";
 
@@ -115,6 +115,7 @@ export const recipesSchema = z
       .describe(
         "A photo the user uploaded in the dashboard, or one the server took from source_url (src /media/<id>). Never set, change or remove it: assistants cannot upload photos, and a write that changes it is rejected. Leave it out of every write: an update without it keeps the photo.",
       ),
+    related: relatedSchema,
   })
   .strict();
 

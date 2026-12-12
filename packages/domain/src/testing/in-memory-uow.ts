@@ -22,6 +22,8 @@ import {
   type PendingChangeRepo,
   REPO_LIMITS,
   type RecordEntity,
+  type RecordLinkEntity,
+  type RecordLinkRepo,
   type RecordRepo,
   type RevisionEntity,
   type RevisionRepo,
@@ -53,6 +55,7 @@ interface State {
   media: Map<string, MediaEntity>;
   linkPreviews: Map<string, LinkPreviewEntity>;
   covers: Map<string, CoverEntity>;
+  links: Array<RecordLinkEntity & { userId: string }>;
   linkFetchAttempts: Array<{ userId: string; at: Date }>;
 }
 
@@ -71,6 +74,7 @@ function emptyState(): State {
     media: new Map(),
     linkPreviews: new Map(),
     covers: new Map(),
+    links: [],
     linkFetchAttempts: [],
   };
 }
@@ -212,6 +216,7 @@ export class InMemoryUnitOfWork implements UnitOfWork {
       media: guard(this.mediaRepo(userId)),
       linkPreviews: guard(this.linkPreviewRepo(userId)),
       covers: guard(this.coverRepo(userId)),
+      links: guard(this.linkRepo(userId)),
     };
   }
 
@@ -226,6 +231,14 @@ export class InMemoryUnitOfWork implements UnitOfWork {
       lockById: async (id) => {
         const r = this.state.records.get(id);
         return r && r.userId === userId ? toRecord(r) : null;
+      },
+      findByIds: async (ids) => {
+        const out = new Map<string, RecordEntity>();
+        for (const id of ids) {
+          const r = this.state.records.get(id);
+          if (r && r.userId === userId) out.set(id, toRecord(r));
+        }
+        return [...out.values()];
       },
       findByIdentity: async (packType, fields) => {
         const wanted = Object.entries(fields).map(([k, v]) => [k, v.trim().toLowerCase()] as const);
@@ -279,6 +292,13 @@ export class InMemoryUnitOfWork implements UnitOfWork {
           .filter((r) => statuses.includes(r.status))
           .filter((r) => q.packType === undefined || r.packType === q.packType)
           .filter((r) => jsonContains(r.data, filters))
+          .filter(
+            (r) =>
+              q.linkedTo === undefined ||
+              this.state.links.some(
+                (l) => l.userId === userId && l.fromRecordId === r.id && l.toRecordId === q.linkedTo,
+              ),
+          )
           .map((r) => ({ r, score: text ? textScore(r.searchText, text) : 0 }))
           .filter(({ score }) => !text || score > 0)
           .sort((a, b) => b.score - a.score || byUpdatedDesc(a.r, b.r))
@@ -606,6 +626,63 @@ export class InMemoryUnitOfWork implements UnitOfWork {
           .slice(0, Math.max(1, Math.trunc(limit)))
           .map(copy),
       listAll: async () => mine().sort(byNewest).map(copy),
+    };
+  }
+
+  private linkRepo(userId: string): RecordLinkRepo {
+    const mine = () => this.state.links.filter((l) => l.userId === userId);
+    const same = (a: { path: string; toRecordId: string }, b: { path: string; toRecordId: string }) =>
+      a.path === b.path && a.toRecordId === b.toRecordId;
+    const strip = ({ userId: _u, ...l }: RecordLinkEntity & { userId: string }): RecordLinkEntity => copy(l);
+    return {
+      add: async (fromRecordId, links, at) => {
+        // Composite FKs (from/to, user_id) → records.
+        for (const id of [fromRecordId, ...links.map((l) => l.toRecordId)]) {
+          const r = this.state.records.get(id);
+          if (!r || r.userId !== userId) throw new RecordNotFoundError("record", id);
+        }
+        for (const l of links) {
+          const exists = mine().some((m) => m.fromRecordId === fromRecordId && same(m, l));
+          if (!exists) {
+            this.state.links.push({
+              userId,
+              fromRecordId,
+              toRecordId: l.toRecordId,
+              path: l.path,
+              createdAt: new Date(at),
+            });
+          }
+        }
+      },
+      remove: async (fromRecordId, links) => {
+        this.state.links = this.state.links.filter(
+          (m) => !(m.userId === userId && m.fromRecordId === fromRecordId && links.some((l) => same(m, l))),
+        );
+      },
+      listFrom: async (fromRecordId) =>
+        mine()
+          .filter((l) => l.fromRecordId === fromRecordId)
+          .map(strip),
+      listInbound: async (toRecordId, limit) => {
+        const n = clampLimit(limit, REPO_LIMITS.inboundLinks);
+        const rows = mine()
+          .filter((l) => l.toRecordId === toRecordId)
+          .flatMap((l) => {
+            const r = this.state.records.get(l.fromRecordId);
+            return r && r.status === "active"
+              ? [{ record: toRecord(r), path: l.path, linkedAt: l.createdAt }]
+              : [];
+          })
+          .sort(
+            (a, b) =>
+              b.linkedAt.getTime() - a.linkedAt.getTime() ||
+              (a.record.id < b.record.id ? 1 : a.record.id > b.record.id ? -1 : 0),
+          );
+        return {
+          items: rows.slice(0, n).map((x) => ({ ...x, linkedAt: new Date(x.linkedAt) })),
+          truncated: rows.length > n,
+        };
+      },
     };
   }
 

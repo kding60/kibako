@@ -6,8 +6,9 @@ import { articlesView } from "./view.ts";
 export const articlesPack = definePack({
   type: "articles",
   // v2 (2026-12-11): an optional `category`. Records from v1 have none, so they pass through as they are.
-  version: 2,
-  migrations: { 1: (data) => data },
+  version: 3,
+  // 3 (2026-12-11): `related` (links between records), optional: stored data needs no change.
+  migrations: { 1: (data) => data, 2: (data) => data },
   displayName: "Articles",
   description:
     "Articles the user read: a summary or the specific points they asked to keep, exact quotes, and their own notes.",
