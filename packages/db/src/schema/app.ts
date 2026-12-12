@@ -288,7 +288,41 @@ export const linkFetchAttempts = pgTable(
   (t) => [index("link_fetch_attempts_user_attempted_idx").on(t.userId, t.attemptedAt)],
 );
 
-/** The nine RLS-protected app tables (order: safe for TRUNCATE ... CASCADE lists). */
+/**
+ * A record's cover (2026-12-11): one row per record, a link to a public catalogue's image (Open
+ * Library, TVmaze) and its page, never the image. `lookup_key` is what the last lookup was for, so a
+ * new title looks again; `removed` means the person took the cover away.
+ */
+export const recordCovers = pgTable(
+  "record_covers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: userId(),
+    recordId: uuid("record_id").notNull(),
+    lookupKey: varchar("lookup_key", { length: 600 }).notNull(),
+    status: varchar("status", { length: 16 }).notNull(),
+    provider: varchar("provider", { length: 32 }),
+    imageUrl: varchar("image_url", { length: 2048 }),
+    largeImageUrl: varchar("large_image_url", { length: 2048 }),
+    sourceUrl: varchar("source_url", { length: 2048 }),
+    attemptedAt: timestamp("attempted_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    check(
+      "record_covers_status_check",
+      sql`${t.status} in ('pending', 'found', 'none', 'failed', 'removed')`,
+    ),
+    unique("record_covers_user_record_unique").on(t.userId, t.recordId),
+    foreignKey({
+      name: "record_covers_record_fk",
+      columns: [t.recordId, t.userId],
+      foreignColumns: [records.id, records.userId],
+    }),
+  ],
+);
+
+/** The ten RLS-protected app tables (order: safe for TRUNCATE ... CASCADE lists). */
 export const APP_TABLE_NAMES = [
   "records",
   "record_revisions",
@@ -299,4 +333,5 @@ export const APP_TABLE_NAMES = [
   "media",
   "link_previews",
   "link_fetch_attempts",
+  "record_covers",
 ] as const;

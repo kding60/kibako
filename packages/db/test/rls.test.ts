@@ -19,6 +19,7 @@ const TABLES = [
   "media",
   "link_previews",
   "link_fetch_attempts",
+  "record_covers",
 ] as const;
 type Table = (typeof TABLES)[number];
 
@@ -35,6 +36,7 @@ const UPDATE_SET: Record<Exclude<Table, "record_revisions" | "link_fetch_attempt
   user_settings: "allow_chat_approvals = true",
   media: "status = 'deleting'",
   link_previews: "title = 'hacked'",
+  record_covers: "image_url = 'https://evil.test/x.jpg'",
 };
 
 let t: TestDb;
@@ -92,6 +94,15 @@ async function seedTenant(userId: string): Promise<string> {
     await repos.media.attach(mediaId, rec.id, new Date());
     await repos.linkPreviews.claim(rec.id, "https://example.test/soup", new Date());
     await repos.linkPreviews.recordAttempt(new Date());
+    await repos.covers.put(rec.id, {
+      lookupKey: "k",
+      status: "found",
+      provider: "openlibrary",
+      imageUrl: "https://covers.openlibrary.org/b/id/1-M.jpg",
+      largeImageUrl: null,
+      sourceUrl: "https://openlibrary.org/works/OL1W",
+      attemptedAt: new Date(),
+    });
     return rec.id;
   });
 }
@@ -129,6 +140,9 @@ function foreignInsert(table: Table, userId: string): SQL {
                  values (${userId}, ${bRecordId}, 'https://other.test/', 'pending', now(), now())`;
     case "link_fetch_attempts":
       return sql`insert into link_fetch_attempts (user_id, attempted_at) values (${userId}, now())`;
+    case "record_covers":
+      return sql`insert into record_covers (user_id, record_id, lookup_key, status, attempted_at, created_at)
+                 values (${userId}, ${bRecordId}, 'k', 'pending', now(), now())`;
   }
 }
 
@@ -283,6 +297,8 @@ describe("repositories cannot reach another tenant's rows", () => {
       expect((await repos.media.usage()).usedCount).toBe(1);
       // Link previews (spec 08): B's rows are invisible and cannot be claimed through B's record.
       expect(await repos.linkPreviews.find(bRecordId, "https://example.test/soup")).toBeNull();
+      expect(await repos.covers.find(bRecordId)).toBeNull();
+      expect(await repos.covers.listFor([bRecordId])).toEqual([]);
       expect(await repos.linkPreviews.countAttemptsSince(new Date(0))).toBe(1);
       expect(await repos.linkPreviews.pruneOtherUrls(bRecordId, null, new Date(Date.now() + 1e9))).toBe(0);
     });

@@ -52,12 +52,28 @@ const articleCard: CardSpec = {
 export const articlesView: ViewConfig = {
   collection: {
     default_layout: "cards",
+    // One tap to see only what is about health, or money. "Other" stays under All.
+    filter: {
+      field: "data.category",
+      label: "Category",
+      options: [
+        { value: "technology", label: "Technology" },
+        { value: "science", label: "Science" },
+        { value: "health", label: "Health" },
+        { value: "money", label: "Money" },
+        { value: "work", label: "Work" },
+        { value: "culture", label: "Culture" },
+        { value: "politics", label: "Politics" },
+        { value: "life", label: "Life" },
+      ],
+    },
     cards: articleCard,
     table: {
       columns: [
         { field: "data.title", label: "Title", sortable: true },
         { field: "data.site", label: "Site", sortable: true },
         { field: "data.author", label: "Author", sortable: true },
+        { field: "data.category", label: "Category", renderer: "badge", sortable: true },
         { field: "data.published_date", label: "Published", renderer: "date", sortable: true },
         { field: "data.tags", label: "Tags", renderer: "badge" },
       ],
@@ -109,7 +125,7 @@ export const articlesView: ViewConfig = {
     sections: [
       {
         title: "The article",
-        fields: ["data.title", "data.url", "data.site", "data.author", "data.tags"],
+        fields: ["data.title", "data.url", "data.site", "data.author", "data.category", "data.tags"],
         essential: true,
       },
       {

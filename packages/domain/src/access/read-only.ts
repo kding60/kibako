@@ -9,6 +9,7 @@
 // Classifying a new method as a read is a deliberate edit here; until then it is refused.
 import { ReadOnlyError } from "../errors.ts";
 import type { TenantRepos, UnitOfWork } from "../ports.ts";
+import type { CoverService } from "../services/cover-service.ts";
 import type { HistoryService } from "../services/history-service.ts";
 import type { LinkPreviewService } from "../services/link-preview-service.ts";
 import type { MediaService } from "../services/media-service.ts";
@@ -33,6 +34,7 @@ export type MethodName<T> = {
  * listed); a method missing from its list is refused.
  */
 export const READ_REPO_METHODS = {
+  covers: ["find", "listFor"],
   linkPreviews: ["find", "countAttemptsSince"],
   media: ["findById", "usage", "countCreatedSince", "listLargestInUse", "listGcCandidates", "listAll"],
   records: ["findById", "findByIdentity", "search", "list", "listActive", "countsByPack"],
@@ -74,6 +76,9 @@ export const MEDIA_READ_METHODS = [
 /** LinkPreviewService reads: the stored preview (never a fetch). */
 export const LINK_PREVIEW_READ_METHODS = ["get"] as const satisfies readonly MethodName<LinkPreviewService>[];
 
+/** CoverService reads: the stored covers (never a lookup). */
+export const COVER_READ_METHODS = ["get", "listFor"] as const satisfies readonly MethodName<CoverService>[];
+
 function denyingRepo<T extends object>(name: string, repo: T, reads: readonly string[]): T {
   const allowed = new Set(reads);
   return new Proxy(repo, {
@@ -93,6 +98,7 @@ export function readOnlyRepos(repos: TenantRepos): TenantRepos {
   const wrap = <K extends keyof TenantRepos>(key: K): TenantRepos[K] =>
     denyingRepo(key, repos[key], READ_REPO_METHODS[key]);
   return {
+    covers: wrap("covers"),
     linkPreviews: wrap("linkPreviews"),
     media: wrap("media"),
     records: wrap("records"),

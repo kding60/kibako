@@ -5,7 +5,9 @@ import { articlesView } from "./view.ts";
 
 export const articlesPack = definePack({
   type: "articles",
-  version: 1,
+  // v2 (2026-12-11): an optional `category`. Records from v1 have none, so they pass through as they are.
+  version: 2,
+  migrations: { 1: (data) => data },
   displayName: "Articles",
   description:
     "Articles the user read: a summary or the specific points they asked to keep, exact quotes, and their own notes.",
@@ -28,6 +30,7 @@ export const articlesPack = definePack({
     site: "Where it was published, such as a magazine or blog.",
     author: "Who wrote it.",
     published_date: "When it came out.",
+    category: "What it's mostly about. Your tags can be more specific.",
     tags: "Short topics such as design or sleep. Press Enter after each one.",
     summary: "The gist in a few sentences.",
     key_points: "One point per box: the ones you want to remember.",
@@ -36,4 +39,4 @@ export const articlesPack = definePack({
   },
 });
 
-export { type ArticleData, articlesSchema } from "./schema.ts";
+export { type ArticleData, articleCategories, articlesSchema } from "./schema.ts";

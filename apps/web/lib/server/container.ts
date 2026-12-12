@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import {
   type Access,
   type Clock,
+  type CoverService,
+  createCoverService,
   createLinkPreviewService,
   createMediaService,
   createPackRegistry,
@@ -14,6 +16,8 @@ import {
   type Services,
 } from "@core/domain";
 import {
+  createCoverFinder,
+  createDisabledCoverFinder,
   createDisabledLinkFetcher,
   createMediaStore,
   createSafeLinkFetcher,
@@ -41,6 +45,7 @@ interface Wired {
   services?: Services;
   media?: MediaService;
   linkPreviews?: LinkPreviewService;
+  covers?: CoverService;
 }
 const wired: Record<Access, Wired> = { "read-write": {}, "read-only": {} };
 let packs: PackRegistry | undefined;
@@ -84,8 +89,10 @@ export function getServices(principal: Principal): Services {
     appUrl: getEnv().APP_URL,
     access,
     // The sync writes a system photo for the record's owner: it is background work, not the visitor's.
-    onRecordWritten: (userId, recordId) =>
-      scheduleAfterResponse(() => getLinkPreviewService(SYSTEM_PRINCIPAL).syncAfterWrite(userId, recordId)),
+    onRecordWritten: (userId, recordId) => {
+      scheduleAfterResponse(() => getLinkPreviewService(SYSTEM_PRINCIPAL).syncAfterWrite(userId, recordId));
+      scheduleAfterResponse(() => getCoverService(SYSTEM_PRINCIPAL).syncAfterWrite(userId, recordId));
+    },
     onListenerError: () => logQuietly("post-commit listener failed"),
   });
   return w.services;
@@ -135,4 +142,23 @@ export function getLinkPreviewService(principal: Principal): LinkPreviewService 
     access,
   });
   return w.linkPreviews;
+}
+
+/**
+ * Covers (2026-12-11): Open Library and TVmaze lookups after a save (or none, `COVERS=off`). Only a
+ * link is kept; the person's browser loads the image from the provider.
+ */
+export function getCoverService(principal: Principal): CoverService {
+  const access = accessOf(principal);
+  const w = wired[access];
+  w.covers ??= createCoverService({
+    uow: getAppUnitOfWork(),
+    packs: getPacks(),
+    clock: systemClock,
+    finder: getEnv().COVERS === "off" ? createDisabledCoverFinder() : createCoverFinder(),
+    enabled: getEnv().COVERS !== "off",
+    log: (message) => console.warn(`[covers] ${message}`),
+    access,
+  });
+  return w.covers;
 }

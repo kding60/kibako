@@ -16,11 +16,14 @@ export function LayoutSwitcher({
   layouts,
   current,
   query,
+  keep,
 }: {
   basePath: string;
   layouts: Layout[];
   current: Layout;
   query?: string;
+  /** Other parameters switching keeps, e.g. a collection filter `{ kind: "book" }`. */
+  keep?: Record<string, string>;
 }) {
   if (layouts.length < 2) return null;
   return (
@@ -32,6 +35,7 @@ export function LayoutSwitcher({
         const { label, Icon } = META[l];
         const params = new URLSearchParams({ layout: l });
         if (query) params.set("q", query);
+        for (const [name, value] of Object.entries(keep ?? {})) params.set(name, value);
         return (
           <Link
             key={l}

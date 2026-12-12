@@ -2,6 +2,22 @@ import { z } from "zod";
 import { isoDate } from "../shared/dates.ts";
 import { keyword } from "../shared/keyword.ts";
 
+/**
+ * The subject an article is mostly about (2026-12-11): a short, fixed set so the collection can be
+ * narrowed in one tap ("Health", "Money"). Finer topics stay in `tags`.
+ */
+export const articleCategories = [
+  "technology",
+  "science",
+  "health",
+  "money",
+  "work",
+  "culture",
+  "politics",
+  "life",
+  "other",
+] as const;
+
 export const articlesSchema = z
   .object({
     title: z
@@ -33,6 +49,12 @@ export const articlesSchema = z
     published_date: isoDate
       .optional()
       .describe("When it was published, YYYY-MM-DD. Only when the source states it."),
+    category: z
+      .enum(articleCategories)
+      .optional()
+      .describe(
+        "The one subject it is mostly about: technology, science, health (incl. food and medicine), money, work (careers, business, making things), culture (arts, books, language, history), politics (incl. society and policy), life (relationships, time, how to live) or other. Pick the closest; other only when none fits.",
+      ),
     tags: z
       .array(keyword(50).min(1))
       .max(10)

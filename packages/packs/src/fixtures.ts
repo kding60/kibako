@@ -4,6 +4,7 @@
 import type { ArticleData } from "./articles/index.ts";
 import type { RecipeData } from "./recipes/index.ts";
 import type { RelationshipData } from "./relationships/index.ts";
+import type { ShelfData } from "./shelf/index.ts";
 
 const sarahJenkins: RelationshipData = {
   name: "Sarah Jenkins",
@@ -129,6 +130,7 @@ const slowSoftware: ArticleData = {
   site: "Field Notes",
   author: "Ada Brennan",
   published_date: "2026-10-02",
+  category: "technology",
   tags: ["software", "craft"],
   summary:
     "Brennan argues that teams shipping weekly lose the feedback that slower, deliberate releases give them, and that users notice the churn more than the features.",
@@ -152,10 +154,94 @@ const citiesForWalking: ArticleData = {
   quotes: [],
 };
 
+const piranesi: ShelfData = {
+  title: "Piranesi",
+  kind: "book",
+  creator: "Susanna Clarke",
+  year: "2020",
+  status: "finished",
+  rating: 5,
+  thoughts: "Read it on the train to Kyoto. **The ending wrecked me**; lend it to anyone who liked Earthsea.",
+  quotes: [
+    {
+      text: "The Beauty of the House is immeasurable; its Kindness infinite.",
+      note: "The whole book in one line.",
+    },
+  ],
+  recommended_by: "Ana",
+  with: [],
+  other_titles: [],
+  format: "print",
+  finished_on: "2026-03-14",
+  tags: ["fantasy", "mystery"],
+  url: "https://example.com/books/piranesi",
+};
+
+const outerWilds: ShelfData = {
+  title: "Outer Wilds",
+  kind: "game",
+  status: "on_the_list",
+  thoughts: "Sam: play it without a guide.",
+  recommended_by: "Sam",
+  quotes: [],
+  with: [],
+  other_titles: [],
+  platform: "Switch",
+  tags: [],
+};
+
+const threeBody: ShelfData = {
+  title: "The Three-Body Problem",
+  kind: "book",
+  creator: "Liu Cixin",
+  year: "2008",
+  other_titles: ["三体"],
+  status: "started",
+  quotes: [],
+  with: ["book club"],
+  series: "Remembrance of Earth's Past",
+  series_number: 1,
+  format: "audiobook",
+  narrator: "Luke Daniels",
+  translator: "Ken Liu",
+  tags: ["sci-fi"],
+};
+
+const theBear: ShelfData = {
+  title: "The Bear",
+  kind: "show",
+  creator: "Christopher Storer",
+  year: "2022",
+  status: "set_aside",
+  rating: 3,
+  quotes: [],
+  with: [],
+  other_titles: [],
+  seasons: [{ season: "Season 2", note: "Fishes is the best hour of TV in years." }],
+  tags: [],
+};
+
+const pastLives: ShelfData = {
+  title: "Past Lives",
+  kind: "film",
+  creator: "Celine Song",
+  year: "2023",
+  status: "finished",
+  rating: 5,
+  thoughts: "Quiet and devastating. The bar scene at the end.",
+  quotes: [],
+  with: ["Jo"],
+  other_titles: [],
+  where_watched: "the cinema",
+  rewatches: [{ on: "2026-02-01", note: "Better the second time, knowing where it goes." }],
+  tags: ["romance"],
+};
+
 export interface PackFixtures {
   relationships: readonly RelationshipData[];
   recipes: readonly RecipeData[];
   articles: readonly ArticleData[];
+  shelf: readonly ShelfData[];
 }
 
 /** Valid records per pack type. Treat as read-only; structuredClone before mutating. */
@@ -163,4 +249,5 @@ export const fixtures: PackFixtures = {
   relationships: [sarahJenkins, tomOkafor, mum],
   recipes: [padThai, overnightOats],
   articles: [slowSoftware, citiesForWalking],
+  shelf: [piranesi, outerWilds, pastLives, threeBody, theBear],
 };

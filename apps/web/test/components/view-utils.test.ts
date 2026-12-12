@@ -109,6 +109,21 @@ describe("safeHref", () => {
 });
 
 describe("schema-form helpers", () => {
+  it("fieldKind: a whole-number rating from 1 is picked as stars; other numbers stay inputs", () => {
+    expect(fieldKind("rating", { type: "integer", minimum: 1, maximum: 5 })).toEqual({
+      kind: "rating",
+      max: 5,
+    });
+    expect(fieldKind("rating", { type: "number", minimum: 1, maximum: 5 })).toEqual({
+      kind: "number",
+      integer: false,
+    });
+    expect(fieldKind("servings", { type: "integer", minimum: 1, maximum: 5 })).toEqual({
+      kind: "number",
+      integer: true,
+    });
+  });
+
   it("fieldKind maps JSON Schema nodes to widgets", () => {
     expect(fieldKind("name", { type: "string", maxLength: 200 })).toEqual({
       kind: "string",

@@ -425,6 +425,26 @@ export function repoContractTests(name: string, makeUow: () => Promise<RepoContr
     });
 
     describe("records.list", () => {
+      it("list and listActive narrow by top-level JSON containment (one kind of a pack)", async () => {
+        await as(alice, async (r) => {
+          await insertRecord(r, { title: "Pad Thai", cuisine: "thai" }, { packType: "recipes" });
+          await insertRecord(r, { title: "Ragù", cuisine: "italian" }, { packType: "recipes" });
+          await insertRecord(r, { title: "Green Curry", cuisine: "thai" }, { packType: "recipes" });
+        });
+        const page = await as(alice, (r) =>
+          r.records.list({ packType: "recipes", filters: { cuisine: "thai" } }),
+        );
+        expect(page.items.map((x) => x.data.title).sort()).toEqual(["Green Curry", "Pad Thai"]);
+        const active = await as(alice, (r) =>
+          r.records.listActive({ packType: "recipes", filters: { cuisine: "italian" } }),
+        );
+        expect(active.items.map((x) => x.data.title)).toEqual(["Ragù"]);
+        const none = await as(alice, (r) =>
+          r.records.list({ packType: "recipes", filters: { cuisine: "thai", title: "x" } }),
+        );
+        expect(none.items).toEqual([]);
+      });
+
       it("pages with keyset cursors over (updatedAt, id) desc, covering every row exactly once", async () => {
         await as(alice, async (r) => {
           for (let i = 0; i < 7; i++) await insertRecord(r, { name: `P${i}` });
@@ -1232,6 +1252,47 @@ export function repoContractTests(name: string, makeUow: () => Promise<RepoContr
         await expect(as(alice, async () => Promise.reject(new Boom("first")))).rejects.toThrow("first");
         const rec = await as(alice, (r) => insertRecord(r, { name: "After" }));
         expect((await as(alice, (r) => r.records.findById(rec.id)))?.data).toEqual({ name: "After" });
+      });
+    });
+
+    describe("covers (2026-12-11)", () => {
+      const t0 = new Date("2026-04-01T10:00:00.000Z");
+      const found = {
+        lookupKey: "openlibrary|dish||",
+        status: "found" as const,
+        provider: "openlibrary",
+        imageUrl: "https://covers.openlibrary.org/b/id/1-M.jpg",
+        largeImageUrl: "https://covers.openlibrary.org/b/id/1-L.jpg",
+        sourceUrl: "https://openlibrary.org/works/OL1W",
+        attemptedAt: t0,
+      };
+
+      it("put inserts the record's one row, then replaces it; find and listFor read it", async () => {
+        const rec = await as(alice, (r) => insertRecord(r, { name: "Dish" }));
+        const first = await as(alice, (r) => r.covers.put(rec.id, { ...found, status: "pending" }));
+        expect(first).toMatchObject({ recordId: rec.id, userId: alice, status: "pending", createdAt: t0 });
+        const later = new Date(t0.getTime() + 1000);
+        const second = await as(alice, (r) => r.covers.put(rec.id, { ...found, attemptedAt: later }));
+        expect(second.id).toBe(first.id);
+        expect(second).toMatchObject({
+          status: "found",
+          imageUrl: found.imageUrl,
+          attemptedAt: later,
+          createdAt: t0,
+        });
+        expect((await as(alice, (r) => r.covers.find(rec.id)))?.status).toBe("found");
+        expect(await as(alice, (r) => r.covers.listFor([rec.id, uuid()]))).toHaveLength(1);
+        expect(await as(alice, (r) => r.covers.listFor([]))).toEqual([]);
+        expect(await as(alice, (r) => r.covers.find("not-a-uuid"))).toBeNull();
+      });
+
+      it("another tenant cannot read or write a record's cover", async () => {
+        const rec = await as(alice, (r) => insertRecord(r, { name: "Dish" }));
+        await as(alice, (r) => r.covers.put(rec.id, found));
+        await expect(as(bob, (r) => r.covers.put(rec.id, found))).rejects.toThrow();
+        await expect(as(bob, (r) => r.covers.put(uuid(), found))).rejects.toThrow();
+        expect(await as(bob, (r) => r.covers.find(rec.id))).toBeNull();
+        expect(await as(bob, (r) => r.covers.listFor([rec.id]))).toEqual([]);
       });
     });
 

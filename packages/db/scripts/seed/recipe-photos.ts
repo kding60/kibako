@@ -48,8 +48,6 @@ export const RECIPE_PHOTO_PICKS: Readonly<Record<string, Pick>> = {
   // biome-ignore format: one line per pick
   tacos: { file: "carnitas-tacos-avocado.jpg", alt: "Pork carnitas tacos with avocado, onion and coriander on corn tortillas", author: "RightCowLeftCoast", license: "CC BY 4.0", page: "Salud_Carnitas_tacos.jpg" },
   // biome-ignore format: one line per pick
-  greenCurry: { file: "green-curry-chicken.jpg", alt: "Green curry with chicken, Thai basil, green beans and aubergine on a white plate", author: "Guilhem Vellut", license: "CC BY 2.0", page: "Green_curry_with_chicken,_Le_Petit_Laotien,_Montparnasse,_Paris_002.jpg" },
-  // biome-ignore format: one line per pick
   pancakes: { file: "banana-blueberry-pancakes.jpg", alt: "A stack of pancakes topped with banana slices, blueberries and icing sugar on a blue plate, a jug of maple syrup beside it", author: "Andy Li", license: "CC0 1.0", page: "American_Pancakes_with_banana_and_blueberries_-_Jonny%27s_Goring_Bar_%26_Kitchen_2026-01-29.jpg" },
   // biome-ignore format: one line per pick
   kimchiRice: { file: "kimchi-fried-rice-egg.jpg", alt: "Kimchi fried rice topped with a fried egg and spring onions", author: "Sharon Ang", license: "CC0 1.0", page: "Kimchi_fried_rice.jpg" },

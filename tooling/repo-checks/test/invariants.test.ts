@@ -60,9 +60,11 @@ describe("network (spec 08: SSRF-hardened fetcher only)", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("fetch() is called only by the link fetcher, the R2 store (injected), the MCP client glue and browser code", () => {
+  it("fetch() is called only by the link fetcher, the cover finder, the R2 store (injected), the MCP client glue and browser code", () => {
     const allowed = [
       LINK_FETCH,
+      // Covers (2026-12-11): fixed public API hosts only (Open Library, TVmaze), never a user's URL.
+      /^packages\/media\/src\/covers\/finder\.ts$/,
       /^packages\/media\/src\/r2-store\.ts$/,
       /^apps\/web\/lib\/mcp\/http\.ts$/, // mcp.fetch(request): the SDK's handler, not an outbound call
       /^apps\/web\/lib\/media\/client\.ts$/, // browser upload to our own /api/media
@@ -84,6 +86,7 @@ describe("migrations (spec 02 §5): append-only", () => {
     "0005_media.sql": "5e9311d9e4ab8561b598c1f95d1cb36d2a128873fdad5e1dcf9429a69055be44",
     "0006_link_previews.sql": "20e75dc19ab0568927fa641937f345359c42cfe6387a88fef93bda572465ced0",
     "0007_demo_sessions.sql": "03ec0bdb633a38057478a0edc78a38ac83ab8bc5de723d022030cede2405bbaf",
+    "0008_passkeys.sql": "235100e79e7cc647786533ea569de8e4f9ebe6a9050d4d1324c139a456310595",
   };
   const all = walk("packages/db/migrations", /\.sql$/)
     .map((f) => f.split("/").pop() ?? f)

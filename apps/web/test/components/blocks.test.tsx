@@ -38,6 +38,21 @@ describe("key_value", () => {
     );
     expect(container).toBeEmptyDOMElement();
   });
+  it("labels a row by another field's value when the view says so", () => {
+    const withWhom = {
+      fields: [
+        {
+          field: "data.with",
+          label: "With",
+          labels_by: { field: "data.kind", labels: { book: "Read with", game: "Played with" } },
+        },
+      ],
+    };
+    const { rerender } = render(<KeyValueBlock block={withWhom} data={{ kind: "game", with: ["Lukas"] }} />);
+    expect(screen.getByText("Played with").nextSibling).toHaveTextContent("Lukas");
+    rerender(<KeyValueBlock block={withWhom} data={{ kind: "film", with: ["Lukas"] }} />);
+    expect(screen.getByText("With")).toBeInTheDocument();
+  });
 });
 
 describe("stat_row", () => {
@@ -56,6 +71,17 @@ describe("stat_row", () => {
     );
     expect(screen.getByText("Calories").parentElement).toHaveTextContent("610kcal");
     expect(screen.queryByText("Fat")).not.toBeInTheDocument();
+  });
+  it("shows a rating stat as stars", () => {
+    render(
+      <StatRowBlock
+        block={{ stats: [{ label: "Your rating", field: "data.rating", renderer: "rating" }] }}
+        data={{ rating: 4 }}
+        variant="strip"
+      />,
+    );
+    expect(screen.getByRole("img", { name: "4 out of 5" })).toBeInTheDocument();
+    expect(screen.getByText("Your rating")).toBeInTheDocument();
   });
   it("renders nothing when every stat is missing", () => {
     const { container } = render(

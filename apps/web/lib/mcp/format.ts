@@ -118,7 +118,8 @@ export function describeError(error: ServiceError): { text: string; details: Rec
           ...error.errors.map(formatGateError),
           error.hint,
         ].join("\n"),
-        details: { errors: error.errors, hint: error.hint },
+        // The people-facing wording of a check is for the dashboard only.
+        details: { errors: error.errors.map(({ peopleMessage: _, ...e }) => e), hint: error.hint },
       };
     case "UNKNOWN_PACK":
       return {

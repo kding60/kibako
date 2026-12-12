@@ -49,6 +49,11 @@ export const envSchema = z
     /** Link previews (spec 08 §9): `off` never fetches a page or an image (tests, E2E, offline). */
     LINK_PREVIEWS: z.enum(["on", "off"]).default("on"),
     /**
+     * Covers (2026-12-11): `off` never asks Open Library or TVmaze and shows no cover. When on, the
+     * server only looks up a link; the person's browser loads the image from the provider.
+     */
+    COVERS: z.enum(["on", "off"]).default("on"),
+    /**
      * Who may create an account: `owner` (only the first person, then sign-up closes) or `open`
      * (anyone; a hosted, multi-user deployment). Default: `owner` in production, `open` otherwise.
      */

@@ -108,7 +108,7 @@ describe("BoardView", () => {
   });
   it("renders one labelled column per group with counts and cards", () => {
     render(<BoardView records={people} config={spec} />);
-    const friend = screen.getByRole("region", { name: "friend" });
+    const friend = screen.getByRole("region", { name: "Friend" });
     expect(within(friend).getByRole("link", { name: "tom" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: OTHER_COLUMN })).toHaveTextContent("Alex");
   });

@@ -34,6 +34,7 @@ Next loads `apps/web/.env.local`; every variable is validated in `apps/web/lib/s
 | `MEDIA_LOCAL_DIR` | no | Where local photos go (default `.data/media`; a relative path is resolved against the repo root) |
 | `MEDIA_QUOTA_MB` | no | Per-user photo storage, default `200` |
 | `LINK_PREVIEWS` | no | `off` never fetches recipe links (default `on`) |
+| `COVERS` | no | `off` never looks up Shelf covers (default `on`) |
 | `CRON_SECRET` | no | Only for the photo clean-up route; locally, run `pnpm media:gc` instead |
 | `ALLOW_UNSAFE_DB_ROLE` | no | `1` disables the production runtime-role guard: only for a production build against `pnpm db:dev` |
 
@@ -51,6 +52,7 @@ Production values and which ones are secrets: [deploying.md](deploying.md#enviro
 | `pnpm db:generate` | Generate a Drizzle migration from schema changes |
 | `pnpm packs:export` | Write each pack's `schema.json`, `view.json` and `SKILL.md` |
 | `pnpm media:gc` | Photo clean-up, normally run daily ([deploying.md](deploying.md#photo-clean-up)) |
+| `pnpm covers:backfill` | Look up covers for books and shows no save looked up yet (seeded or older records); safe to rerun |
 | `pnpm build` | Production build of the app |
 | `pnpm test` | Every Vitest suite |
 | `pnpm check` | `biome check .` + typecheck of every package + `pnpm test`. The gate for every change |

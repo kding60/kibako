@@ -19,6 +19,7 @@ export interface TimelineBlockProps {
     body_key?: string;
     icons?: Record<string, string>;
     empty?: string;
+    cadence?: false;
   };
   data: Record<string, unknown>;
   now?: Date;
@@ -116,7 +117,11 @@ export function TimelineBlock({ block, data, level, now, timeZone, addEntry }: T
     );
   }
   const at = now ?? new Date();
-  const rows = timelineRows(entries, at, timeZone);
+  // Without a cadence (rewatches), just the entries: no "Today", no gaps, no nudge for the next.
+  const cadence = block.cadence !== false;
+  const rows = cadence
+    ? timelineRows(entries, at, timeZone)
+    : entries.map((entry) => ({ kind: "entry" as const, entry }));
   const today = todayNumber({ now: at, timeZone }) * DAY_MS;
   return (
     <BlockFrame level={level} title={block.title}>
@@ -208,7 +213,7 @@ export function TimelineBlock({ block, data, level, now, timeZone, addEntry }: T
           );
         })}
       </ol>
-      {entries.length === 1 ? (
+      {cadence && entries.length === 1 ? (
         <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-3 border-rule border-t pt-4">
           <p className="max-w-[48ch] text-muted-foreground">
             Only one so far. The next time you talk, tell your assistant and it lands here.

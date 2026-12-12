@@ -11,6 +11,18 @@ export interface KeyValueBlockProps {
   now?: Date;
 }
 
+/** The row's label: its `labels_by` word for the record's value of that field, else `label`. */
+function labelFor(f: FieldDisplay, data: Record<string, unknown>): string {
+  if (f.labels_by) {
+    const value = getField(data, f.labels_by.field);
+    if (typeof value === "string" && Object.hasOwn(f.labels_by.labels, value)) {
+      const word = f.labels_by.labels[value];
+      if (word) return word;
+    }
+  }
+  return f.label ?? fallbackLabel(f.field);
+}
+
 function fallbackLabel(ref: string): string {
   const last = ref.split(".").at(-1) ?? ref;
   const text = last.replaceAll("_", " ");
@@ -32,7 +44,7 @@ export function KeyValueBlock({ block, data, level, now }: KeyValueBlockProps) {
       <dl className="grid grid-cols-[minmax(6.5rem,auto)_1fr] gap-x-5 gap-y-2">
         {rows.map(({ f, value }) => (
           <div key={f.field} className="contents">
-            <dt className="text-muted-foreground">{f.label ?? fallbackLabel(f.field)}</dt>
+            <dt className="text-muted-foreground">{labelFor(f, data)}</dt>
             <dd className="min-w-0">
               <FieldRenderer value={value} renderer={f.renderer} display={f} now={now} />
             </dd>

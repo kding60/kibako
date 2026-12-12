@@ -1,5 +1,6 @@
 // Pack contract (spec 01 §1). A pack is pure data + a Zod schema; no code paths besides migrations.
 import type { z } from "zod";
+import type { CoverProvider } from "../covers/match.ts";
 import type { CaptureMode } from "../ports.ts";
 import type { ViewConfig } from "../views/schema.ts";
 
@@ -28,7 +29,11 @@ export interface PackDefinition<S extends z.ZodObject = z.ZodObject> {
   icon: string;
   /** Pack default capture mode; a user setting may override it. */
   captureMode: CaptureMode;
-  /** Zod object; MUST be strict at the top level and in every nested object. */
+  /**
+   * Zod object; MUST be strict at the top level and in every nested object. It may carry a refinement
+   * across fields (Shelf's kind-only fields), so never call `.partial()`, `.pick()` or `.omit()` on a
+   * pack schema: Zod refuses them on refined objects. Read `.shape` instead.
+   */
   schema: S;
   /** Top-level keys used for duplicate detection (ADR-9). */
   identityFields: string[];
@@ -58,4 +63,19 @@ export interface PackDefinition<S extends z.ZodObject = z.ZodObject> {
    * when the record has none. Lint: both are top-level keys; `photoField` has the photo shape.
    */
   sourceLink?: { field: string; photoField?: string };
+  /**
+   * Covers (2026-12-11): which public catalogue to ask for a record's cover, by the value of
+   * `kindField` (e.g. books → Open Library, shows → TVmaze); kinds not listed get none. The server
+   * looks once after a save and keeps a link to the provider's image, never the image. Lint: the
+   * fields are top-level keys.
+   */
+  coverLookup?: {
+    kindField: string;
+    providers: Readonly<Record<string, CoverProvider>>;
+    titleField: string;
+    creatorField?: string;
+    yearField?: string;
+    /** A top-level list of the record's other names for the work; any may match. */
+    otherTitlesField?: string;
+  };
 }

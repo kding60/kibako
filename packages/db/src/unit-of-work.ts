@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { READ_REPO_METHODS, type TenantRepos, type UnitOfWork } from "@core/domain";
 import type { Db } from "./client.ts";
+import { DrizzleCoverRepo } from "./repos/cover-repo.ts";
 import { DrizzleLinkPreviewRepo } from "./repos/link-preview-repo.ts";
 import { DrizzleMediaRepo } from "./repos/media-repo.ts";
 import { DrizzlePackSettingsRepo } from "./repos/pack-settings-repo.ts";
@@ -56,6 +57,7 @@ function batchReadOnly(repos: TenantRepos): TenantRepos {
     userSettings: wrap("userSettings"),
     media: wrap("media"),
     linkPreviews: wrap("linkPreviews"),
+    covers: wrap("covers"),
   };
 }
 
@@ -77,6 +79,7 @@ export class DrizzleUnitOfWork implements UnitOfWork {
           userSettings: new DrizzleUserSettingsRepo(scope),
           media: new DrizzleMediaRepo(scope),
           linkPreviews: new DrizzleLinkPreviewRepo(scope),
+          covers: new DrizzleCoverRepo(scope),
         });
       } finally {
         scope.close();

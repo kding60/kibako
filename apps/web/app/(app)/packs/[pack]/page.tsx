@@ -3,6 +3,7 @@ import { defaultPacks } from "@core/packs";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CollectionFilterLinks, filterKey, pickFilterValue } from "@/components/app/collection-filter";
 import { CustomizeViewDrawer } from "@/components/app/customize-view-drawer";
 import { EmptyState } from "@/components/app/empty-state";
 import { LayoutSwitcher } from "@/components/app/layout-switcher";
@@ -12,7 +13,7 @@ import { PageHeader } from "@/components/app/page-header";
 import { SearchBox } from "@/components/app/search-box";
 import { buttonVariants } from "@/components/ui/button";
 import { availableLayouts, pickLayout } from "@/components/views/registry";
-import { getServices } from "@/lib/server/container";
+import { getCoverService, getServices } from "@/lib/server/container";
 import { withTenantBatch } from "@/lib/server/db";
 import { photoOptionsFor } from "@/lib/server/photo-usage";
 import { loadPackSchema, loadPackView } from "@/lib/server/reads";
@@ -59,23 +60,42 @@ export default async function PackPage({ params, searchParams }: PageProps<"/pac
     // Attention groups ("Follow-ups") must see everyone, not one 100-record page: the sectioned cards
     // layout reads the whole pack (spec 05, 2026-12-07). Search and the other layouts page as before.
     const sectioned = !query && layout === "cards" && !!view.collection.cards && !!view.collection.sections;
+    // "Books" / "Films": one option of the collection's filter, applied where the records are read.
+    const filter = view.collection.filter;
+    const filterValue = filter ? pickFilterValue(filter, param(sp[filterKey(filter)])) : undefined;
+    const filters = filter && filterValue ? { [filterKey(filter)]: filterValue } : undefined;
     const [listR, photos] = await Promise.all([
       query
         ? services.records
-            .search(user.id, { packType, query, limit: 50 })
+            .search(user.id, { packType, query, limit: 50, ...(filters ? { filters } : {}) })
             .then((r) =>
               r.ok ? { ok: true as const, value: { items: r.value.records, nextCursor: null } } : r,
             )
         : sectioned
           ? services.records
-              .listActive(user.id, packType)
+              .listActive(user.id, packType, filters)
               .then((r) =>
                 r.ok ? { ok: true as const, value: { items: r.value.items, nextCursor: null } } : r,
               )
-          : services.records.list(user.id, { packType, status: "active", limit: 100, cursor }),
+          : services.records.list(user.id, {
+              packType,
+              status: "active",
+              limit: 100,
+              cursor,
+              ...(filters ? { filters } : {}),
+            }),
       schema.enabled ? photoOptionsFor(user, schema.schema) : Promise.resolve(undefined),
     ]);
+    // Covers (Shelf books and shows): links to the provider's image, for the records on this page.
+    const covers =
+      packDef?.coverLookup && (layout === "cards" || layout === "board") && listR.ok
+        ? await getCoverService(user).listFor(
+            user.id,
+            listR.value.items.map((r) => r.id),
+          )
+        : undefined;
     return {
+      covers: covers?.ok ? covers.value : undefined,
       ok: true,
       schema,
       view,
@@ -86,6 +106,9 @@ export default async function PackPage({ params, searchParams }: PageProps<"/pac
       listR,
       photos,
       timeZone,
+      filter,
+      filters,
+      filterValue,
     } as const;
   });
   if (!loaded.ok) {
@@ -93,7 +116,21 @@ export default async function PackPage({ params, searchParams }: PageProps<"/pac
     unwrap(loaded.schemaR);
     return null;
   }
-  const { schema, view, hasOverride, warnings, layouts, layout, listR, photos, timeZone } = loaded;
+  const {
+    schema,
+    view,
+    hasOverride,
+    warnings,
+    layouts,
+    layout,
+    listR,
+    photos,
+    timeZone,
+    filter,
+    filters,
+    filterValue,
+    covers,
+  } = loaded;
   const { items, nextCursor } = unwrap(listR);
   const baseView = packDef?.view ?? view;
   const basePath = `/packs/${packType}`;
@@ -101,15 +138,20 @@ export default async function PackPage({ params, searchParams }: PageProps<"/pac
   const records = items.map((item) => ({
     ...toViewRecord(item),
     data: projectForCollection(item.data, view.collection),
+    ...(covers?.has(item.id) ? { coverImage: covers.get(item.id)?.imageUrl } : {}),
   }));
   // A pack with nothing in it has nothing to search, lay out or customize yet.
-  const empty = records.length === 0 && !query && !cursor;
+  const empty = records.length === 0 && !query && !cursor && !filters;
+  const filterLabel = filter?.options.find((o) => o.value === filterValue)?.label;
+  // The current layout and filter, kept by links that change something else.
+  const keep = (extra: Record<string, string> = {}) =>
+    new URLSearchParams({ layout, ...(filters ?? {}), ...extra }).toString();
 
   return (
     <div>
       <PageHeader
         title={schema.display_name}
-        count={query || nextCursor || cursor || records.length === 0 ? undefined : records.length}
+        count={query || filters || nextCursor || cursor || records.length === 0 ? undefined : records.length}
         description={
           schema.enabled
             ? packDef
@@ -137,9 +179,16 @@ export default async function PackPage({ params, searchParams }: PageProps<"/pac
             query={query}
             layout={requestedLayout ?? undefined}
             placeholder={`Search ${schema.display_name.toLowerCase()}`}
+            keep={filters}
           />
           <div className="flex flex-wrap items-center justify-between gap-2 max-sm:w-full sm:ml-auto">
-            <LayoutSwitcher basePath={basePath} layouts={layouts} current={layout} query={query} />
+            <LayoutSwitcher
+              basePath={basePath}
+              layouts={layouts}
+              current={layout}
+              query={query}
+              keep={filters}
+            />
             <CustomizeViewDrawer
               packType={packType}
               view={view}
@@ -149,6 +198,16 @@ export default async function PackPage({ params, searchParams }: PageProps<"/pac
           </div>
         </div>
       )}
+
+      {filter && !empty ? (
+        <CollectionFilterLinks
+          basePath={basePath}
+          filter={filter}
+          current={filterValue}
+          layout={requestedLayout ?? undefined}
+          query={query}
+        />
+      ) : null}
 
       {warnings.length > 0 ? (
         <p role="status" className="mb-4 text-pending-foreground">
@@ -160,7 +219,7 @@ export default async function PackPage({ params, searchParams }: PageProps<"/pac
       {query && records.length > 0 ? (
         <p className="mb-5 text-muted-foreground">
           {records.length} {records.length === 1 ? "match" : "matches"} for “{query}”.{" "}
-          <Link href={`${basePath}?layout=${layout}`} className="link hover:text-foreground">
+          <Link href={`${basePath}?${keep()}`} className="link hover:text-foreground">
             Clear search
           </Link>
         </p>
@@ -171,7 +230,7 @@ export default async function PackPage({ params, searchParams }: PageProps<"/pac
           title={`No matches for “${query}”`}
           action={
             <Link
-              href={`${basePath}?layout=${layout}`}
+              href={`${basePath}?${keep()}`}
               className={buttonVariants({ variant: "outline", size: "sm" })}
             >
               Clear search
@@ -180,6 +239,22 @@ export default async function PackPage({ params, searchParams }: PageProps<"/pac
         >
           Search looks through the text of every record in this pack. Try a shorter word, or check the
           spelling.
+        </EmptyState>
+      ) : null}
+
+      {filters && !query && !cursor && records.length === 0 ? (
+        <EmptyState
+          title={`No ${filterLabel?.toLowerCase() ?? "matches"} yet`}
+          action={
+            <Link
+              href={`${basePath}?${new URLSearchParams({ layout }).toString()}`}
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              Show all
+            </Link>
+          }
+        >
+          {`Nothing of this kind here yet. Ask your assistant to remember one, or add it with “${view.form?.noun ? `New ${view.form.noun}` : "New"}”.`}
         </EmptyState>
       ) : null}
 
@@ -203,7 +278,7 @@ export default async function PackPage({ params, searchParams }: PageProps<"/pac
       {nextCursor ? (
         <div className="mt-6 flex justify-center">
           <Link
-            href={`${basePath}?${new URLSearchParams({ layout, cursor: nextCursor }).toString()}`}
+            href={`${basePath}?${keep({ cursor: nextCursor })}`}
             className={buttonVariants({ variant: "outline", size: "sm" })}
           >
             Next page

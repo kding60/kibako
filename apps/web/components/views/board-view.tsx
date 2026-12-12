@@ -1,6 +1,6 @@
 import type { BoardSpec } from "@core/domain";
 import { getField } from "@core/domain/client";
-import { humanize } from "@/lib/view-utils/format";
+import { capitalizeFirst, humanize } from "@/lib/view-utils/format";
 import { CardRenderer } from "./card-renderer";
 import type { CollectionProps } from "./registry";
 import type { ViewRecord } from "./types";
@@ -45,11 +45,14 @@ export function BoardView({ records, config, actions, now, timeZone }: Collectio
       {columns.map((col) => (
         <section
           key={col.key}
-          aria-label={humanize(col.key)}
-          className="flex w-72 shrink-0 snap-start flex-col gap-2 rounded-lg bg-muted/60 p-2"
+          aria-label={capitalizeFirst(humanize(col.key))}
+          // A fixed width that scrolls on narrow screens; on wide ones the columns share the row, so
+          // four of them fit beside the sidebar without a hidden last column.
+          className="flex w-72 shrink-0 snap-start flex-col gap-2 rounded-lg bg-muted/60 p-2 lg:w-auto lg:min-w-60 lg:flex-1 lg:basis-0"
         >
-          <h2 className="flex items-baseline justify-between px-1.5 pt-0.5 font-medium text-sm first-letter:uppercase">
-            {humanize(col.key)}
+          {/* `first-letter:` does not apply to a flex container, so the label is capitalised as text. */}
+          <h2 className="flex items-baseline justify-between px-1.5 pt-0.5 font-medium text-sm">
+            {capitalizeFirst(humanize(col.key))}
             <span className="tabular text-muted-foreground text-xs">{col.records.length}</span>
           </h2>
           {col.records.map((r) => (

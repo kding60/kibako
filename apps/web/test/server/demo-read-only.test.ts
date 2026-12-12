@@ -32,7 +32,7 @@ vi.mock("@/lib/server/db", () => ({
   },
 }));
 vi.mock("@/lib/server/env", () => ({
-  getEnv: () => ({ APP_URL: ORIGIN, LINK_PREVIEWS: "off", NODE_ENV: "test" }),
+  getEnv: () => ({ APP_URL: ORIGIN, LINK_PREVIEWS: "off", COVERS: "off", NODE_ENV: "test" }),
   getMediaConfig: () => ({ store: "local", localDir: mediaDir, quotaBytes: 10_000_000 }),
   appOrigins: () => [ORIGIN],
 }));
@@ -97,6 +97,7 @@ const CALLS: Record<string, () => unknown[]> = {
   "settings.updateUserSettingsAction": () => [{ allowChatApprovals: true }],
   "media.removePhotoAction": () => [{ mediaId: "media-1" }],
   "link-previews.refreshLinkPreviewAction": () => [recordId],
+  "covers.removeCoverAction": () => [recordId],
 };
 
 /** Actions a read-only session may run, and why. */

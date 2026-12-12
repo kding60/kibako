@@ -53,9 +53,9 @@ function mapServiceError(error: ServiceError): ActionError {
         code: error.code,
         message:
           error.errors.length === 1
-            ? `Not saved: ${error.errors[0]?.message ?? "a field is invalid."}`
+            ? `Not saved: ${error.errors[0]?.peopleMessage ?? error.errors[0]?.message ?? "a field is invalid."}`
             : `Not saved: ${error.errors.length} fields need fixing.`,
-        fieldErrors: error.errors.map((e) => ({ path: e.path, message: e.message })),
+        fieldErrors: error.errors.map((e) => ({ path: e.path, message: e.peopleMessage ?? e.message })),
       };
     case "UNKNOWN_PACK":
       return { code: error.code, message: `There is no pack called "${error.packType}".` };

@@ -5,6 +5,7 @@ import { useContext, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Pill } from "@/components/views/fields/badge";
+import { Star } from "@/components/views/fields/rating";
 import type { FieldError } from "@/lib/actions/result";
 import { cn } from "@/lib/utils";
 import { type FormSectionModel, hasContent, pruneEmpty } from "@/lib/view-utils/form-layout";
@@ -92,8 +93,16 @@ function withStarterRows(schema: SchemaNode, values: Record<string, unknown>): R
   const out = { ...values };
   const required = requiredKeys(schema);
   for (const [name, node] of properties(schema)) {
-    if (!required.has(name) || out[name] !== undefined) continue;
+    if (out[name] !== undefined) continue;
     const kind = fieldKind(name, node);
+    // A choice with a default ("finished") starts on it, so the form shows what saving will store
+    // (and in the record's own words, "Read"), not "Not set".
+    const def = effectiveNode(node).default;
+    if (kind.kind === "enum" && typeof def === "string" && kind.options.includes(def)) {
+      out[name] = def;
+      continue;
+    }
+    if (!required.has(name)) continue;
     if (kind.kind === "object_list") out[name] = [{}];
     else if (kind.kind === "string_list") out[name] = [""];
   }
@@ -101,6 +110,79 @@ function withStarterRows(schema: SchemaNode, values: Record<string, unknown>): R
 }
 
 const inputClass = "field";
+
+/**
+ * A rating as a row of stars: native radios (arrow keys move between them), each shown as a star,
+ * with "Clear" to remove it. Hovering previews the stars up to the pointer.
+ */
+function RatingInput({
+  id,
+  name,
+  label,
+  max,
+  value,
+  onChange,
+  ...aria
+}: {
+  id: string;
+  name: string;
+  label: string;
+  max: number;
+  value: unknown;
+  onChange: (v: unknown) => void;
+  "aria-invalid"?: true;
+  "aria-describedby"?: string;
+}) {
+  const current = typeof value === "number" && Number.isFinite(value) ? Math.round(value) : 0;
+  const [hover, setHover] = useState(0);
+  const shown = hover || current;
+  const group = useRef<HTMLFieldSetElement>(null);
+  // The field's visible label points at the chosen star (or the first), so clicking it focuses the
+  // group like any other field's label.
+  const labelled = current >= 1 && current <= max ? current : 1;
+  return (
+    <fieldset ref={group} {...aria} className="flex min-h-9 items-center gap-3">
+      <legend className="sr-only">{label}</legend>
+      <div className="flex items-center" onPointerLeave={() => setHover(0)}>
+        {Array.from({ length: max }, (_, i) => {
+          const n = i + 1;
+          return (
+            <label
+              key={n}
+              onPointerEnter={() => setHover(n)}
+              className="cursor-pointer rounded-sm p-1 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring"
+            >
+              <input
+                id={n === labelled ? id : undefined}
+                type="radio"
+                name={name}
+                value={n}
+                checked={current === n}
+                onChange={() => onChange(n)}
+                className="sr-only"
+              />
+              <span className="sr-only">{n === 1 ? "1 star" : `${n} stars`}</span>
+              <Star filled={n <= shown} className="size-5" />
+            </label>
+          );
+        })}
+      </div>
+      {current > 0 ? (
+        <button
+          type="button"
+          onClick={() => {
+            onChange(undefined);
+            // The button goes with the rating: keep focus in the field, on the first star.
+            group.current?.querySelector<HTMLInputElement>('input[type="radio"]')?.focus();
+          }}
+          className="text-muted-foreground text-sm underline-offset-4 hover:text-foreground hover:underline"
+        >
+          Clear
+        </button>
+      ) : null}
+    </fieldset>
+  );
+}
 
 /** A stored enum value as an option label: "in_person" → "In person". The value itself is unchanged. */
 function optionLabel(value: string): string {
@@ -183,7 +265,19 @@ export function SchemaForm({
   )
     .map((s) => (s.fields.every(shownField) ? s : { ...s, fields: s.fields.filter(shownField) }))
     .filter((s) => s.fields.length > 0);
-  const sections = only ? allSections.filter((s) => s.id === only) : allSections;
+  // A section for one kind (a book's series) shows while the record is that kind, or while it still
+  // holds something, so a value left from another kind can be seen and cleared.
+  const shownSection = (s: FormSectionModel) =>
+    !s.when ||
+    (typeof values[s.when.field] === "string" && s.when.in.includes(values[s.when.field] as string)) ||
+    s.fields.some((f) => hasContent(values[f]));
+  const sections = only ? allSections.filter((s) => s.id === only) : allSections.filter(shownSection);
+  // The section's words for the record's current value ("Author" for a book's creator).
+  const variantOf = (section: FormSectionModel) => {
+    const v = section.variants;
+    const value = v ? values[v.field] : undefined;
+    return v && typeof value === "string" && Object.hasOwn(v.values, value) ? v.values[value] : undefined;
+  };
 
   const byPointer = new Map<string, string[]>();
   for (const e of errors) byPointer.set(e.path, [...(byPointer.get(e.path) ?? []), e.message]);
@@ -264,6 +358,8 @@ export function SchemaForm({
     section.fields.flatMap((name) => {
       const node = nodes.get(name);
       if (!node) return [];
+      const variant = variantOf(section);
+      const label = variant?.labels?.[name] ?? fieldLabel(name, node);
       return [
         <FieldEditor
           key={name}
@@ -275,9 +371,12 @@ export function SchemaForm({
           onChange={(v) => setValues((prev) => ({ ...prev, [name]: v }))}
           errors={byPointer}
           hint={hints?.[name]}
+          label={label}
+          optionLabels={variant?.options?.[name]}
           keyword={keywordFields.includes(name)}
-          // A field named like its section ("Ingredients" under "Ingredients") does not repeat it.
-          solo={section.title !== "" && sameWords(fieldLabel(name, node), section.title)}
+          // A field named like its section ("Ingredients" under "Ingredients") does not repeat it,
+          // when it is the section's only field; beside others it keeps its label.
+          solo={section.title !== "" && section.fields.length === 1 && sameWords(label, section.title)}
         />,
       ];
     });
@@ -546,6 +645,10 @@ interface EditorProps {
   slot?: "lead" | "detail";
   /** The only field of a section named like it: the section heading stands in for the label. */
   solo?: boolean;
+  /** The label in place of the one derived from the field's name ("Author" for a book's creator). */
+  label?: string;
+  /** Words for an enum's options in place of the humanised values ("Want to read"). */
+  optionLabels?: Record<string, string>;
 }
 
 function FieldErrors({ id, messages }: { id: string; messages: string[] | undefined }) {
@@ -572,11 +675,12 @@ function FieldEditor(props: EditorProps) {
     keyword,
     slot,
     solo,
+    optionLabels,
   } = props;
   const id = useId();
   const photoOptions = useContext(PhotoFieldContext);
   const kind = fieldKind(name, node);
-  const label = fieldLabel(name, node);
+  const label = props.label ?? fieldLabel(name, node);
   const messages = errors.get(pointer);
   const errId = `${id}-err`;
   const maxLength = effectiveNode(node).maxLength;
@@ -633,7 +737,7 @@ function FieldEditor(props: EditorProps) {
           <option value="">{required ? "Choose…" : "Not set"}</option>
           {kind.options.map((o) => (
             <option key={o} value={o}>
-              {optionLabel(o)}
+              {optionLabels?.[o] ?? optionLabel(o)}
             </option>
           ))}
         </select>
@@ -682,6 +786,18 @@ function FieldEditor(props: EditorProps) {
           )}
           value={typeof value === "number" && Number.isFinite(value) ? value : ""}
           onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
+        />
+      );
+      break;
+    case "rating":
+      control = (
+        <RatingInput
+          {...common}
+          name={native.name}
+          label={label}
+          max={kind.max}
+          value={value}
+          onChange={onChange}
         />
       );
       break;

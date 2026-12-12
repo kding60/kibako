@@ -199,13 +199,20 @@ export interface RecordRepo {
     status?: RecordStatus;
     limit?: number;
     cursor?: string;
+    /** Top-level JSONB containment, as in `SearchQuery.filters` (e.g. `{ kind: "book" }`). */
+    filters?: JsonObject;
   }): Promise<{ items: RecordEntity[]; nextCursor: string | null }>;
   /**
    * Every active record of `packType`, newest (updatedAt, id) first, without paging (2026-12-07):
    * signals and attention groups must see the whole pack, not one page. Limit:
    * REPO_LIMITS.activeRecords (default and max 5000); `truncated` is true when more exist.
    */
-  listActive(q: { packType: string; limit?: number }): Promise<{ items: RecordEntity[]; truncated: boolean }>;
+  listActive(q: {
+    packType: string;
+    limit?: number;
+    /** Top-level JSONB containment, as in `SearchQuery.filters`. */
+    filters?: JsonObject;
+  }): Promise<{ items: RecordEntity[]; truncated: boolean }>;
   /** Active records only. */
   countsByPack(): Promise<Record<string, number>>;
 }
@@ -496,7 +503,45 @@ export interface LinkPreviewRepo {
   pruneOtherUrls(recordId: string, keepUrl: string | null, before: Date): Promise<number>;
 }
 
+// ---- Covers (2026-12-11). ----
+/**
+ * `pending`: a lookup is running; `found`: a match (its image is linked, never stored); `none`: no
+ * confident match; `failed`: the provider could not be reached (tried again on a later save after a
+ * day); `removed`: the person removed the cover (never looked up again for this record).
+ */
+export type CoverStatus = "pending" | "found" | "none" | "failed" | "removed";
+
+export interface CoverEntity {
+  id: string;
+  userId: string;
+  recordId: string;
+  /** What the last lookup was for (`coverLookupKey`): a new title, creator, year or kind looks again. */
+  lookupKey: string;
+  status: CoverStatus;
+  provider: string | null;
+  imageUrl: string | null;
+  largeImageUrl: string | null;
+  sourceUrl: string | null;
+  attemptedAt: Date;
+  createdAt: Date;
+}
+
+export type CoverState = Pick<
+  CoverEntity,
+  "lookupKey" | "status" | "provider" | "imageUrl" | "largeImageUrl" | "sourceUrl" | "attemptedAt"
+>;
+
+export interface CoverRepo {
+  /** The record's row, or null. Unknown / other tenants' records → null. */
+  find(recordId: string): Promise<CoverEntity | null>;
+  /** The rows of these records (any status), in no particular order. */
+  listFor(recordIds: readonly string[]): Promise<CoverEntity[]>;
+  /** Inserts or replaces the record's one row. Throws `RecordNotFoundError` for an unknown record. */
+  put(recordId: string, state: CoverState): Promise<CoverEntity>;
+}
+
 export interface TenantRepos {
+  covers: CoverRepo;
   linkPreviews: LinkPreviewRepo;
   media: MediaRepo;
   records: RecordRepo;

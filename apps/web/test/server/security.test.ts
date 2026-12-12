@@ -21,7 +21,7 @@ import {
   unsafeDbRoleWaived,
 } from "@/lib/server/env";
 import { authApiRoutes } from "@/lib/server/oauth-routes";
-import nextConfig, { mediaImgSrc, SECURITY_HEADERS, securityHeaders } from "../../next.config";
+import nextConfig, { COVER_IMG_SRC, mediaImgSrc, SECURITY_HEADERS, securityHeaders } from "../../next.config";
 
 const ORIGIN = "http://localhost:3000";
 const ISSUER = `${ORIGIN}/api/auth`;
@@ -35,8 +35,7 @@ describe("security headers (next.config headers())", () => {
     expect(byKey).toEqual({
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "strict-origin-when-cross-origin",
-      "Content-Security-Policy":
-        "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; img-src 'self' data: blob:",
+      "Content-Security-Policy": `frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; img-src 'self' data: blob: ${COVER_IMG_SRC}`,
       "X-Frame-Options": "DENY",
     });
   });
@@ -46,11 +45,11 @@ describe("security headers (next.config headers())", () => {
     const r2 = { MEDIA_STORE: "r2", R2_ACCOUNT_ID: account, R2_BUCKET: "brain-photos" };
     const csp = (env: Record<string, string | undefined>) =>
       securityHeaders(env).find((h) => h.key === "Content-Security-Policy")?.value ?? "";
-    expect(csp(r2)).toMatch(
-      new RegExp(
-        `img-src 'self' data: blob: https://brain-photos\\.${account}\\.r2\\.cloudflarestorage\\.com$`,
+    expect(
+      csp(r2).endsWith(
+        `img-src 'self' data: blob: ${COVER_IMG_SRC} https://brain-photos.${account}.r2.cloudflarestorage.com`,
       ),
-    );
+    ).toBe(true);
     // The same host the adapter redirects to.
     expect(mediaImgSrc(r2)).toBe(r2Origin(account, "brain-photos"));
     // Local store, or a malformed R2 config (which fails on the first media request): no host.
@@ -58,7 +57,18 @@ describe("security headers (next.config headers())", () => {
     expect(mediaImgSrc({ ...r2, MEDIA_STORE: "local" })).toBeUndefined();
     expect(mediaImgSrc({ ...r2, R2_BUCKET: "evil.com/x" })).toBeUndefined();
     expect(mediaImgSrc({ ...r2, R2_ACCOUNT_ID: "*" })).toBeUndefined();
-    expect(csp({ ...r2, R2_BUCKET: "Bad Bucket" })).toMatch(/img-src 'self' data: blob:$/);
+    expect(
+      csp({ ...r2, R2_BUCKET: "Bad Bucket" }).endsWith(`img-src 'self' data: blob: ${COVER_IMG_SRC}`),
+    ).toBe(true);
+  });
+
+  it("img-src names exactly the cover providers' image hosts, over https", () => {
+    expect(COVER_IMG_SRC.split(" ")).toEqual([
+      "https://covers.openlibrary.org",
+      "https://archive.org",
+      "https://*.archive.org",
+      "https://static.tvmaze.com",
+    ]);
   });
 
   it("the image optimizer serves nothing: photos are stored sizes behind /media (spec 07)", () => {
