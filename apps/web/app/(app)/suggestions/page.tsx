@@ -78,6 +78,7 @@ export default async function InboxPage({ searchParams }: PageProps<"/suggestion
         />
         <EmptyState
           title="All caught up"
+          illustration="caught-up"
           className="py-10"
           action={
             <Link href="/activity" className={buttonVariants({ variant: "outline", size: "sm" })}>

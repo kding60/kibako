@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
+import { WelcomeMark, type WelcomeMarkVariant } from "@/components/app/spot-illustration";
 import { buttonVariants } from "@/components/ui/button";
 import { getEnv } from "@/lib/server/env";
 import { parseTheme, THEME_COOKIE, type Theme } from "@/lib/theme";
@@ -45,16 +46,19 @@ export function generateMetadata(): Metadata {
   };
 }
 
-const POINTS = [
+const POINTS: { mark: WelcomeMarkVariant; title: string; body: string }[] = [
   {
+    mark: "file",
     title: "Your assistant files, you check",
     body: "Mention something in a chat and your assistant files it in the right place: a friend's birthday and gift ideas, a recipe with its steps.",
   },
   {
+    mark: "bridge",
     title: "Works with your assistant",
     body: "Any assistant that supports MCP can connect, such as Claude, ChatGPT, Cursor or VS Code. You approve each one the first time.",
   },
   {
+    mark: "keep",
     title: "Yours to keep",
     body: "You run your own copy, and your notes stay in a database you own. Setting one up takes a few clicks.",
   },
@@ -241,6 +245,7 @@ export default async function WelcomePage() {
         <div className="grid gap-x-12 gap-y-8 lg:grid-cols-3">
           {POINTS.map((p) => (
             <div key={p.title}>
+              <WelcomeMark variant={p.mark} className="mb-3" />
               <h3 className="t-title">{p.title}</h3>
               <p className="mt-2 max-w-[52ch] text-muted-foreground">{p.body}</p>
             </div>

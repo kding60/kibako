@@ -225,6 +225,7 @@ export default async function HomePage() {
         {isNew ? (
           <EmptyState
             title="Connect your assistant"
+            illustration="connect"
             action={
               <Link href="/settings#mcp-heading" className={buttonVariants({ size: "sm" })}>
                 Show me how
