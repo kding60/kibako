@@ -28,7 +28,7 @@ import {
 import { hashPassword } from "better-auth/crypto";
 import { sql } from "drizzle-orm";
 import type { Db } from "../../src/client.ts";
-import { demoSteps, type SeedStep } from "./demo-data.ts";
+import { demoSteps, SEED_REF_PREFIX, type SeedStep } from "./demo-data.ts";
 import { SEED_PHOTO_DIR, SEED_PHOTO_PREFIX } from "./recipe-photos.ts";
 
 export interface SeedDemoOptions {
@@ -157,6 +157,20 @@ export async function seedDemo(options: SeedDemoOptions): Promise<SeedDemoResult
     return id;
   };
 
+  /** Swaps `seedRef(key)` placeholders in `related` for the ids of records seeded earlier. */
+  const withSeedRefs = (data: JsonObject): JsonObject => {
+    const related = data.related;
+    if (!Array.isArray(related)) return data;
+    return {
+      ...data,
+      related: related.map((link: JsonObject) =>
+        typeof link.record_id === "string" && link.record_id.startsWith(SEED_REF_PREFIX)
+          ? { ...link, record_id: idOf(link.record_id.slice(SEED_REF_PREFIX.length)) }
+          : link,
+      ),
+    };
+  };
+
   for (const [index, step] of steps.entries()) {
     // Spread the day's writes over working hours so ordering is stable and timestamps look real.
     current = new Date(start.getTime() + step.daysLater * DAY_MS + (9 * 60 + index * 7) * 60 * 1000);
@@ -166,7 +180,7 @@ export async function seedDemo(options: SeedDemoOptions): Promise<SeedDemoResult
       const res = unwrap(
         await services.records.upsert(userId, actor, {
           packType: step.pack,
-          data: await withUploadedPhotos(structuredClone(step.data), where),
+          data: withSeedRefs(await withUploadedPhotos(structuredClone(step.data), where)),
           ...(step.mode ? { mode: step.mode } : {}),
         }),
         where,
@@ -183,7 +197,7 @@ export async function seedDemo(options: SeedDemoOptions): Promise<SeedDemoResult
         await services.records.upsert(userId, actor, {
           packType: await packOf(services, userId, idOf(step.key), where),
           id: idOf(step.key),
-          data: await withUploadedPhotos(structuredClone(step.data), where),
+          data: withSeedRefs(await withUploadedPhotos(structuredClone(step.data), where)),
         }),
         where,
       );

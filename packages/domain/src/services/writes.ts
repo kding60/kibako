@@ -15,6 +15,7 @@ import type {
 } from "../ports.ts";
 import { flattenSearchText } from "../write-policy/search-text.ts";
 import { syncMediaRefs } from "./media-refs.ts";
+import { syncRecordLinks } from "./record-links.ts";
 
 /** Column width of `actor_detail` (revisions and pending changes). */
 export const MAX_ACTOR_DETAIL_LENGTH = 128;
@@ -91,7 +92,8 @@ export async function stageArchive(
 
 /**
  * Insert a new active record (optionally with a pre-allocated id) + its `create` revision, and attach
- * the uploads its photos reference (spec 07 §4.2; aborts with VALIDATION_FAILED on a bad reference).
+ * the uploads its photos reference (spec 07 §4.2; aborts with VALIDATION_FAILED on a bad reference)
+ * and index its links to other records (record-links.ts).
  * `at`: the domain clock's now.
  */
 export async function createRecord(
@@ -121,6 +123,7 @@ export async function createRecord(
     revertsRevisionId: null,
   });
   await syncMediaRefs(repos, record.id, null, input.data, at);
+  await syncRecordLinks(repos, record.id, input.data, at, true);
   return { record, revision };
 }
 
@@ -128,7 +131,7 @@ export async function createRecord(
  * Replace a record's data (persisted at `pack.version`) and optionally its status, + revision.
  * `previous` must be the record's data upcast to `pack.version`, so previousData and newData of the
  * revision share the revision's schemaVersion. Media references are synced (spec 07 §4.2): new
- * uploads attached, dropped ones held for undo.
+ * uploads attached, dropped ones held for undo. The `record_links` index follows `next`.
  */
 export async function replaceData(
   repos: TenantRepos,
@@ -164,6 +167,7 @@ export async function replaceData(
     ...by,
     revertsRevisionId: change.revertsRevisionId ?? null,
   });
+  await syncRecordLinks(repos, record.id, change.next, at);
   return { record: updated, revision };
 }
 

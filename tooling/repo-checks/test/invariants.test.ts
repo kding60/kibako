@@ -87,6 +87,7 @@ describe("migrations (spec 02 §5): append-only", () => {
     "0006_link_previews.sql": "20e75dc19ab0568927fa641937f345359c42cfe6387a88fef93bda572465ced0",
     "0007_demo_sessions.sql": "03ec0bdb633a38057478a0edc78a38ac83ab8bc5de723d022030cede2405bbaf",
     "0008_passkeys.sql": "235100e79e7cc647786533ea569de8e4f9ebe6a9050d4d1324c139a456310595",
+    "0009_record_covers.sql": "2d4d4344e7c83ec97b73d8d4882e0863cf64d8a59649b54adc9ea8a3b449a214",
   };
   const all = walk("packages/db/migrations", /\.sql$/)
     .map((f) => f.split("/").pop() ?? f)

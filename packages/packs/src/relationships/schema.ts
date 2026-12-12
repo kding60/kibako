@@ -1,3 +1,4 @@
+import { relatedSchema } from "@core/domain";
 import { z } from "zod";
 import { isoDate, isoDateOrMonthDay } from "../shared/dates.ts";
 import { keyword } from "../shared/keyword.ts";
@@ -186,6 +187,7 @@ export const relationshipsSchema = z
       .max(20000)
       .optional()
       .describe("Short markdown notes for durable context that fits no other field. Keep it concise."),
+    related: relatedSchema,
   })
   .strict();
 

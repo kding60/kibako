@@ -1,3 +1,4 @@
+import { relatedSchema } from "@core/domain";
 import { z } from "zod";
 import { isoDate } from "../shared/dates.ts";
 import { keyword } from "../shared/keyword.ts";
@@ -110,6 +111,7 @@ export const articlesSchema = z
       .describe(
         'Markdown: the user\'s own thoughts, in their words: why they kept it, what they will do with it, where they disagree ("try no meetings before 1pm"). Never your summary.',
       ),
+    related: relatedSchema,
   })
   .strict();
 

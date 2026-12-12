@@ -242,6 +242,40 @@ test("follow-ups: the person page lists them with an overdue note; ticking one o
   ).toBeChecked();
 });
 
+test("links: Link a record from one person to another; both pages show it; unlink, then Undo brings it back", async () => {
+  const dana = ids["Dana Ortiz"];
+  const bart = "Bartholomew Alexander Fitzgerald-Montgomery III";
+  await page.goto(`/records/${dana}`);
+  const connected = page.getByRole("region", { name: "Connected" });
+  await expect(connected).toContainText("Nothing is linked yet");
+  await connected.getByRole("button", { name: "Link a record" }).click();
+  const picker = page.getByRole("dialog", { name: "Link a record" });
+  await picker.getByLabel("Search your records").fill("Bartholomew");
+  await picker.getByRole("button", { name: new RegExp(bart) }).click();
+  await expect(page.getByText(`Linked ${bart}.`)).toBeVisible();
+  await expect(picker).toBeHidden();
+  await expect(connected.getByRole("link", { name: bart })).toBeVisible();
+
+  // The other side lists it too, without an unlink control (the link belongs to Dana's record).
+  await page.goto(`/records/${ids[bart]}`);
+  const other = page.getByRole("region", { name: "Connected" });
+  await expect(other.getByRole("link", { name: "Dana Ortiz" })).toBeVisible();
+  await expect(other.getByRole("button", { name: /Unlink/ })).toHaveCount(0);
+
+  await page.goto(`/records/${dana}`);
+  await connected.getByRole("button", { name: `Unlink ${bart}` }).click();
+  const toast = page.getByText(`Unlinked ${bart}.`);
+  await expect(toast).toBeVisible();
+  await expect(connected.getByRole("link", { name: bart })).toHaveCount(0);
+  // Focus goes back to the section's action, never to <body>.
+  await expect(connected.getByRole("button", { name: "Link a record" })).toBeFocused();
+  await page
+    .locator("[data-sonner-toast]", { hasText: "Unlinked" })
+    .getByRole("button", { name: "Undo" })
+    .click();
+  await expect(connected.getByRole("link", { name: bart })).toBeVisible();
+});
+
 test("recipe detail: cooking for 4 instead of 2 doubles the quantities; cooking mode ticks off steps", async () => {
   await page.goto(`/records/${ids[padThai.title]}`);
   const ingredients = page.locator("li").filter({ hasText: "rice noodles" });

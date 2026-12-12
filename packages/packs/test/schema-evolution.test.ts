@@ -20,6 +20,11 @@ const PINNED: Record<string, string> = {
   "articles@1": "d167caf6ad58cb491f93acf55fa6cddef0126ff40ce81c4528b7bd6ce823a489",
   "articles@2": "79e34c462630b616144d24b09489a4d99781d5a3eaafdd65a9f32103f55bac8c",
   "shelf@1": "59795d5efeb7524801d795d23abd1058a2c70602c9bda7d1e6934a67cdc242e6",
+  // 2026-12-11: `related` (links between records) in every pack.
+  "relationships@2": "3c5cc65dabdc9548f9797b9179fc897b74596a7e16c82414e2daa689d911d095",
+  "recipes@2": "0f201c9b558f260f379c55fda52bf77065dfaf94d31143b01aa2f488848ed795",
+  "articles@3": "80ed107d4dbcca7d618ba75f9ae9456b74f775abbc0849cc765fce0540f7a7ed",
+  "shelf@2": "361a956fcfd2787ff04f5a1a0c01b1fa83f0d4d709e73f123a25a7816903f860",
 };
 
 const COPY_KEYS = new Set(["description", "title", "examples", "$comment"]);

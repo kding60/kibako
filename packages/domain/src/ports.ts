@@ -113,6 +113,8 @@ export const REPO_LIMITS = {
   revisionsRecent: { default: 20, max: 200 },
   /** `pending.list`. */
   pendingList: { default: 50, max: 200 },
+  /** `links.listInbound` ("Linked from"). */
+  inboundLinks: { default: 20, max: 100 },
 } as const satisfies Record<string, RepoLimit>;
 
 /** Clamp a caller-supplied limit to `[1, limit.max]` (integer); missing / non-finite → `limit.default`. */
@@ -139,6 +141,8 @@ export interface SearchQuery {
   text?: string;
   /** REPO_LIMITS.search: default 20, clamped to 1..50. */
   limit?: number;
+  /** Only records that link to this record id (any link field); unknown / malformed id → no match. */
+  linkedTo?: string;
 }
 
 export interface RecordRepo {
@@ -153,6 +157,11 @@ export interface RecordRepo {
    * serialize whole transactions (InMemoryUnitOfWork) satisfy this by behaving like `findById`.
    */
   lockById(id: string): Promise<RecordEntity | null>;
+  /**
+   * This tenant's records among `ids`, any status, in no particular order. Unknown, malformed and
+   * other tenants' ids are left out (indistinguishable); duplicates are returned once.
+   */
+  findByIds(ids: readonly string[]): Promise<RecordEntity[]>;
   /**
    * Active records of `packType` whose `data[field]` equals `fields[field]` for EVERY given field.
    * Only JSON *string* values match (numbers, booleans, arrays, objects never do). Both sides are
@@ -540,8 +549,45 @@ export interface CoverRepo {
   put(recordId: string, state: CoverState): Promise<CoverEntity>;
 }
 
+// ---- Links between records (2026-12-11). ----
+/**
+ * One row of the `record_links` index: record `fromRecordId` names `toRecordId` in the field at
+ * `path` ("/related"). Derived from record data by the write path, never written on its own.
+ */
+export interface RecordLinkEntity {
+  fromRecordId: string;
+  toRecordId: string;
+  path: string;
+  createdAt: Date;
+}
+
+export interface InboundLink {
+  /** The record holding the link (always active). */
+  record: RecordEntity;
+  path: string;
+  linkedAt: Date;
+}
+
+export interface RecordLinkRepo {
+  /**
+   * Adds links from `fromRecordId` (an existing link is left as it is). Throws `RecordNotFoundError`
+   * when either end is not this tenant's record; the transaction must then be abandoned.
+   */
+  add(fromRecordId: string, links: readonly { path: string; toRecordId: string }[], at: Date): Promise<void>;
+  /** Removes these links from `fromRecordId` (missing ones are ignored). */
+  remove(fromRecordId: string, links: readonly { path: string; toRecordId: string }[]): Promise<void>;
+  /** Every stored link from `fromRecordId`, in no particular order. */
+  listFrom(fromRecordId: string): Promise<RecordLinkEntity[]>;
+  /**
+   * Active records linking to `toRecordId`, newest link first (then source id). Limit:
+   * REPO_LIMITS.inboundLinks (default 20, max 100); `truncated` is true when more exist.
+   */
+  listInbound(toRecordId: string, limit?: number): Promise<{ items: InboundLink[]; truncated: boolean }>;
+}
+
 export interface TenantRepos {
   covers: CoverRepo;
+  links: RecordLinkRepo;
   linkPreviews: LinkPreviewRepo;
   media: MediaRepo;
   records: RecordRepo;

@@ -5,7 +5,9 @@ import { relationshipsView } from "./view.ts";
 
 export const relationshipsPack = definePack({
   type: "relationships",
-  version: 1,
+  version: 2,
+  // 2 (2026-12-11): `related` (links between records), optional: stored data needs no change.
+  migrations: { 1: (data) => data },
   displayName: "People",
   description:
     "People the user cares about: who they are, what matters to them, times they caught up, and what the user promised them.",

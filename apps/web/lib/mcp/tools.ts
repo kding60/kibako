@@ -126,6 +126,11 @@ const inputs = {
         ),
       limit: z.number().int().min(1).max(50).optional().describe("Max results, 1-50 (default 20)."),
       include_archived: z.boolean().optional().describe("Also return archived records (default false)."),
+      linked_to: uuid
+        .optional()
+        .describe(
+          "Only records that link to this record id in their `related` list, e.g. everything linked to a person.",
+        ),
     })
     .strict(),
   get_record: z.object({ id: uuid.describe("Record id.") }).strict(),
@@ -181,7 +186,7 @@ const descriptions = {
   search_records:
     "Find existing records, e.g. before creating one (to avoid duplicates) or to answer a question. `query` matches plain words against all text in a record; `filters` match top-level fields exactly (array fields: contained values). Narrow with pack_type. Returns id, title and full data per hit, best match first. Archived records are excluded unless include_archived is true.",
   get_record:
-    "Fetch one record by id: full data, changes still waiting for the user's approval (pending_changes), and the last 5 revisions (recent_revisions: who changed which fields when, with revision ids usable with revert_record).",
+    "Fetch one record by id: full data, changes still waiting for the user's approval (pending_changes), the last 5 revisions (recent_revisions: who changed which fields when, with revision ids usable with revert_record), the records it links to (related, with titles) and the records linking to it (linked_from).",
   upsert_record:
     'Create or update a record. Create: omit id and pass the complete record in `data`. Update: pass id and only the fields to change; `data` is a JSON Merge Patch (objects merge, null removes a field, arrays are replaced wholesale, so send the full array including existing items to append). Every write is validated against the pack schema: on failure you get `path: problem` lines; fix exactly those fields and call again. Depending on the user\'s settings a write is applied (status "active") or staged for approval in the user\'s Suggestions page (status "pending"); updates that change or remove existing values are always staged. A DUPLICATE_CANDIDATE result names the existing record: update it instead. Show the user the receipt, and keep the returned revision_id: pass it to revert_record if the user asks to undo this write.',
   delete_record:
@@ -340,6 +345,7 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
         semanticQuery: args.semantic_query,
         limit: args.limit,
         includeArchived: args.include_archived,
+        linkedTo: args.linked_to,
       });
       return r.ok ? formatSearch(r.value.records) : serviceErrorResult(r.error);
     }),

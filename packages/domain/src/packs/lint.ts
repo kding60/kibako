@@ -2,6 +2,7 @@
 import { isPlainObject, toJsonPointer } from "../json.ts";
 import { fieldRefSegments } from "../views/get-field.ts";
 import { collectFieldRefUses, type FieldExpectation } from "../views/refs.ts";
+import { RECORD_REF_KEY, RELATED_FIELD, relatedSchema } from "../views/related.ts";
 import { viewConfigSchema } from "../views/schema.ts";
 import {
   itemsSchema,
@@ -29,6 +30,9 @@ import { PACK_TYPE_PATTERN, type PackDefinition } from "./types.ts";
  * 7 `form` — when a form layout marks sections `essential`, every required top-level field is in one
  *   (the quick "New" sheet shows only those). Unknown, nested and repeated form fields are reported by
  *   rules 2 and 3.
+ * 8 `related` — a top-level `related` is the shared `relatedSchema` (links between records; the starter
+ *   packs' tests require every one to declare it), no other property is named `record_id` (reserved
+ *   for record references), and the view does not place `related` (the record page shows links).
  */
 export type LintRule =
   | "identity"
@@ -37,7 +41,8 @@ export type LintRule =
   | "field_type"
   | "migrations"
   | "strict_schema"
-  | "form";
+  | "form"
+  | "related";
 
 export interface LintIssue {
   rule: LintRule;
@@ -392,6 +397,40 @@ function lintSourceLink(pack: PackDefinition, json: JsonSchemaNode | undefined, 
   }
 }
 
+function lintRelated(pack: PackDefinition, json: JsonSchemaNode | undefined, issues: LintIssue[]): void {
+  const declared = pack.schema.shape[RELATED_FIELD];
+  if (declared !== undefined && declared !== relatedSchema) {
+    issues.push({
+      rule: "related",
+      path: `schema/${RELATED_FIELD}`,
+      message: `"${RELATED_FIELD}" is reserved for links between records: declare it as relatedSchema (from @core/domain)`,
+    });
+  }
+  if (json) {
+    const own = `/properties/${RELATED_FIELD}`;
+    visitSchema(json, (node, pointer) => {
+      if (pointer.startsWith(own)) return;
+      if (isPlainObject(node.properties) && Object.hasOwn(node.properties, RECORD_REF_KEY)) {
+        issues.push({
+          rule: "related",
+          path: `${pointer}/properties/${RECORD_REF_KEY}`,
+          message: `"${RECORD_REF_KEY}" is reserved for record references (relatedSchema)`,
+        });
+      }
+    });
+  }
+  const ref = `data.${RELATED_FIELD}`;
+  for (const use of collectFieldRefUses(pack.view)) {
+    if (use.ref === ref || use.ref.startsWith(`${ref}.`)) {
+      issues.push({
+        rule: "related",
+        path: use.at,
+        message: `the view must not place "${ref}": the record page shows links itself`,
+      });
+    }
+  }
+}
+
 /** All problems with a pack definition; empty means the pack is valid. */
 export function lintPack(pack: PackDefinition): LintIssue[] {
   const issues: LintIssue[] = [];
@@ -413,6 +452,7 @@ export function lintPack(pack: PackDefinition): LintIssue[] {
   lintMigrations(pack, issues);
   lintSourceLink(pack, json, issues);
   lintCoverLookup(pack, json, issues);
+  lintRelated(pack, json, issues);
   if (json) lintStrict(json, issues);
   return issues;
 }

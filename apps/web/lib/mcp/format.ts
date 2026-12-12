@@ -273,6 +273,21 @@ export function recordJson(detail: RecordDetail): Record<string, unknown> {
     updated_at: iso(detail.updatedAt),
     pending_changes: detail.pendingChanges.map((p) => ({ id: p.id, operation: p.operation })),
     recent_revisions: detail.recentRevisions.map(revisionJson),
+    // Resolved `data.related` (titles of the records it links to) and the records linking here.
+    related: detail.related.map((r) => ({
+      id: r.id,
+      pack_type: r.packType,
+      title: r.title,
+      status: r.status,
+      ...(r.note ? { note: r.note } : {}),
+    })),
+    linked_from: detail.linkedFrom.items.map((l) => ({
+      id: l.id,
+      pack_type: l.packType,
+      title: l.title,
+      ...(l.note ? { note: l.note } : {}),
+    })),
+    ...(detail.linkedFrom.truncated ? { linked_from_truncated: true } : {}),
   };
 }
 

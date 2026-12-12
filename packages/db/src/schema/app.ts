@@ -322,7 +322,45 @@ export const recordCovers = pgTable(
   ],
 );
 
-/** The ten RLS-protected app tables (order: safe for TRUNCATE ... CASCADE lists). */
+/**
+ * Links between records (2026-12-11): an index of the record references in record data (the
+ * `related` field), maintained by the domain write path in the same transaction as the data, never
+ * written on its own. `path` is the JSON Pointer of the field holding the reference ("/related"), so
+ * typed reference fields can share the table. Both ends are composite FKs (NO ACTION, like
+ * record_revisions): a link can only join two records of one tenant, and records are only deleted by
+ * deleting the user, which cascades everything in one statement.
+ */
+export const recordLinks = pgTable(
+  "record_links",
+  {
+    userId: userId(),
+    fromRecordId: uuid("from_record_id").notNull(),
+    toRecordId: uuid("to_record_id").notNull(),
+    path: varchar("path", { length: 128 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    primaryKey({
+      name: "record_links_pk",
+      columns: [t.userId, t.fromRecordId, t.path, t.toRecordId],
+    }),
+    check("record_links_not_self", sql`${t.fromRecordId} <> ${t.toRecordId}`),
+    foreignKey({
+      name: "record_links_from_fk",
+      columns: [t.fromRecordId, t.userId],
+      foreignColumns: [records.id, records.userId],
+    }),
+    foreignKey({
+      name: "record_links_to_fk",
+      columns: [t.toRecordId, t.userId],
+      foreignColumns: [records.id, records.userId],
+    }),
+    // "Linked from": the inbound lookup, newest first.
+    index("record_links_inbound_idx").on(t.userId, t.toRecordId, t.createdAt.desc()),
+  ],
+);
+
+/** The eleven RLS-protected app tables (order: safe for TRUNCATE ... CASCADE lists). */
 export const APP_TABLE_NAMES = [
   "records",
   "record_revisions",
@@ -334,4 +372,5 @@ export const APP_TABLE_NAMES = [
   "link_previews",
   "link_fetch_attempts",
   "record_covers",
+  "record_links",
 ] as const;

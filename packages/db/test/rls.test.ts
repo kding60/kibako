@@ -20,6 +20,7 @@ const TABLES = [
   "link_previews",
   "link_fetch_attempts",
   "record_covers",
+  "record_links",
 ] as const;
 type Table = (typeof TABLES)[number];
 
@@ -28,7 +29,10 @@ it("covers every app table (a new tenant table must be added to TABLES)", () => 
 });
 
 /** A harmless column to SET for the cross-tenant UPDATE attempt. */
-const UPDATE_SET: Record<Exclude<Table, "record_revisions" | "link_fetch_attempts">, string> = {
+const UPDATE_SET: Record<
+  Exclude<Table, "record_revisions" | "link_fetch_attempts" | "record_links">,
+  string
+> = {
   records: "search_text = 'hacked'",
   pending_changes: "reason = 'hacked'",
   user_view_configs: `view_override = '{"hacked":true}'`,
@@ -103,9 +107,17 @@ async function seedTenant(userId: string): Promise<string> {
       sourceUrl: "https://openlibrary.org/works/OL1W",
       attemptedAt: new Date(),
     });
+    // A second record (archived, so the active-record assertions below still see one) for one link.
+    const friend = await insertRecord(repos, "relationships", { name: `${userId} friend` });
+    await repos.records.update(friend.id, { status: "archived" });
+    await repos.links.add(rec.id, [{ path: "/related", toRecordId: friend.id }], new Date());
     return rec.id;
   });
 }
+
+/** Rows seedTenant leaves per tenant (1 unless listed). */
+const SEEDED: Partial<Record<Table, number>> = { records: 2 };
+const seeded = (table: Table) => SEEDED[table] ?? 1;
 
 /** Owner (RLS-bypassing) count of a tenant's rows in a table. */
 async function ownerCount(table: Table, userId: string): Promise<number> {
@@ -143,6 +155,9 @@ function foreignInsert(table: Table, userId: string): SQL {
     case "record_covers":
       return sql`insert into record_covers (user_id, record_id, lookup_key, status, attempted_at, created_at)
                  values (${userId}, ${bRecordId}, 'k', 'pending', now(), now())`;
+    case "record_links":
+      return sql`insert into record_links (user_id, from_record_id, to_record_id, path, created_at)
+                 values (${userId}, ${bRecordId}, ${aRecordId}, '/related', now())`;
   }
 }
 
@@ -159,7 +174,7 @@ describe.each(TABLES)("RLS on %s", (table) => {
     const owners = await withTenant(t.db, a, async (tx) =>
       rowsOf<{ user_id: string }>(await tx.execute(sql`select user_id from ${sql.identifier(table)}`)),
     );
-    expect(owners.map((r) => r.user_id)).toEqual([a]);
+    expect(owners.map((r) => r.user_id)).toEqual(Array(seeded(table)).fill(a));
     // ...even when explicitly asking for B's rows
     const forB = await withTenant(t.db, a, async (tx) =>
       rowsOf(await tx.execute(sql`select 1 from ${sql.identifier(table)} where user_id = ${b}`)),
@@ -180,7 +195,7 @@ describe.each(TABLES)("RLS on %s", (table) => {
       (e: unknown) => e,
     );
     expect(sqlState(err)).toBe("42501");
-    expect(await ownerCount(table, b)).toBe(1);
+    expect(await ownerCount(table, b)).toBe(seeded(table));
   });
 
   it("rejects inserts when no tenant is set", async () => {
@@ -199,11 +214,25 @@ describe.each(TABLES)("RLS on %s", (table) => {
         rowsOf(await tx.execute(sql`delete from link_fetch_attempts where user_id = ${b} returning 1`)),
       );
       expect(del).toHaveLength(0);
-      expect(await ownerCount(table, b)).toBe(1);
+      expect(await ownerCount(table, b)).toBe(seeded(table));
     });
   }
 
-  if (table !== "record_revisions" && table !== "link_fetch_attempts") {
+  if (table === "record_links") {
+    it("raw DELETE (add-and-remove index, no UPDATE) of B's rows inside A's transaction affects 0 rows", async () => {
+      const del = await withTenant(t.db, a, async (tx) =>
+        rowsOf(await tx.execute(sql`delete from record_links where user_id = ${b} returning 1`)),
+      );
+      expect(del).toHaveLength(0);
+      expect(await ownerCount(table, b)).toBe(1);
+      const err = await withTenant(t.db, a, (tx) =>
+        tx.execute(sql`update record_links set path = '/x' where user_id = ${a}`),
+      ).catch((e: unknown) => e);
+      expect(sqlState(err)).toBe("42501");
+    });
+  }
+
+  if (table !== "record_revisions" && table !== "link_fetch_attempts" && table !== "record_links") {
     it("raw UPDATE (and DELETE where granted) of B's rows inside A's transaction affect 0 rows", async () => {
       const affected = await withTenant(t.db, a, async (tx) => {
         const upd = rowsOf(
@@ -229,7 +258,7 @@ describe.each(TABLES)("RLS on %s", (table) => {
       expect(affected.upd).toBe(0);
       expect(affected.del).toBe(0);
       expect(affected.updAll.every((r) => r.user_id === a)).toBe(true);
-      expect(await ownerCount(table, b)).toBe(1);
+      expect(await ownerCount(table, b)).toBe(seeded(table));
     });
 
     it("cannot move an own row to another tenant (WITH CHECK on UPDATE)", async () => {

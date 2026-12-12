@@ -5,7 +5,9 @@ import { shelfView } from "./view.ts";
 
 export const shelfPack = definePack({
   type: "shelf",
-  version: 1,
+  version: 2,
+  // 2 (2026-12-11): `related` (links between records), optional: stored data needs no change.
+  migrations: { 1: (data) => data },
   displayName: "Shelf",
   description:
     "Books, films, TV shows and games: what the user thought of them, a rating, lines worth keeping, and ones people recommended. Not articles or essays (use articles).",

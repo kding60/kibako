@@ -97,3 +97,27 @@ export async function restoreRecordAction(
   if (result.ok) revalidatePath("/", "layout");
   return mapResult(result, (v) => ({ revisionId: v.revisionId }));
 }
+
+const linkSearchInput = z.strictObject({ query: z.string().trim().max(200), excludeId: idSchema });
+
+export interface LinkCandidate {
+  id: string;
+  packType: string;
+  title: string;
+}
+
+/** "Link a record" picker: active records of any pack matching the words, the current one left out. */
+export async function findLinkCandidatesAction(
+  input: z.input<typeof linkSearchInput>,
+): Promise<ActionResult<{ records: LinkCandidate[] }>> {
+  const user = await requireUser();
+  const parsed = linkSearchInput.safeParse(input);
+  if (!parsed.success) return badInput(parsed.error);
+  const result = await getServices(user).records.search(user.id, { query: parsed.data.query, limit: 9 });
+  return mapResult(result, (v) => ({
+    records: v.records
+      .filter((r) => r.id !== parsed.data.excludeId)
+      .slice(0, 8)
+      .map((r) => ({ id: r.id, packType: r.packType, title: r.title })),
+  }));
+}

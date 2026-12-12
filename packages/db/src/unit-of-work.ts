@@ -6,6 +6,7 @@ import { DrizzleLinkPreviewRepo } from "./repos/link-preview-repo.ts";
 import { DrizzleMediaRepo } from "./repos/media-repo.ts";
 import { DrizzlePackSettingsRepo } from "./repos/pack-settings-repo.ts";
 import { DrizzlePendingChangeRepo } from "./repos/pending-change-repo.ts";
+import { DrizzleRecordLinkRepo } from "./repos/record-link-repo.ts";
 import { DrizzleRecordRepo } from "./repos/record-repo.ts";
 import { DrizzleRevisionRepo } from "./repos/revision-repo.ts";
 import { TenantScope } from "./repos/scope.ts";
@@ -58,6 +59,7 @@ function batchReadOnly(repos: TenantRepos): TenantRepos {
     media: wrap("media"),
     linkPreviews: wrap("linkPreviews"),
     covers: wrap("covers"),
+    links: wrap("links"),
   };
 }
 
@@ -80,6 +82,7 @@ export class DrizzleUnitOfWork implements UnitOfWork {
           media: new DrizzleMediaRepo(scope),
           linkPreviews: new DrizzleLinkPreviewRepo(scope),
           covers: new DrizzleCoverRepo(scope),
+          links: new DrizzleRecordLinkRepo(scope),
         });
       } finally {
         scope.close();

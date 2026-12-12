@@ -83,6 +83,8 @@ async function seedTenant(userId: string) {
       sourceUrl: "https://openlibrary.org/works/OL1W",
       attemptedAt: new Date(),
     });
+    const friend = await insertRecord(repos, "relationships", { name: `${userId} friend` });
+    await repos.links.add(rec.id, [{ path: "/related", toRecordId: friend.id }], new Date());
     return { recordId: rec.id, revisionId: rev.id, revertId: revert.id, mediaId, previewId: preview.id };
   });
 }
@@ -117,7 +119,7 @@ describe("C1: the audit trail cannot be deleted out from under a record", () => 
       );
       expect(sqlState(err), table).toBe("42501");
     }
-    expect((await ownerCounts(a)).records).toBe(1);
+    expect((await ownerCounts(a)).records).toBe(2);
     expect(rowsOf(await t.ownerDb.execute(sql`select 1 from records where id = ${recordId}`))).toHaveLength(
       1,
     );
@@ -133,7 +135,7 @@ describe("C1: the audit trail cannot be deleted out from under a record", () => 
     await seedTenant(a);
     await seedTenant(b);
     expect(await ownerCounts(a)).toEqual({
-      records: 1,
+      records: 2,
       record_revisions: 2,
       pending_changes: 1,
       user_view_configs: 1,
@@ -143,11 +145,12 @@ describe("C1: the audit trail cannot be deleted out from under a record", () => 
       link_previews: 1,
       link_fetch_attempts: 1,
       record_covers: 1,
+      record_links: 1,
     });
     await t.ownerDb.execute(sql`delete from "user" where id = ${a}`);
-    expect(Object.values(await ownerCounts(a))).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(Object.values(await ownerCounts(a))).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     expect(await ownerCounts(b)).toEqual({
-      records: 1,
+      records: 2,
       record_revisions: 2,
       pending_changes: 1,
       user_view_configs: 1,
@@ -157,6 +160,7 @@ describe("C1: the audit trail cannot be deleted out from under a record", () => 
       link_previews: 1,
       link_fetch_attempts: 1,
       record_covers: 1,
+      record_links: 1,
     });
   });
 });
@@ -316,6 +320,7 @@ describe("C4: app_user privileges (auth tables are off-limits)", () => {
       pending_changes: "INSERT,SELECT,UPDATE",
       record_revisions: "INSERT,SELECT",
       record_covers: "INSERT,SELECT,UPDATE",
+      record_links: "DELETE,INSERT,SELECT",
       records: "INSERT,SELECT,UPDATE",
       user_pack_settings: "INSERT,SELECT,UPDATE",
       user_settings: "INSERT,SELECT,UPDATE",

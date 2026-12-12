@@ -1,3 +1,4 @@
+import { relatedSchema } from "@core/domain";
 import { z } from "zod";
 import { isoDate } from "../shared/dates.ts";
 import { keyword } from "../shared/keyword.ts";
@@ -223,6 +224,7 @@ export const shelfSchema = z
       .describe(
         "A page about it (publisher, store, film or game page) that the user gave or you actually read. Omit if unknown; never invent one. The dashboard shows a preview of that page.",
       ),
+    related: relatedSchema,
   })
   .strict()
   .superRefine((data, ctx) => {

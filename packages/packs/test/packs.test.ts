@@ -45,21 +45,21 @@ describe("defaultPacks", () => {
 
   it("match the spec metadata", () => {
     expect(relationshipsPack).toMatchObject({
-      version: 1,
+      version: 2,
       captureMode: "auto",
       identityFields: ["name"],
       titleField: "name",
       icon: "users",
     });
     expect(recipesPack).toMatchObject({
-      version: 1,
+      version: 2,
       captureMode: "suggest",
       identityFields: ["title"],
       titleField: "title",
       icon: "chef-hat",
     });
     expect(articlesPack).toMatchObject({
-      version: 2,
+      version: 3,
       captureMode: "auto",
       identityFields: ["title"],
       titleField: "title",
@@ -67,7 +67,7 @@ describe("defaultPacks", () => {
       sourceLink: { field: "url" },
     });
     expect(shelfPack).toMatchObject({
-      version: 1,
+      version: 2,
       captureMode: "auto",
       identityFields: ["title", "kind"],
       titleField: "title",

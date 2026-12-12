@@ -1,3 +1,4 @@
+import { RELATED_FIELD } from "@core/domain";
 import { InboxIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -5,6 +6,7 @@ import { cache } from "react";
 import { AddEntryButton } from "@/components/app/add-entry-button";
 import { BackLink } from "@/components/app/back-link";
 import { Provenance } from "@/components/app/provenance";
+import { type Connection, RecordConnections } from "@/components/app/record-connections";
 import { RecordNotFoundMessage } from "@/components/app/record-not-found";
 import { RecordToolbar } from "@/components/app/record-toolbar";
 import { RelativeTime } from "@/components/app/relative-time";
@@ -16,7 +18,7 @@ import { refreshLinkPreviewAction } from "@/lib/actions/link-previews";
 import { patchFieldAction } from "@/lib/actions/records";
 import { getCoverService, getLinkPreviewService, getServices } from "@/lib/server/container";
 import { withTenantBatch } from "@/lib/server/db";
-import { loadPackSchema, loadPackView } from "@/lib/server/reads";
+import { loadPackSchema, loadPackSettings, loadPackView } from "@/lib/server/reads";
 import { requireUser } from "@/lib/server/session";
 import { getTimeZone } from "@/lib/server/time-zone";
 import { coverFace } from "@/lib/view-utils/card";
@@ -50,7 +52,7 @@ export default async function RecordPage({ params }: PageProps<"/records/[id]">)
     return null;
   }
   const record = recordR.value;
-  const [viewR, schemaR, previewR, timeZone, coverR] = await withTenantBatch(user.id, () =>
+  const [viewR, schemaR, previewR, timeZone, coverR, packsR] = await withTenantBatch(user.id, () =>
     Promise.all([
       loadPackView(user, record.packType),
       loadPackSchema(user, record.packType),
@@ -59,6 +61,8 @@ export default async function RecordPage({ params }: PageProps<"/records/[id]">)
       getTimeZone(),
       // A catalogue cover (Shelf books and shows): a stored link, never a lookup.
       getCoverService(user).get(user.id, record.id),
+      // Names and icons of every pack, for "Connected" (shared with the layout's read).
+      loadPackSettings(user),
     ]),
   );
   const linkPreview = previewR.ok ? previewR.value : null;
@@ -97,6 +101,23 @@ export default async function RecordPage({ params }: PageProps<"/records/[id]">)
   // Bound server action: serializable across the RSC boundary into the checklist island.
   const patchField = patchFieldAction.bind(null, record.id);
   const refreshPreview = refreshLinkPreviewAction.bind(null, record.id);
+  // One list of connected records: this record's own links, then the ones linking here (once each).
+  const outgoing = new Set(record.related.map((r) => r.id));
+  const connections: Connection[] = [
+    ...record.related.map((r) => ({ ...r, direction: "out" as const })),
+    ...record.linkedFrom.items
+      .filter((l) => !outgoing.has(l.id))
+      .map((l) => ({ ...l, status: "active" as const, direction: "in" as const })),
+  ];
+  const packs = Object.fromEntries(
+    (packsR.ok ? packsR.value.packs : []).map((p) => [
+      p.packType,
+      { displayName: p.displayName, icon: p.icon },
+    ]),
+  );
+  const storedLinks = Array.isArray(record.data[RELATED_FIELD])
+    ? (record.data[RELATED_FIELD] as { record_id: string; note?: string }[])
+    : [];
 
   return (
     <div>
@@ -139,6 +160,23 @@ export default async function RecordPage({ params }: PageProps<"/records/[id]">)
           ) : undefined
         }
         signals={signals}
+        connections={
+          <RecordConnections
+            recordId={record.id}
+            stored={storedLinks}
+            connections={connections.map(({ id, packType, title, status, note, direction }) => ({
+              id,
+              packType,
+              title,
+              status,
+              note,
+              direction,
+            }))}
+            truncated={record.linkedFrom.truncated}
+            packs={packs}
+            patchField={record.status === "active" ? patchField : undefined}
+          />
+        }
         // The card's cover (recipes) opens the page as a hero band; an avatar (people) sits
         // beside the name.
         cover={cards?.cover ? coverFace(cards.cover, record.data, record.title) : undefined}

@@ -1,5 +1,5 @@
 // Pack form layout (ViewConfig `form`, spec 01) → the sections a record form renders. Pure, no React.
-import type { FormSpec } from "@core/domain";
+import { type FormSpec, RELATED_FIELD } from "@core/domain";
 import { effectiveNode, properties, requiredKeys, type SchemaNode } from "./schema-form";
 
 export interface FormSectionModel {
@@ -71,7 +71,11 @@ export function sectionId(title: string): string {
  * Without a layout: one untitled-looking section holding every field, all essential.
  */
 export function resolveFormSections(schema: SchemaNode, form: FormSpec | undefined): FormSectionModel[] {
-  const keys = properties(schema).map(([k]) => k);
+  // Links between records are managed on the record page, never in the form (its value is kept on save
+  // like any field the form does not show).
+  const keys = properties(schema)
+    .map(([k]) => k)
+    .filter((k) => k !== RELATED_FIELD);
   if (!form) {
     return [{ id: "fields", title: "", fields: keys, essential: true, collapsed: false }];
   }

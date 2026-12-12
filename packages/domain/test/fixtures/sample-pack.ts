@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { PackDefinition, ViewConfig } from "../../src/index.ts";
+import { type PackDefinition, relatedSchema, type ViewConfig } from "../../src/index.ts";
 
 export const sampleSchema = z
   .object({
@@ -26,6 +26,7 @@ export const sampleSchema = z
       .array(z.object({ date: z.string(), summary: z.string(), channel: z.string().optional() }).strict())
       .default([]),
     notes: z.string().optional(),
+    related: relatedSchema,
   })
   .strict();
 

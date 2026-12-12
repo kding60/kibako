@@ -10,6 +10,10 @@ import { recipePhoto } from "./recipe-photos.ts";
 
 export type Who = "agent" | "user";
 
+/** Placeholder for another seeded record's id inside step data; the seeder swaps in the real id. */
+export const SEED_REF_PREFIX = "seed-ref:";
+export const seedRef = (key: string) => `${SEED_REF_PREFIX}${key}`;
+
 export type SeedStep =
   /** Create a record; `key` names it for later steps. `mode: "suggest"` stages it in the Inbox. */
   | {
@@ -1182,6 +1186,30 @@ const storySteps: SeedStep[] = [
     },
     daysLater: 18,
   },
+  // Links between records (2026-12-11): an assistant connects what the user mentioned, additively,
+  // so they apply directly. `seedRef` is resolved to the record's id by the seeder.
+  ...(
+    [
+      ["detectorists", "mum", "recommended it"],
+      ["klara", "mum", "her book club read it"],
+      ["outerWilds", "sam", "recommended it"],
+      ["tomorrowx3", "sam", "recommended it"],
+      ["piranesi", "elena", "recommended it"],
+      ["shogun", "marcus", "recommended it"],
+      ["pastLives", "priya", "watched it together"],
+      ["stardew", "lukas", "plays co-op with me"],
+      ["spiritedAway", "hannah", "watched it with her kids"],
+      ["lukas", "aisha", "her flatmate in Berlin"],
+    ] as const
+  ).map(
+    ([key, to, note]): SeedStep => ({
+      kind: "update",
+      key,
+      who: "agent",
+      data: { related: [{ record_id: seedRef(to), note }] },
+      daysLater: 18,
+    }),
+  ),
   // The user archives an old recipe.
   { kind: "archive", key: "banana", who: "user", daysLater: 18 },
   // "Finished Tomorrow, and Tomorrow, and Tomorrow": the status was already set, so the agent's
