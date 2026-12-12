@@ -74,6 +74,15 @@ async function seedTenant(userId: string) {
     const preview = await repos.linkPreviews.claim(rec.id, "https://example.test/soup", new Date());
     await repos.linkPreviews.update(preview.id, { photoState: "applied", imageMediaId: mediaId });
     await repos.linkPreviews.recordAttempt(new Date());
+    await repos.covers.put(rec.id, {
+      lookupKey: "k",
+      status: "found",
+      provider: "openlibrary",
+      imageUrl: "https://covers.openlibrary.org/b/id/1-M.jpg",
+      largeImageUrl: null,
+      sourceUrl: "https://openlibrary.org/works/OL1W",
+      attemptedAt: new Date(),
+    });
     return { recordId: rec.id, revisionId: rev.id, revertId: revert.id, mediaId, previewId: preview.id };
   });
 }
@@ -133,9 +142,10 @@ describe("C1: the audit trail cannot be deleted out from under a record", () => 
       media: 1,
       link_previews: 1,
       link_fetch_attempts: 1,
+      record_covers: 1,
     });
     await t.ownerDb.execute(sql`delete from "user" where id = ${a}`);
-    expect(Object.values(await ownerCounts(a))).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(Object.values(await ownerCounts(a))).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     expect(await ownerCounts(b)).toEqual({
       records: 1,
       record_revisions: 2,
@@ -146,6 +156,7 @@ describe("C1: the audit trail cannot be deleted out from under a record", () => 
       media: 1,
       link_previews: 1,
       link_fetch_attempts: 1,
+      record_covers: 1,
     });
   });
 });
@@ -304,6 +315,7 @@ describe("C4: app_user privileges (auth tables are off-limits)", () => {
       media: "DELETE,INSERT,SELECT,UPDATE",
       pending_changes: "INSERT,SELECT,UPDATE",
       record_revisions: "INSERT,SELECT",
+      record_covers: "INSERT,SELECT,UPDATE",
       records: "INSERT,SELECT,UPDATE",
       user_pack_settings: "INSERT,SELECT,UPDATE",
       user_settings: "INSERT,SELECT,UPDATE",

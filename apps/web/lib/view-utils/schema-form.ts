@@ -7,6 +7,7 @@ export type FieldKind =
   | { kind: "enum"; options: string[] }
   | { kind: "string"; multiline: boolean; inputType: "text" | "date" | "url" }
   | { kind: "number"; integer: boolean }
+  | { kind: "rating"; max: number } // a whole-number `rating` from 1 to 3–10: picked as stars
   | { kind: "boolean" }
   | { kind: "tags" } // string[] with short items
   | { kind: "string_list" } // string[] with long items (steps)
@@ -65,6 +66,16 @@ export function fieldKind(name: string, raw: SchemaNode): FieldKind {
     const multiline = MULTILINE_NAMES.has(name) || (Number.isFinite(max) && max > 300);
     const inputType = node.format === "date" ? "date" : node.format === "uri" ? "url" : "text";
     return { kind: "string", multiline, inputType };
+  }
+  if (
+    name === "rating" &&
+    type === "integer" &&
+    node.minimum === 1 &&
+    typeof node.maximum === "number" &&
+    node.maximum >= 3 &&
+    node.maximum <= 10
+  ) {
+    return { kind: "rating", max: node.maximum };
   }
   if (type === "number" || type === "integer") return { kind: "number", integer: type === "integer" };
   if (type === "boolean") return { kind: "boolean" };

@@ -13,6 +13,43 @@ export interface FormSectionModel {
   essential: boolean;
   /** Folded in the edit form while it holds nothing. */
   collapsed: boolean;
+  /** Shown only while top-level `field` holds one of `in` (or while the section holds something). */
+  when?: { field: string; in: string[] };
+  /** Words for this section's fields by another field's value (the form's `variants`). */
+  variants?: FormVariantsModel;
+}
+
+/** By `field`'s value: labels for top-level keys, and option labels per enum key. */
+export interface FormVariantsModel {
+  field: string;
+  values: Record<
+    string,
+    { labels?: Record<string, string>; options?: Record<string, Record<string, string>> }
+  >;
+}
+
+function withVariants(form: FormSpec, fields: readonly string[]): { variants?: FormVariantsModel } {
+  const variants = variantsFor(form, fields);
+  return variants ? { variants } : {};
+}
+
+const key = (ref: string) => ref.slice("data.".length);
+
+/** The form's variants narrowed to some fields, keyed by top-level key; undefined when none apply. */
+function variantsFor(form: FormSpec, fields: readonly string[]): FormVariantsModel | undefined {
+  if (!form.variants) return undefined;
+  const values: FormVariantsModel["values"] = {};
+  for (const [value, v] of Object.entries(form.variants.values)) {
+    const pick = <T>(m: Record<string, T> | undefined) =>
+      Object.fromEntries(
+        Object.entries(m ?? {}).flatMap(([ref, x]) => (fields.includes(key(ref)) ? [[key(ref), x]] : [])),
+      );
+    const labels = pick(v.labels);
+    const options = pick(v.options);
+    if (Object.keys(labels).length + Object.keys(options).length === 0) continue;
+    values[value] = { labels, options };
+  }
+  return Object.keys(values).length === 0 ? undefined : { field: key(form.variants.field), values };
 }
 
 export const OTHER_SECTION_ID = "other-details";
@@ -59,6 +96,12 @@ export function resolveFormSections(schema: SchemaNode, form: FormSpec | undefin
       fields,
       essential: s.essential === true,
       collapsed: s.collapsed === true,
+      // A section that holds a required field is always shown: a `when` (from an override) must not
+      // make the form impossible to submit.
+      ...(s.when && !fields.some((f) => required.has(f))
+        ? { when: { field: key(s.when.field), in: s.when.in } }
+        : {}),
+      ...withVariants(form, fields),
     });
   }
   const rest = keys.filter((k) => !placed.has(k));
@@ -69,6 +112,7 @@ export function resolveFormSections(schema: SchemaNode, form: FormSpec | undefin
       fields: rest,
       essential: false,
       collapsed: false,
+      ...withVariants(form, rest),
     });
   }
   // A required field outside the essentials (possible only through a user override) is never hidden

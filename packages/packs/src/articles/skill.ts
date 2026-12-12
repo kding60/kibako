@@ -32,6 +32,11 @@ This is not a read-later list. If the user only wants to read something later, s
 - \`author\`, \`site\` and \`published_date\` only when the page or the user states them. Omit what you do not know.
 - \`url\` must be a real URL the user gave or you actually read. Do not invent one. The dashboard shows a preview of that page.
 
+## Category and tags
+
+- **\`category\`**: set one on every article: the subject it is mostly about (\`technology\`, \`science\`, \`health\`, \`money\`, \`work\`, \`culture\`, \`politics\`, \`life\`, or \`other\` when none fits). The user filters their articles by it, so pick the closest rather than \`other\`.
+- **\`tags\`**: finer topics the user would search by (\`["sleep", "habits"]\`).
+
 ## Workflow
 
 1. **Search first**: \`search_records\` with \`pack_type: "articles"\` and the headline as \`query\` (or the site's name). If it exists, update it (pass \`id\`) instead of creating a duplicate. \`DUPLICATE_CANDIDATE\` means an article with that title exists — update it, or use \`allow_duplicate: true\` only for a genuinely different article.
@@ -73,6 +78,7 @@ upsert_record({
     "site": "mcfunley.com",
     "author": "Dan McKinley",
     "published_date": "2015-03-30",
+    "category": "technology",
     "tags": ["software", "engineering"],
     "summary": "McKinley argues that a company can only afford a few risky technology bets, so it should default to mature, well-understood tools. New technology is fine when the existing stack truly can't do the job, but adding it should be a deliberate, company-wide decision.",
     "key_points": [

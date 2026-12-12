@@ -79,7 +79,7 @@ describe("seedDemo", () => {
     const creates = demoSteps.filter((s) => s.kind === "create").length;
     // Active records: Jamie and the paella are still in the Inbox; the banana bread is archived.
     expect(res.records).toBe(creates - 3);
-    expect(res.pending).toBe(4); // agent role change, two staged creates, agent archive
+    expect(res.pending).toBe(5); // agent role change, two staged creates, agent archive, a finished book
     const approved = demoSteps.filter((s) => s.kind === "approve").length;
     expect(
       await count(sql`select count(*) as n from record_revisions where approved_via = 'dashboard'`),
@@ -159,7 +159,7 @@ describe("demo recipe photos (uploaded through the media pipeline, spec 07 D8)",
     );
     const credits = readFileSync(join(photoDir, "CREDITS.md"), "utf8");
     // Every recipe record (the archived one too); only the suggestion still in the Inbox has none.
-    expect(rows.length).toBe(14);
+    expect(rows.length).toBe(13);
     const mediaIds = new Set<string>();
     for (const row of rows) {
       const photo = readPhoto(row.photo);
@@ -180,8 +180,8 @@ describe("demo recipe photos (uploaded through the media pipeline, spec 07 D8)",
       expect(photo?.credit?.source_url).toMatch(/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
       expect(credits).toContain(photo?.credit?.author ?? "-");
     }
-    expect(mediaIds.size).toBe(14); // one upload per dish, none shared
-    expect(store.objects.size).toBe(14 * 3); // three sizes each; the original is not kept
+    expect(mediaIds.size).toBe(13); // one upload per dish, none shared
+    expect(store.objects.size).toBe(13 * 3); // three sizes each; the original is not kept
     // Every pick points at a credited seed file, and every bundled photo is someone's pick.
     for (const pick of Object.values(RECIPE_PHOTO_PICKS)) {
       expect(existsSync(join(photoDir, pick.file)), pick.file).toBe(true);
@@ -207,7 +207,7 @@ describe("demo recipe photos (uploaded through the media pipeline, spec 07 D8)",
 
   it("purging the demo account's media (db:seed --reset) deletes every stored object", async () => {
     const res = await seed();
-    expect(store.objects.size).toBe(42);
+    expect(store.objects.size).toBe(39);
     const services = createServices({
       uow: t.uow,
       packs: createPackRegistry([...defaultPacks]),
@@ -224,7 +224,7 @@ describe("demo recipe photos (uploaded through the media pipeline, spec 07 D8)",
       processor: new FakeImageProcessor(),
       records: services.records,
     });
-    expect(await media.purgeUser(res.userId)).toEqual({ deleted: 14 });
+    expect(await media.purgeUser(res.userId)).toEqual({ deleted: 13 });
     expect(store.objects.size).toBe(0);
   });
 

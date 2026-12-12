@@ -17,7 +17,6 @@ Which recipe gets which file: `packages/db/scripts/seed/recipe-photos.ts`. To sw
 | `chana-masala-naan.jpg` | Chana Masala | Indian Food - Chana Masala and Naan (53372325644).jpg | Tony Webster | CC BY 2.0 | https://commons.wikimedia.org/wiki/File:Indian_Food_-_Chana_Masala_and_Naan_(53372325644).jpg |
 | `greek-salad-bowl.jpg` | Greek Salad | Greek salad (5178297958).jpg | Geoff Peters from Vancouver, BC, Canada | CC BY 2.0 | https://commons.wikimedia.org/wiki/File:Greek_salad_(5178297958).jpg |
 | `carnitas-tacos-avocado.jpg` | Pork Carnitas Tacos | Salud Carnitas tacos.jpg | RightCowLeftCoast | CC BY 4.0 | https://commons.wikimedia.org/wiki/File:Salud_Carnitas_tacos.jpg |
-| `green-curry-chicken.jpg` | Thai Green Curry | Green curry with chicken, Le Petit Laotien, Montparnasse, Paris 002.jpg | Guilhem Vellut from Paris, France | CC BY 2.0 | https://commons.wikimedia.org/wiki/File:Green_curry_with_chicken,_Le_Petit_Laotien,_Montparnasse,_Paris_002.jpg |
 | `banana-blueberry-pancakes.jpg` | Banana Blueberry Pancakes | American Pancakes with banana and blueberries - Jonny's Goring Bar & Kitchen 2026-01-29.jpg | Andy Li | CC0 1.0 | https://commons.wikimedia.org/wiki/File:American_Pancakes_with_banana_and_blueberries_-_Jonny%27s_Goring_Bar_%26_Kitchen_2026-01-29.jpg |
 | `kimchi-fried-rice-egg.jpg` | Kimchi Fried Rice | Kimchi fried rice.jpg | Sharon Ang | CC0 1.0 | https://commons.wikimedia.org/wiki/File:Kimchi_fried_rice.jpg |
 

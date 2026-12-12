@@ -119,6 +119,16 @@ When a recipe has a source link, the server reads the page after the save, in th
 - When the recipe has no photo and the page declares one, the server adds it through the same upload pipeline and quota as a system action, recorded in history as "Link preview". It never replaces a photo and is never re-added once you remove it.
 - `LINK_PREVIEWS=off` turns every fetch off; the link is then shown as a plain link.
 
+## Covers
+
+Shelf books and shows get a cover from a public catalogue: Open Library for books, TVmaze for shows. Films and games get none, because no source's terms allow it.
+
+- After a save, in the background, the server searches the provider once (a fixed API host, one request at a time per provider, 8 seconds, 1 MB). The match is strict: the same title, the year within one, a creator sharing a word; when several works still match, none is picked.
+- Only a link is kept (`record_covers`: the image URL on the provider's image host, and the work's page for the credit). The image is never downloaded or stored: the person's browser loads it from the provider, with no referrer. Covers are never shared across tenants.
+- A new title, creator, year or kind looks again. "Remove cover" is the person's alone and sticks. Assistants cannot set a cover.
+- `COVERS=off` turns every lookup off and shows no cover.
+- Records no save looked up (written by the seed, before covers existed, or while `COVERS` was off) get one from `pnpm covers:backfill` (`CoverService.syncMissing`), run by hand. It follows the same rules, so it is safe to run again.
+
 ## Security model in brief
 
 - **Tenant isolation in the database:** RLS with FORCE on every app table, a least-privilege runtime role, and a production guard against unsafe roles.

@@ -20,7 +20,7 @@ import { loadPackSchema, loadPackSettings, loadPackView } from "@/lib/server/rea
 import { requireUser } from "@/lib/server/session";
 import { cn } from "@/lib/utils";
 import { resolveFormSections } from "@/lib/view-utils/form-layout";
-import { OPERATION_LABEL, PENDING_REASON } from "@/lib/view-utils/pending";
+import { OPERATION_LABEL, pendingReasonLabel } from "@/lib/view-utils/pending";
 import { unwrap } from "@/lib/view-utils/result";
 import { fieldLabels, properties } from "@/lib/view-utils/schema-form";
 
@@ -201,6 +201,7 @@ export default async function InboxPage({ searchParams }: PageProps<"/suggestion
     </div>
   );
 
+  const reasonLabel = pendingReasonLabel(item.reason, item.diff);
   const review = (
     // The change under review: a sheet of card stock laid on the desk beside the queue.
     <section
@@ -233,9 +234,7 @@ export default async function InboxPage({ searchParams }: PageProps<"/suggestion
           <span aria-hidden className="size-1.5 rounded-full bg-pending" />
           {OPERATION_LABEL[item.operation]}
         </span>
-        {PENDING_REASON[item.reason] ? (
-          <span className="text-muted-foreground">{PENDING_REASON[item.reason]}</span>
-        ) : null}
+        {reasonLabel ? <span className="text-muted-foreground">{reasonLabel}</span> : null}
         <span className="flex flex-wrap items-center gap-x-2 text-xs">
           <Provenance actor="agent" detail={item.actorDetail} />
           <RelativeTime value={item.createdAt} className="tabular text-muted-foreground" />

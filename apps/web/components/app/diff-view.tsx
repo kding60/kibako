@@ -139,6 +139,15 @@ function RowsTable({ rows }: { rows: Record<string, unknown>[] }) {
   );
 }
 
+/** What was added to the end of a text that otherwise stayed the same, trimmed; else undefined. */
+export function appended(before: unknown, after: unknown): string | undefined {
+  if (typeof before !== "string" || typeof after !== "string") return undefined;
+  const kept = before.trimEnd();
+  if (kept === "" || !after.startsWith(kept)) return undefined;
+  const added = after.slice(kept.length).trim();
+  return added === "" ? undefined : added;
+}
+
 function isRows(value: unknown): value is Record<string, unknown>[] {
   return Array.isArray(value) && value.length > 0 && value.every(isFlatObject);
 }
@@ -184,6 +193,28 @@ export function DiffView({
           readPhoto(d.after) !== undefined;
         const before = swapped ? `Earlier photo: ${show(d.before)}` : show(d.before);
         const after = swapped ? `New photo: ${show(d.after)}` : show(d.after);
+        const added = appended(d.before, d.after);
+        if (added !== undefined && variant === "changes") {
+          // Text that only grew (a note added to existing thoughts): the kept text as quiet context,
+          // then what is new, instead of striking the whole paragraph and repeating it.
+          return (
+            <div key={d.path} className="contents">
+              <dt className="pt-0.5 text-muted-foreground max-sm:mt-2 max-sm:text-xs">
+                {pointerLabel(d.path, labels)}
+              </dt>
+              <dd className="flex min-w-0 flex-col items-start gap-1">
+                <span className="whitespace-pre-wrap [overflow-wrap:anywhere] px-1.5 text-muted-foreground">
+                  <span className="sr-only">Kept: </span>
+                  {(d.before as string).trimEnd()}
+                </span>
+                <span className="whitespace-pre-wrap rounded-sm bg-primary/12 [overflow-wrap:anywhere] px-1.5 py-0.5">
+                  <span className="sr-only">Added: </span>
+                  {added}
+                </span>
+              </dd>
+            </div>
+          );
+        }
         return (
           <div key={d.path} className="contents">
             <dt className="pt-0.5 text-muted-foreground max-sm:mt-2 max-sm:text-xs">

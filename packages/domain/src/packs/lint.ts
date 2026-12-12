@@ -314,6 +314,54 @@ function lintForm(pack: PackDefinition, json: JsonSchemaNode | undefined, issues
   }
 }
 
+/**
+ * `coverLookup` (2026-12-11): the fields it names are top-level strings (other titles: a string list),
+ * and each provider key is one of the kind field's values.
+ */
+function lintCoverLookup(pack: PackDefinition, json: JsonSchemaNode | undefined, issues: LintIssue[]): void {
+  const spec = pack.coverLookup;
+  if (!spec || !json) return;
+  const named = {
+    kindField: spec.kindField,
+    titleField: spec.titleField,
+    creatorField: spec.creatorField,
+    yearField: spec.yearField,
+  };
+  for (const [key, field] of Object.entries(named)) {
+    if (field === undefined) continue;
+    const node = propertySchema(json, field);
+    if (!node || !satisfies(node, "string")) {
+      issues.push({
+        rule: "field_type",
+        path: `coverLookup/${key}`,
+        message: `"${field}" must be a top-level string field`,
+      });
+    }
+  }
+  if (spec.otherTitlesField !== undefined) {
+    const node = propertySchema(json, spec.otherTitlesField);
+    if (!node || !satisfies(node, "string_array")) {
+      issues.push({
+        rule: "field_type",
+        path: "coverLookup/otherTitlesField",
+        message: `"${spec.otherTitlesField}" must be a top-level list of strings`,
+      });
+    }
+  }
+  const kinds = propertySchema(json, spec.kindField)?.enum;
+  if (Array.isArray(kinds)) {
+    for (const value of Object.keys(spec.providers)) {
+      if (!kinds.includes(value)) {
+        issues.push({
+          rule: "field_type",
+          path: `coverLookup/providers/${value}`,
+          message: `"${value}" is not a value of "${spec.kindField}"`,
+        });
+      }
+    }
+  }
+}
+
 /** `sourceLink` (spec 08): a top-level string field and, optionally, a top-level photo field. */
 function lintSourceLink(pack: PackDefinition, json: JsonSchemaNode | undefined, issues: LintIssue[]): void {
   const link = pack.sourceLink;
@@ -364,6 +412,7 @@ export function lintPack(pack: PackDefinition): LintIssue[] {
   lintForm(pack, json, issues);
   lintMigrations(pack, issues);
   lintSourceLink(pack, json, issues);
+  lintCoverLookup(pack, json, issues);
   if (json) lintStrict(json, issues);
   return issues;
 }

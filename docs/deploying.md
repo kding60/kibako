@@ -60,6 +60,7 @@ All of them are validated in `apps/web/lib/server/env.ts`. Mark the secrets as *
 | `MEDIA_QUOTA_MB` | no | no | Per-user photo storage, default `200` (about 840 photos) |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | no | the secret | Optional GitHub sign-in (both or neither) |
 | `LINK_PREVIEWS` | no | no | `off` never fetches recipe links. Default `on`: previews and the photo from a recipe's link (spec 08) |
+| `COVERS` | no | no | `off` never looks up covers. Default `on`: after a save, the server asks Open Library (books) or TVmaze (shows) for a matching cover and keeps a link; browsers load the image from them. After turning covers on, or upgrading to a version with them, run `pnpm covers:backfill` once for records saved earlier |
 
 Do **not** set `ALLOW_UNSAFE_DB_ROLE`. With `SIGN_UP=open`, the server refuses tenant queries if `DATABASE_URL`'s role is a superuser, has `BYPASSRLS` or is a member of `neon_superuser`; that variable switches the guard off and exists only for a production build run against `pnpm db:dev`.
 

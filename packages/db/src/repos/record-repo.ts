@@ -129,9 +129,8 @@ export class DrizzleRecordRepo implements RecordRepo {
     const statuses: RecordStatus[] = q.statuses && q.statuses.length > 0 ? q.statuses : ["active"];
     const conds: SQL[] = [this.mine, inArray(records.status, statuses)];
     if (q.packType !== undefined) conds.push(eq(records.packType, q.packType));
-    if (q.filters !== undefined && Object.keys(q.filters).length > 0) {
-      conds.push(sql`${records.data} @> ${JSON.stringify(q.filters)}::jsonb`);
-    }
+    const contains = containment(q.filters);
+    if (contains) conds.push(contains);
 
     let score: SQL<number> = sql<number>`0::float8`;
     const text = q.text?.trim() ?? "";
@@ -160,10 +159,13 @@ export class DrizzleRecordRepo implements RecordRepo {
     status?: RecordStatus;
     limit?: number;
     cursor?: string;
+    filters?: JsonObject;
   }): Promise<{ items: RecordEntity[]; nextCursor: string | null }> {
     const limit = clampLimit(q.limit, REPO_LIMITS.recordsList);
     const conds: SQL[] = [this.mine, eq(records.packType, q.packType)];
     if (q.status !== undefined) conds.push(eq(records.status, q.status));
+    const contains = containment(q.filters);
+    if (contains) conds.push(contains);
     if (q.cursor !== undefined && q.cursor !== "") {
       const c = decodeCursor(q.cursor);
       conds.push(sql`(${records.updatedAt}, ${records.id}) < (${c.updatedAt}::timestamptz, ${c.id}::uuid)`);
@@ -184,12 +186,20 @@ export class DrizzleRecordRepo implements RecordRepo {
   async listActive(q: {
     packType: string;
     limit?: number;
+    filters?: JsonObject;
   }): Promise<{ items: RecordEntity[]; truncated: boolean }> {
     const limit = clampLimit(q.limit, REPO_LIMITS.activeRecords);
     const rows = await this.scope.tx
       .select()
       .from(records)
-      .where(and(this.mine, eq(records.packType, q.packType), eq(records.status, "active")))
+      .where(
+        and(
+          this.mine,
+          eq(records.packType, q.packType),
+          eq(records.status, "active"),
+          containment(q.filters),
+        ),
+      )
       .orderBy(desc(records.updatedAt), desc(records.id))
       .limit(limit + 1);
     return { items: rows.slice(0, limit).map(toRecordEntity), truncated: rows.length > limit };
@@ -203,6 +213,12 @@ export class DrizzleRecordRepo implements RecordRepo {
       .groupBy(records.packType);
     return Object.fromEntries(rows.map((r) => [r.packType, Number(r.n)]));
   }
+}
+
+/** `data @> filters` (top-level JSONB containment), or nothing when there are no filters. */
+function containment(filters: JsonObject | undefined): SQL | undefined {
+  if (filters === undefined || Object.keys(filters).length === 0) return undefined;
+  return sql`${records.data} @> ${JSON.stringify(filters)}::jsonb`;
 }
 
 /** The records primary key (or the composite unique that also starts with id). */

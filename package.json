@@ -20,7 +20,8 @@
     "db:migrate": "pnpm --filter @core/db db:migrate",
     "db:seed": "pnpm --filter @core/db db:seed",
     "packs:export": "pnpm --filter @core/packs packs:export",
-    "media:gc": "pnpm --filter @core/db media:gc"
+    "media:gc": "pnpm --filter @core/db media:gc",
+    "covers:backfill": "pnpm --filter @core/db covers:backfill"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

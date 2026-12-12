@@ -8,11 +8,13 @@ import { Provenance } from "@/components/app/provenance";
 import { RecordNotFoundMessage } from "@/components/app/record-not-found";
 import { RecordToolbar } from "@/components/app/record-toolbar";
 import { RelativeTime } from "@/components/app/relative-time";
+import { CatalogueCoverFigure } from "@/components/views/catalogue-cover-figure";
 import { DetailPageRenderer } from "@/components/views/detail-page-renderer";
 import { RecordMark } from "@/components/views/record-mark";
+import { removeCoverAction } from "@/lib/actions/covers";
 import { refreshLinkPreviewAction } from "@/lib/actions/link-previews";
 import { patchFieldAction } from "@/lib/actions/records";
-import { getLinkPreviewService, getServices } from "@/lib/server/container";
+import { getCoverService, getLinkPreviewService, getServices } from "@/lib/server/container";
 import { withTenantBatch } from "@/lib/server/db";
 import { loadPackSchema, loadPackView } from "@/lib/server/reads";
 import { requireUser } from "@/lib/server/session";
@@ -48,16 +50,19 @@ export default async function RecordPage({ params }: PageProps<"/records/[id]">)
     return null;
   }
   const record = recordR.value;
-  const [viewR, schemaR, previewR, timeZone] = await withTenantBatch(user.id, () =>
+  const [viewR, schemaR, previewR, timeZone, coverR] = await withTenantBatch(user.id, () =>
     Promise.all([
       loadPackView(user, record.packType),
       loadPackSchema(user, record.packType),
       // The stored preview of the source link (spec 08): a read, never a fetch.
       getLinkPreviewService(user).get(user.id, record.id),
       getTimeZone(),
+      // A catalogue cover (Shelf books and shows): a stored link, never a lookup.
+      getCoverService(user).get(user.id, record.id),
     ]),
   );
   const linkPreview = previewR.ok ? previewR.value : null;
+  const catalogueCover = coverR.ok ? coverR.value : null;
   const { view } = unwrap(viewR);
   const schema = unwrap(schemaR);
   const latest = record.recentRevisions[0];
@@ -122,6 +127,17 @@ export default async function RecordPage({ params }: PageProps<"/records/[id]">)
         config={view.detail}
         actions={record.status === "active" ? { patchField, refreshPreview } : undefined}
         linkPreview={linkPreview}
+        headerCover={
+          catalogueCover ? (
+            <CatalogueCoverFigure
+              src={catalogueCover.imageUrl}
+              credit={catalogueCover.credit}
+              sourceUrl={catalogueCover.sourceUrl}
+              title={record.title}
+              remove={record.status === "active" ? removeCoverAction.bind(null, record.id) : undefined}
+            />
+          ) : undefined
+        }
         signals={signals}
         // The card's cover (recipes) opens the page as a hero band; an avatar (people) sits
         // beside the name.

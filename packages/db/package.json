@@ -17,7 +17,8 @@
     "db:seed": "tsx scripts/seed.ts",
     "auth:generate": "auth generate --config scripts/auth-schema.config.ts --adapter drizzle --dialect postgresql --output src/schema/auth.ts -y",
     "spike:socket": "tsx spike/socket-check.ts",
-    "media:gc": "tsx scripts/media-gc.ts"
+    "media:gc": "tsx scripts/media-gc.ts",
+    "covers:backfill": "tsx scripts/covers-backfill.ts"
   },
   "dependencies": {
     "@better-auth/passkey": "1.7.29",

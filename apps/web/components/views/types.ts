@@ -11,6 +11,11 @@ export interface ViewRecord {
   data: Record<string, unknown>;
   createdAt?: Date | string;
   updatedAt?: Date | string;
+  /**
+   * A cover from a public catalogue (Shelf books and shows): an https image on the provider's host,
+   * loaded by the browser from there. Cards show it beside the text.
+   */
+  coverImage?: string;
 }
 
 /**

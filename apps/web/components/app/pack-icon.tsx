@@ -3,6 +3,7 @@ import {
   ChefHatIcon,
   FolderIcon,
   HeartIcon,
+  LibraryIcon,
   type LucideIcon,
   NotebookIcon,
   UsersIcon,
@@ -14,6 +15,7 @@ const ICONS: Record<string, LucideIcon> = {
   "book-open": BookOpenIcon,
   notebook: NotebookIcon,
   heart: HeartIcon,
+  library: LibraryIcon,
 };
 
 export function PackIcon({ name, className }: { name: string; className?: string }) {

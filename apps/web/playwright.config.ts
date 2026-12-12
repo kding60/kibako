@@ -34,6 +34,7 @@ export const env = {
   MEDIA_LOCAL_DIR: MEDIA_DIR,
   // Link previews fetch the open web (spec 08); the journey never depends on it.
   LINK_PREVIEWS: "off",
+  COVERS: "off",
   DEMO_ACCOUNT_EMAIL: E2E_DEMO_EMAIL,
   // The journey signs up two people (tenant isolation), so sign-up stays open.
   SIGN_UP: "open",

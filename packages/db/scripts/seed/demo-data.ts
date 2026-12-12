@@ -633,32 +633,6 @@ const tacos: JsonObject = {
   rating: 5,
 };
 
-const greenCurry: JsonObject = {
-  title: "Thai Green Curry",
-  cuisine: "thai",
-  tags: ["weeknight", "spicy"],
-  servings: 3,
-  prep_time_minutes: 15,
-  cook_time_minutes: 20,
-  ingredients: [
-    { item: "green curry paste", quantity: 3, unit: "tbsp" },
-    { item: "coconut milk", quantity: 400, unit: "ml" },
-    { item: "chicken thighs", quantity: 500, unit: "g", note: "sliced" },
-    { item: "thai aubergines", quantity: 150, unit: "g", note: "or courgette" },
-    { item: "green beans", quantity: 100, unit: "g", note: "in 4 cm lengths" },
-    { item: "fish sauce", quantity: 1, unit: "tbsp" },
-    { item: "palm sugar", quantity: 1, unit: "tsp" },
-    { item: "thai basil", note: "a handful" },
-  ],
-  instructions: [
-    "Fry the paste in the thick top of the coconut milk until it splits and smells fragrant.",
-    "Add the chicken, then the rest of the coconut milk, the aubergines and the beans.",
-    "Simmer for 12 minutes; season with fish sauce and sugar.",
-    "Stir through the basil and serve with jasmine rice.",
-  ],
-  personal_tweaks: "- Two tablespoons of paste is plenty for Mum.",
-};
-
 const pancakes: JsonObject = {
   title: "Banana Blueberry Pancakes",
   cuisine: "american",
@@ -726,6 +700,7 @@ const tailEnd: JsonObject = {
   site: "Wait But Why",
   author: "Tim Urban",
   published_date: "2015-12-11",
+  category: "life",
   tags: ["life", "relationships", "time"],
   summary:
     "Urban measures his remaining life in activities and events rather than years, and finds that time with the people he loves is not spread evenly across a life. Because so much of it happened in childhood and school years, he may already be near the end of his time with his parents, sisters and old friends. He concludes that where you live and how you set your priorities both matter.",
@@ -751,6 +726,7 @@ const orwell: JsonObject = {
   url: "https://www.orwellfoundation.com/the-orwell-foundation/orwell/essays-and-other-works/politics-and-the-english-language/",
   site: "The Orwell Foundation",
   author: "George Orwell",
+  category: "culture",
   tags: ["writing", "language", "politics"],
   summary:
     "Orwell argues that sloppy language and foolish thinking feed each other, but that the decline can be reversed by deliberately dropping bad habits. He shows how stale metaphors, padded phrases, pretentious words and meaningless terms let writers avoid thinking, and how political writing uses vague, euphemistic language to defend the indefensible. He ends with six rules for writing that expresses thought rather than hiding it.",
@@ -769,6 +745,7 @@ const trueFans: JsonObject = {
   url: "https://kk.org/thetechnium/1000-true-fans/",
   site: "The Technium",
   author: "Kevin Kelly",
+  category: "work",
   tags: ["creators", "business"],
   summary:
     "Kelly argues that a creator does not need millions of customers to make a living: about a thousand true fans, each paying around $100 a year directly, can be enough. The web makes this possible by letting creators sell directly and keep the full price, and by putting even very niche work one click away from the people who want it. Cultivating fans takes real work, though, and does not suit everyone.",
@@ -788,6 +765,7 @@ const psychMoney: JsonObject = {
   site: "Collaborative Fund",
   author: "Morgan Housel",
   published_date: "2018-06-01",
+  category: "money",
   tags: ["investing", "personal finance", "psychology"],
   summary:
     "Housel argues that doing well with money depends less on what you know than on how you behave, and that finance talks too much about what to do and too little about what happens in your head when you try to do it. He walks through twenty common flaws and biases in how people handle money, from underestimating luck and compounding to chasing social proof and short-term forecasts.",
@@ -807,6 +785,7 @@ const checklist: JsonObject = {
   site: "The New Yorker",
   author: "Atul Gawande",
   published_date: "2007-12-03",
+  category: "health",
   tags: ["medicine", "health care"],
   summary:
     "Gawande argues that intensive care has become too complex for even highly trained specialists to carry out reliably from memory, and that simple checklists can prevent many of the errors that harm patients. He follows Peter Pronovost's checklists from Johns Hopkins to hospitals across Michigan, where they sharply cut infections and saved lives, and asks why medicine has been so slow to adopt them.",
@@ -833,6 +812,7 @@ const unhappyMeals: JsonObject = {
   site: "The New York Times Magazine",
   author: "Michael Pollan",
   published_date: "2007-01-28",
+  category: "health",
   tags: ["food", "nutrition", "health"],
   summary:
     "Pollan argues that we have learned to think about food in terms of nutrients rather than foods, an ideology he calls nutritionism that serves the food industry, nutrition science and journalism better than it serves eaters. He argues that decades of nutrient-based advice have done little for public health, and proposes simple rules instead: eat food, not too much, mostly plants.",
@@ -851,6 +831,176 @@ const unhappyMeals: JsonObject = {
       note: "The easiest rule here to actually use at the supermarket.",
     },
   ],
+};
+
+// Shelf (2026-12-11): what the user thought of books, films, shows and games, and what friends
+// told them to try. Reactions in their own words, never a catalogue. Recommenders are the People cast.
+// Both quotes were checked against published sources (Piranesi's refrain and last line; the motto on
+// the Traveling Symphony's lead caravan in Station Eleven).
+const piranesi: JsonObject = {
+  title: "Piranesi",
+  kind: "book",
+  creator: "Susanna Clarke",
+  year: "2020",
+  status: "finished",
+  rating: 5,
+  thoughts:
+    "Read it in two sittings on holiday. The ending wrecked me, in a good way. Lend it to anyone who liked Earthsea.",
+  quotes: [
+    {
+      text: "The Beauty of the House is immeasurable; its Kindness infinite.",
+      note: "The whole book in one line.",
+    },
+  ],
+  recommended_by: "Elena",
+  finished_on: "2026-08-17",
+  tags: ["fantasy", "mystery"],
+};
+
+const pastLives: JsonObject = {
+  title: "Past Lives",
+  kind: "film",
+  creator: "Celine Song",
+  year: "2023",
+  status: "finished",
+  rating: 5,
+  thoughts: "Neither of us said a word on the walk home.",
+  with: ["Priya"],
+  where_watched: "Prince Charles Cinema",
+  finished_on: "2026-09-26",
+  tags: ["romance", "slow burn"],
+};
+
+const theBear: JsonObject = {
+  title: "The Bear",
+  kind: "show",
+  creator: "Christopher Storer",
+  year: "2022",
+  status: "set_aside",
+  rating: 4,
+  thoughts: "The first two seasons are close to perfect. Then it stopped being about the kitchen.",
+  seasons: [
+    {
+      season: "Season 2",
+      note: "“Fishes” is the most stressful hour of television I have ever sat through.",
+    },
+    { season: "Season 3", note: "Gave up halfway through." },
+  ],
+  tags: ["drama", "food"],
+};
+
+const outerWilds: JsonObject = {
+  title: "Outer Wilds",
+  kind: "game",
+  creator: "Mobius Digital",
+  year: "2019",
+  status: "on_the_list",
+  thoughts: "Sam: go in knowing nothing, and don't look anything up, even when you're stuck.",
+  recommended_by: "Sam",
+  tags: ["mystery", "space"],
+};
+
+const tomorrowx3: JsonObject = {
+  title: "Tomorrow, and Tomorrow, and Tomorrow",
+  kind: "book",
+  creator: "Gabrielle Zevin",
+  year: "2022",
+  status: "started",
+  format: "audiobook",
+  thoughts: "Halfway. The chapters about making games are the best part so far.",
+  recommended_by: "Sam",
+  tags: ["friendship", "games"],
+};
+
+const perfectDays: JsonObject = {
+  title: "Perfect Days",
+  kind: "film",
+  creator: "Wim Wenders",
+  year: "2023",
+  status: "finished",
+  rating: 4,
+  thoughts: "Quiet in the best way. Made me want to notice more on the walk to work.",
+  finished_on: "2026-06-07",
+  tags: ["slow burn"],
+};
+
+const detectorists: JsonObject = {
+  title: "Detectorists",
+  kind: "show",
+  creator: "Mackenzie Crook",
+  year: "2014",
+  status: "finished",
+  rating: 5,
+  thoughts:
+    "Mum's favourite, and now mine. The gentlest thing on television. Save the Christmas special for last.",
+  recommended_by: "Mum",
+  tags: ["comedy", "cosy"],
+};
+
+const stardew: JsonObject = {
+  title: "Stardew Valley",
+  kind: "game",
+  creator: "ConcernedApe",
+  year: "2016",
+  status: "finished",
+  rating: 4,
+  thoughts: "Played the first year in co-op. Much better together; on my own I just fished.",
+  with: ["Lukas"],
+  platform: "Switch",
+  tags: ["cosy", "co-op"],
+};
+
+const stationEleven: JsonObject = {
+  title: "Station Eleven",
+  kind: "book",
+  creator: "Emily St. John Mandel",
+  year: "2014",
+  status: "finished",
+  rating: 4,
+  thoughts:
+    "Better than I expected from a pandemic novel. The travelling Shakespeare company is the heart of it.",
+  quotes: [{ text: "Because survival is insufficient", note: "Painted on the lead caravan." }],
+  finished_on: "2026-02-22",
+  tags: ["sci-fi", "literary"],
+};
+
+const klara: JsonObject = {
+  title: "Klara and the Sun",
+  kind: "book",
+  creator: "Kazuo Ishiguro",
+  year: "2021",
+  status: "on_the_list",
+  thoughts: "Mum's book club read it. She says it's even sadder than Never Let Me Go, so not for the train.",
+  recommended_by: "Mum",
+  tags: ["literary"],
+};
+
+const shogun: JsonObject = {
+  title: "Shōgun",
+  kind: "show",
+  year: "2024",
+  status: "on_the_list",
+  thoughts: "Marcus says to stick with it through the first two episodes.",
+  recommended_by: "Marcus",
+  tags: ["drama", "history"],
+};
+
+const spiritedAway: JsonObject = {
+  title: "Spirited Away",
+  kind: "film",
+  creator: "Hayao Miyazaki",
+  year: "2001",
+  status: "finished",
+  rating: 5,
+  other_titles: ["千と千尋の神隠し"],
+  thoughts: "The one I'd show anyone who thinks animation is only for children.",
+  rewatches: [
+    {
+      on: "2026-11-01",
+      note: "With Hannah's kids. They were scared of No-Face for about five minutes, then loved him.",
+    },
+  ],
+  tags: ["animation"],
 };
 
 /**
@@ -890,7 +1040,6 @@ const storySteps: SeedStep[] = [
   { kind: "create", key: "sam", pack: "relationships", who: "agent", data: sam, daysLater: 11 },
   { kind: "create", key: "tom", pack: "relationships", who: "agent", data: tom, daysLater: 12 },
   { kind: "create", key: "carlos", pack: "relationships", who: "user", data: carlos, daysLater: 12 },
-  { kind: "create", key: "greenCurry", pack: "recipes", who: "user", data: greenCurry, daysLater: 12 },
   { kind: "create", key: "banana", pack: "recipes", who: "user", data: banana, daysLater: 13 },
   { kind: "create", key: "pancakes", pack: "recipes", who: "user", data: pancakes, daysLater: 13 },
   { kind: "create", key: "kimchiRice", pack: "recipes", who: "agent", data: kimchiRice, daysLater: 13 },
@@ -901,6 +1050,18 @@ const storySteps: SeedStep[] = [
   { kind: "create", key: "psychMoney", pack: "articles", who: "agent", data: psychMoney, daysLater: 14 },
   { kind: "create", key: "checklist", pack: "articles", who: "agent", data: checklist, daysLater: 15 },
   { kind: "create", key: "unhappyMeals", pack: "articles", who: "agent", data: unhappyMeals, daysLater: 15 },
+  { kind: "create", key: "stationEleven", pack: "shelf", who: "user", data: stationEleven, daysLater: 14 },
+  { kind: "create", key: "perfectDays", pack: "shelf", who: "agent", data: perfectDays, daysLater: 14 },
+  { kind: "create", key: "piranesi", pack: "shelf", who: "agent", data: piranesi, daysLater: 15 },
+  { kind: "create", key: "detectorists", pack: "shelf", who: "agent", data: detectorists, daysLater: 15 },
+  { kind: "create", key: "stardew", pack: "shelf", who: "user", data: stardew, daysLater: 15 },
+  { kind: "create", key: "pastLives", pack: "shelf", who: "agent", data: pastLives, daysLater: 16 },
+  { kind: "create", key: "theBear", pack: "shelf", who: "agent", data: theBear, daysLater: 16 },
+  { kind: "create", key: "tomorrowx3", pack: "shelf", who: "agent", data: tomorrowx3, daysLater: 16 },
+  { kind: "create", key: "klara", pack: "shelf", who: "agent", data: klara, daysLater: 17 },
+  { kind: "create", key: "spiritedAway", pack: "shelf", who: "agent", data: spiritedAway, daysLater: 17 },
+  { kind: "create", key: "outerWilds", pack: "shelf", who: "agent", data: outerWilds, daysLater: 18 },
+  { kind: "create", key: "shogun", pack: "shelf", who: "agent", data: shogun, daysLater: 18 },
   // The user corrects things in the dashboard (applied directly).
   {
     kind: "update",
@@ -1023,6 +1184,20 @@ const storySteps: SeedStep[] = [
   },
   // The user archives an old recipe.
   { kind: "archive", key: "banana", who: "user", daysLater: 18 },
+  // "Finished Tomorrow, and Tomorrow, and Tomorrow": the status was already set, so the agent's
+  // change is staged in Suggestions rather than applied.
+  {
+    kind: "update",
+    key: "tomorrowx3",
+    who: "agent",
+    data: {
+      status: "finished",
+      rating: 4,
+      thoughts:
+        "Halfway. The chapters about making games are the best part so far.\n\nFinished it on the flight home. Sadder than I expected; Sam was right about the ending.",
+    },
+    daysLater: 19,
+  },
   // Still waiting in the Pending Inbox:
   // Changes an existing value (where she lives), so it waits for the user.
   { kind: "update", key: "aisha", who: "agent", data: { location: "Lisbon, Portugal" }, daysLater: 19 },

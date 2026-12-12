@@ -80,6 +80,7 @@ function ruleRefs(rules: readonly (SignalRule | SignalContextRule)[], at: string
         out.push(use(rule.field, `${p}/field`, { expects: "number" }));
         break;
       case "present":
+      case "equals":
         out.push(use(rule.field, `${p}/field`));
         break;
       case "count_at_least":
@@ -111,6 +112,7 @@ function ruleRefs(rules: readonly (SignalRule | SignalContextRule)[], at: string
         break;
       }
     }
+    if (rule.labels_by) out.push(use(rule.labels_by.field, `${p}/labels_by/field`, { expects: "string" }));
     if ("context" in rule && rule.context) ruleRefs(rule.context, `${p}/context`, out);
   });
 }
@@ -196,11 +198,14 @@ function blockRefs(blocks: readonly DetailBlock[] | undefined, at: string, out: 
       case "key_value":
         block.fields.forEach((f, j) => {
           out.push(use(f.field, `${p}/fields/${j}/field`, byRenderer(f.renderer)));
+          if (f.labels_by) {
+            out.push(use(f.labels_by.field, `${p}/fields/${j}/labels_by/field`, { expects: "string" }));
+          }
         });
         break;
       case "stat_row":
         block.stats.forEach((s, j) => {
-          out.push(use(s.field, `${p}/stats/${j}/field`));
+          out.push(use(s.field, `${p}/stats/${j}/field`, { expects: "number" }));
         });
         break;
       case "checklist": {
@@ -290,6 +295,8 @@ function collectionRefs(collection: CollectionSpec, out: FieldRefUse[]): void {
     ruleRefs(g.rules, `/collection/sections/groups/${i}/rules`, out);
   });
   if (collection.highlights) ruleRefs(collection.highlights.rules, "/collection/highlights/rules", out);
+  if (collection.filter)
+    out.push(use(collection.filter.field, "/collection/filter/field", { expects: "string" }));
   const sortField = collection.sort?.field;
   if (sortField && sortField !== "updated_at" && sortField !== "created_at") {
     out.push(use(sortField, "/collection/sort/field"));
@@ -320,7 +327,20 @@ export function collectFieldRefUses(view: ViewConfig): FieldRefUse[] {
     section.fields.forEach((field, j) => {
       out.push(use(field, `/form/sections/${i}/fields/${j}`));
     });
+    if (section.when)
+      out.push(use(section.when.field, `/form/sections/${i}/when/field`, { expects: "string" }));
   });
+  const variants = view.form?.variants;
+  if (variants) {
+    out.push(use(variants.field, "/form/variants/field", { expects: "string" }));
+    for (const [value, v] of Object.entries(variants.values)) {
+      for (const ref of Object.keys(v.labels ?? {}))
+        out.push(use(ref, `/form/variants/values/${value}/labels`));
+      for (const ref of Object.keys(v.options ?? {})) {
+        out.push(use(ref, `/form/variants/values/${value}/options`, { expects: "string" }));
+      }
+    }
+  }
   view.form?.hidden?.forEach((field, i) => {
     out.push(use(field, `/form/hidden/${i}`));
   });

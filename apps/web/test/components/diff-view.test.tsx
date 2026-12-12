@@ -140,3 +140,30 @@ describe("DiffView values", () => {
     ]);
   });
 });
+
+describe("DiffView: text that only grew", () => {
+  it("shows the kept text quietly and only the new part as added, without striking anything", () => {
+    const { container, getByText } = render(
+      <DiffView
+        diff={[
+          {
+            path: "/thoughts",
+            before: "Halfway. Loving it.",
+            after: "Halfway. Loving it.\n\nFinished it on the flight home.",
+          },
+        ]}
+      />,
+    );
+    expect(container.querySelector(".line-through")).toBeNull();
+    expect(getByText("Finished it on the flight home.")).toBeTruthy();
+    expect(container.textContent).toContain("Kept: Halfway. Loving it.");
+    expect(container.textContent).toContain("Added: Finished it on the flight home.");
+  });
+
+  it("a rewrite is still shown as before → after", () => {
+    const { container } = render(
+      <DiffView diff={[{ path: "/thoughts", before: "Loved it.", after: "Hated it." }]} />,
+    );
+    expect(container.querySelector(".line-through")?.textContent).toContain("Loved it.");
+  });
+});

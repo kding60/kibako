@@ -219,3 +219,31 @@ describe("subtitle parts", () => {
     expect(screen.getByText(", x.com")).not.toHaveClass("pl-[0.25em]");
   });
 });
+
+describe("catalogue cover (Shelf books and shows)", () => {
+  const shelfCard: CardSpec = { type: "card", header: { title: "data.title" }, body: [] };
+  const record: ViewRecord = {
+    id: "r1",
+    packType: "shelf",
+    data: { title: "Piranesi" },
+    coverImage: "https://covers.openlibrary.org/b/id/1-M.jpg",
+  };
+
+  it("loads the provider's image straight from it: lazy, no referrer, decorative beside the title", () => {
+    const html = renderToStaticMarkup(<CardRenderer data={record} config={shelfCard} />);
+    expect(html).toContain('src="https://covers.openlibrary.org/b/id/1-M.jpg"');
+    expect(html).toContain('referrerPolicy="no-referrer"');
+    expect(html).toContain('loading="lazy"');
+    expect(html).toContain('alt=""');
+  });
+
+  it("shows nothing without a cover, and never beside a photo band", () => {
+    expect(
+      renderToStaticMarkup(<CardRenderer data={{ ...record, coverImage: undefined }} config={shelfCard} />),
+    ).not.toContain("<img");
+    const banded = recipesPack.view.collection.cards as CardSpec;
+    expect(renderToStaticMarkup(<CardRenderer data={record} config={banded} />)).not.toContain(
+      "covers.openlibrary.org",
+    );
+  });
+});

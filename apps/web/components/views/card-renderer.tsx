@@ -3,6 +3,7 @@ import { getField } from "@core/domain/client";
 import { cn } from "@/lib/utils";
 import { capitalizesSubtitle, coverFace, subtitleParts } from "@/lib/view-utils/card";
 import { scalarText } from "@/lib/view-utils/format";
+import { CatalogueCover } from "./catalogue-cover";
 import { CoverBand } from "./cover-band";
 import { ElementList, ElementRenderer } from "./elements";
 import { defaultDetailHref, type ViewActions, type ViewRecord } from "./types";
@@ -43,6 +44,8 @@ export function CardRenderer({
   const subtitle = subtitleParts(record.data, config.header.subtitle);
   const separator = typeof config.header.subtitle === "object" ? config.header.subtitle.separator : "";
   const cover = config.cover;
+  // A photo band (recipes) and a catalogue cover never share a card: the band wins.
+  const catalogue = cover ? undefined : record.coverImage;
   const href = (actions?.detailHref ?? defaultDetailHref)(record);
   const shared = { record, actions, now, timeZone };
   const hasFooter = (config.footer?.left?.length ?? 0) + (config.footer?.right?.length ?? 0) > 0;
@@ -77,75 +80,83 @@ export function CardRenderer({
           </div>
         </CoverBand>
       ) : null}
-      <header className={cn("flex items-center gap-3 px-4", cover ? "pt-3" : "pt-3.5")}>
-        <ElementList
-          elements={config.header.left}
-          record={record}
-          actions={actions}
-          now={now}
-          timeZone={timeZone}
-        />
-        <div className="min-w-0 flex-1">
-          <Title className="t-title text-balance">
-            {/* Stretched link: the whole card opens the record; buttons sit above it (z-10). */}
-            <a
-              href={href}
-              className="outline-none after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:underline"
-            >
-              {title}
-            </a>
-          </Title>
-          {subtitle.length > 0 ? (
-            // When it does not fit, the leading parts give way and the last one stays whole
-            // ("Martin Kleppmann, Adam Wi… · Ink & Switch", "VP Eng… at Acme Robotics").
-            <p className="mt-0.5 flex min-w-0 text-muted-foreground text-sm">
-              {/* The separator's leading space ends the first span (a line-end space takes no width), so
-                  the text still reads "VP Engineering at Acme" while a truncated part's ellipsis is not
-                  followed by a doubled gap; the padding stands in for that space. */}
-              <span
-                className={cn(
-                  "min-w-0 truncate",
-                  capitalizesSubtitle(config.header.subtitle) && "first-letter:uppercase",
-                )}
-              >
-                {subtitle.length > 1
-                  ? `${subtitle.slice(0, -1).join(separator)}${leadingSpace(separator)}`
-                  : subtitle[0]}
-              </span>
-              {subtitle.length > 1 ? (
-                <span
-                  className={cn(
-                    "max-w-[60%] shrink-0 truncate whitespace-pre",
-                    leadingSpace(separator) && "pl-[0.25em]",
-                  )}
+      {/* A catalogue cover (a book's or show's) sits beside the title and text, like a spine label. */}
+      <div className={cn("flex flex-1", catalogue && "gap-1 pr-4")}>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className={cn("flex items-center gap-3 px-4", cover ? "pt-3" : "pt-3.5")}>
+            <ElementList
+              elements={config.header.left}
+              record={record}
+              actions={actions}
+              now={now}
+              timeZone={timeZone}
+            />
+            <div className="min-w-0 flex-1">
+              <Title className="t-title text-balance">
+                {/* Stretched link: the whole card opens the record; buttons sit above it (z-10). */}
+                <a
+                  href={href}
+                  className="outline-none after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:underline"
                 >
-                  {`${separator.trimStart()}${subtitle.at(-1)}`}
-                </span>
+                  {title}
+                </a>
+              </Title>
+              {subtitle.length > 0 ? (
+                // When it does not fit, the leading parts give way and the last one stays whole
+                // ("Martin Kleppmann, Adam Wi… · Ink & Switch", "VP Eng… at Acme Robotics").
+                <p className="mt-0.5 flex min-w-0 text-muted-foreground text-sm">
+                  {/* The separator's leading space ends the first span (a line-end space takes no width), so
+                      the text still reads "VP Engineering at Acme" while a truncated part's ellipsis is not
+                      followed by a doubled gap; the padding stands in for that space. */}
+                  <span
+                    className={cn(
+                      "min-w-0 truncate",
+                      capitalizesSubtitle(config.header.subtitle) && "first-letter:uppercase",
+                    )}
+                  >
+                    {subtitle.length > 1
+                      ? `${subtitle.slice(0, -1).join(separator)}${leadingSpace(separator)}`
+                      : subtitle[0]}
+                  </span>
+                  {subtitle.length > 1 ? (
+                    <span
+                      className={cn(
+                        "max-w-[60%] shrink-0 truncate whitespace-pre",
+                        leadingSpace(separator) && "pl-[0.25em]",
+                      )}
+                    >
+                      {`${separator.trimStart()}${subtitle.at(-1)}`}
+                    </span>
+                  ) : null}
+                </p>
               ) : null}
-            </p>
-          ) : null}
+            </div>
+            {cover ? null : (
+              <ElementList
+                elements={config.header.right}
+                record={record}
+                actions={actions}
+                now={now}
+                timeZone={timeZone}
+                className="-mt-0.5 -mr-1.5 shrink-0"
+              />
+            )}
+          </header>
+          {config.body.length > 0 ? (
+            <div className="flex flex-1 flex-col gap-2.5 px-4 pt-2.5 pb-3.5">
+              {config.body.map((el, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: positional config
+                <ElementRenderer key={i} element={el} {...shared} />
+              ))}
+            </div>
+          ) : (
+            <div className="pb-3.5" />
+          )}
         </div>
-        {cover ? null : (
-          <ElementList
-            elements={config.header.right}
-            record={record}
-            actions={actions}
-            now={now}
-            timeZone={timeZone}
-            className="-mt-0.5 -mr-1.5 shrink-0"
-          />
-        )}
-      </header>
-      {config.body.length > 0 ? (
-        <div className="flex flex-1 flex-col gap-2.5 px-4 pt-2.5 pb-3.5">
-          {config.body.map((el, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: positional config
-            <ElementRenderer key={i} element={el} {...shared} />
-          ))}
-        </div>
-      ) : (
-        <div className="pb-3.5" />
-      )}
+        {catalogue ? (
+          <CatalogueCover src={catalogue} eager={eagerCover} className="mt-3.5 mb-3.5 w-16 self-start" />
+        ) : null}
+      </div>
       {hasFooter ? (
         <footer className="mt-auto flex items-center justify-between gap-2 border-border border-t border-dashed px-4 py-1.5">
           <ElementList

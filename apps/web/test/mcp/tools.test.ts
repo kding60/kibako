@@ -191,10 +191,12 @@ describe("get_schema", () => {
       expect.objectContaining({ pack_type: "relationships", capture_mode: "auto", enabled: true }),
       expect.objectContaining({ pack_type: "recipes", capture_mode: "suggest", enabled: true }),
       expect.objectContaining({ pack_type: "articles", capture_mode: "auto", enabled: true }),
+      expect.objectContaining({ pack_type: "shelf", capture_mode: "auto", enabled: true }),
     ]);
     expect(textOf(result)).toMatch(/^- relationships: People/m);
     expect(textOf(result)).toMatch(/^- recipes: Recipes/m);
     expect(textOf(result)).toMatch(/^- articles: Articles/m);
+    expect(textOf(result)).toMatch(/^- shelf: Shelf/m);
   });
 
   it("returns one pack's contract: strict JSON Schema in structuredContent and in the text", async () => {
@@ -248,7 +250,7 @@ describe("get_schema", () => {
     expect(s).toEqual({
       error: "UNKNOWN_PACK",
       pack_type: "investing",
-      available: ["relationships", "recipes", "articles"],
+      available: ["relationships", "recipes", "articles", "shelf"],
     });
   });
 });

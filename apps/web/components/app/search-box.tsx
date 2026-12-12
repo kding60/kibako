@@ -6,11 +6,14 @@ export function SearchBox({
   query,
   layout,
   placeholder,
+  keep,
 }: {
   action: string;
   query?: string;
   layout?: string;
   placeholder: string;
+  /** Other parameters a search keeps, e.g. a collection filter `{ kind: "book" }`. */
+  keep?: Record<string, string>;
 }) {
   return (
     <search className="w-full sm:w-72">
@@ -30,6 +33,9 @@ export function SearchBox({
           className="field pl-9"
         />
         {layout ? <input type="hidden" name="layout" value={layout} /> : null}
+        {Object.entries(keep ?? {}).map(([name, value]) => (
+          <input key={name} type="hidden" name={name} value={value} />
+        ))}
       </form>
     </search>
   );

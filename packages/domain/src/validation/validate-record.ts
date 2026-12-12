@@ -14,6 +14,11 @@ export interface GateError {
   message: string;
   expected?: string;
   received?: string;
+  /**
+   * The same problem in words for the person in the dashboard (2026-12-11), when a pack's own check
+   * gives them (a custom issue's `params.people_message`). Never sent to agents.
+   */
+  peopleMessage?: string;
 }
 
 export type GateResult<T> = { ok: true; data: T } | { ok: false; errors: GateError[]; hint: string };
@@ -96,6 +101,17 @@ function toGateErrors(issue: z.core.$ZodIssue, pack: PackDefinition): GateError[
           received: describeValue(input),
         },
       ];
+    case "custom": {
+      const people = issue.params?.people_message;
+      return [
+        {
+          path,
+          code: issue.code,
+          message: issue.message,
+          ...(typeof people === "string" ? { peopleMessage: people } : {}),
+        },
+      ];
+    }
     default:
       return [{ path, code: issue.code, message: issue.message }];
   }

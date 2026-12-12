@@ -5,6 +5,8 @@
 import { IdConflictError, InvalidCursorError, RecordNotFoundError, StaleStateError } from "../errors.ts";
 import {
   type Clock,
+  type CoverEntity,
+  type CoverRepo,
   clampLimit,
   DEFAULT_USER_SETTINGS,
   type IdGenerator,
@@ -50,6 +52,7 @@ interface State {
   userSettings: Map<string, UserSettings>;
   media: Map<string, MediaEntity>;
   linkPreviews: Map<string, LinkPreviewEntity>;
+  covers: Map<string, CoverEntity>;
   linkFetchAttempts: Array<{ userId: string; at: Date }>;
 }
 
@@ -67,6 +70,7 @@ function emptyState(): State {
     userSettings: new Map(),
     media: new Map(),
     linkPreviews: new Map(),
+    covers: new Map(),
     linkFetchAttempts: [],
   };
 }
@@ -207,6 +211,7 @@ export class InMemoryUnitOfWork implements UnitOfWork {
       userSettings: guard(this.userSettingsRepo(userId)),
       media: guard(this.mediaRepo(userId)),
       linkPreviews: guard(this.linkPreviewRepo(userId)),
+      covers: guard(this.coverRepo(userId)),
     };
   }
 
@@ -285,6 +290,7 @@ export class InMemoryUnitOfWork implements UnitOfWork {
         const after = q.cursor ? decodeCursor(q.cursor) : null;
         const rows = own()
           .filter((r) => r.packType === q.packType && (q.status === undefined || r.status === q.status))
+          .filter((r) => jsonContains(r.data, q.filters ?? {}))
           .sort(byUpdatedDesc)
           .filter((r) => {
             if (!after) return true;
@@ -299,6 +305,7 @@ export class InMemoryUnitOfWork implements UnitOfWork {
         const limit = clampLimit(q.limit, REPO_LIMITS.activeRecords);
         const rows = own()
           .filter((r) => r.packType === q.packType && r.status === "active")
+          .filter((r) => jsonContains(r.data, q.filters ?? {}))
           .sort(byUpdatedDesc);
         return { items: rows.slice(0, limit).map(toRecord), truncated: rows.length > limit };
       },
@@ -599,6 +606,38 @@ export class InMemoryUnitOfWork implements UnitOfWork {
           .slice(0, Math.max(1, Math.trunc(limit)))
           .map(copy),
       listAll: async () => mine().sort(byNewest).map(copy),
+    };
+  }
+
+  private coverRepo(userId: string): CoverRepo {
+    const mine = () => [...this.state.covers.values()].filter((c) => c.userId === userId);
+    return {
+      find: async (recordId) => {
+        const hit = mine().find((c) => c.recordId === recordId);
+        return hit ? copy(hit) : null;
+      },
+      listFor: async (recordIds) => {
+        const ids = new Set(recordIds);
+        return mine()
+          .filter((c) => ids.has(c.recordId))
+          .map(copy);
+      },
+      put: async (recordId, state) => {
+        // Composite FK (record_id, user_id) → records.
+        const r = this.state.records.get(recordId);
+        if (!r || r.userId !== userId) throw new RecordNotFoundError("record", recordId);
+        const existing = mine().find((c) => c.recordId === recordId);
+        const row: CoverEntity = {
+          id: existing?.id ?? this.ids.uuid(),
+          userId,
+          recordId,
+          ...copy(state),
+          attemptedAt: new Date(state.attemptedAt),
+          createdAt: existing?.createdAt ?? new Date(state.attemptedAt),
+        };
+        this.state.covers.set(row.id, row);
+        return copy(row);
+      },
     };
   }
 

@@ -19,7 +19,7 @@ rm -f packages/domain/test/zz-probe.test.ts packages/db/test/services/zz-probe.t
 # 3. production build
 (cd apps/web && env NODE_ENV=production NEXT_DIST_DIR=.next-grade NEXT_TELEMETRY_DISABLED=1 \
   DATABASE_URL=postgres://app_user:x@127.0.0.1:1/postgres BETTER_AUTH_SECRET=grade-only-secret-0123456789abcdefghijklmnop \
-  BETTER_AUTH_URL=http://localhost:1 APP_URL=http://localhost:1 MEDIA_STORE=local MEDIA_LOCAL_DIR=/tmp/kibako-grade LINK_PREVIEWS=off \
+  BETTER_AUTH_URL=http://localhost:1 APP_URL=http://localhost:1 MEDIA_STORE=local MEDIA_LOCAL_DIR=/tmp/kibako-grade LINK_PREVIEWS=off COVERS=off \
   npx next build > "$G/$ID.build.log" 2>&1); BUILD=$?
 python3 - "$G" "$ID" $CHECK $BUILD <<'PY'
 import json,sys

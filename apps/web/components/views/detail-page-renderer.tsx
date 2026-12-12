@@ -36,6 +36,8 @@ export interface DetailPageRendererProps {
   timeZone?: string;
   /** The stored preview of the record's source link (spec 08), for a `link_preview` block. */
   linkPreview?: LinkPreviewView | null;
+  /** A catalogue cover (a book's or show's), shown at the end of the title header. */
+  headerCover?: React.ReactNode;
 }
 
 function isNote(block: DetailBlock): boolean {
@@ -65,6 +67,7 @@ export function DetailPageRenderer({
   now,
   timeZone,
   linkPreview,
+  headerCover,
 }: DetailPageRendererProps) {
   const data = record.data;
   const title = scalarText(getField(data, config.header.title)) ?? record.title ?? "Untitled";
@@ -254,7 +257,7 @@ export function DetailPageRenderer({
       ) : null}
     </header>
   ) : (
-    <header className="flex min-w-0 items-center gap-4 sm:gap-6">
+    <header className={cn("flex min-w-0 gap-4 sm:gap-6", headerCover ? "items-start" : "items-center")}>
       {leading ? <div className="shrink-0">{leading}</div> : null}
       <div className="min-w-0 flex-1">
         <h1 className="t-page break-words">{title}</h1>
@@ -263,6 +266,7 @@ export function DetailPageRenderer({
         ) : null}
         {chips}
       </div>
+      {headerCover}
     </header>
   );
   const pageStrip = cover ? null : stripBand(false);

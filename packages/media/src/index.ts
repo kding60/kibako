@@ -13,6 +13,7 @@ export {
   parseMediaConfig,
   r2Origin,
 } from "./config.ts";
+export * from "./covers/index.ts";
 export * from "./link-fetch/index.ts";
 export { LocalMediaStore } from "./local-store.ts";
 export { R2_OBJECT_CACHE_CONTROL, R2MediaStore, type R2Options } from "./r2-store.ts";

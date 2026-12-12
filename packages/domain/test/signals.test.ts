@@ -226,6 +226,40 @@ describe("context rules", () => {
   });
 });
 
+describe("equals: a field holding one value", () => {
+  const onList: SignalRule = {
+    when: "equals",
+    field: "data.status",
+    value: "on_the_list",
+    label: "On your list",
+  };
+
+  it("matches only that exact value, and fills {value}", () => {
+    expect(evaluateSignals([onList], rec({ status: "on_the_list" }), utc)[0]?.text).toBe("On your list");
+    expect(evaluateSignals([onList], rec({ status: "finished" }), utc)).toEqual([]);
+    expect(evaluateSignals([onList], rec({}), utc)).toEqual([]);
+    const five: SignalRule = { when: "equals", field: "data.rating", value: 5, label: "Rated {value}" };
+    expect(evaluateSignals([five], rec({ rating: 5 }), utc)[0]?.text).toBe("Rated 5");
+    expect(evaluateSignals([five], rec({ rating: "5" }), utc)).toEqual([]);
+  });
+
+  it("labels_by picks the words for another field's value, else the plain label", () => {
+    const started: SignalRule = {
+      when: "equals",
+      field: "data.status",
+      value: "started",
+      label: "Started",
+      labels_by: { field: "data.kind", labels: { book: "Reading", game: "Playing" } },
+    };
+    const text = (data: Record<string, unknown>) => evaluateSignals([started], rec(data), utc)[0]?.text;
+    expect(text({ status: "started", kind: "book" })).toBe("Reading");
+    expect(text({ status: "started", kind: "game" })).toBe("Playing");
+    expect(text({ status: "started", kind: "film" })).toBe("Started");
+    expect(text({ status: "started" })).toBe("Started");
+    expect(text({ status: "started", kind: "toString" })).toBe("Started");
+  });
+});
+
 describe("groupBySignals and collectHighlights over every record", () => {
   const people: { id: string; data: Record<string, unknown> }[] = Array.from({ length: 250 }, (_, i) => ({
     id: `p${i}`,

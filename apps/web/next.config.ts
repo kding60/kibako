@@ -22,7 +22,13 @@ export function mediaImgSrc(env: Record<string, string | undefined>): string | u
  * `img-src` (uploads, spec 07): our own origin (`/media/<id>`, which redirects to R2 or streams the
  * local file), `data:`, the upload preview's `blob:` URLs, and exactly the one R2 bucket host when
  * MEDIA_STORE=r2. Read at build/start: changing the R2 variables needs a redeploy.
+ * Covers (2026-12-11) load from the providers: Open Library (which redirects to archive.org) and
+ * TVmaze. Pages send no referrer to them (`referrerPolicy="no-referrer"` on each cover).
  */
+/** Image hosts of the cover providers (Open Library's covers redirect to archive.org). */
+export const COVER_IMG_SRC =
+  "https://covers.openlibrary.org https://archive.org https://*.archive.org https://static.tvmaze.com";
+
 export function securityHeaders(env: Record<string, string | undefined>): { key: string; value: string }[] {
   const media = mediaImgSrc(env);
   return [
@@ -30,7 +36,7 @@ export function securityHeaders(env: Record<string, string | undefined>): { key:
     { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
     {
       key: "Content-Security-Policy",
-      value: `frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; img-src 'self' data: blob:${media ? ` ${media}` : ""}`,
+      value: `frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; img-src 'self' data: blob: ${COVER_IMG_SRC}${media ? ` ${media}` : ""}`,
     },
     { key: "X-Frame-Options", value: "DENY" },
   ];

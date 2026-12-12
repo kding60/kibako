@@ -23,9 +23,25 @@ export const rendererSchema = z.enum([
   "link",
 ]);
 
+/** A top-level field of the record, e.g. "data.kind" (filters, form `when` and `variants`). */
+export const topLevelRefSchema = z
+  .string()
+  .regex(/^data\.[a-z_][a-z0-9_]*$/, 'A top-level field, e.g. "data.kind"');
+
+/**
+ * Words that depend on another field's value (2026-12-11), e.g. by `data.kind`: `{ book: "Read with",
+ * game: "Played with" }`. A value not listed keeps the plain `label`.
+ */
+export const labelsBySchema = z.strictObject({
+  field: fieldRefSchema,
+  labels: z.record(z.string().min(1).max(50), z.string().min(1).max(80)),
+});
+
 export const fieldDisplaySchema = z.strictObject({
   field: fieldRefSchema,
   label: z.string().min(1).optional(),
+  /** The label by another field's value (detail key/value rows only). */
+  labels_by: labelsBySchema.optional(),
   renderer: rendererSchema.optional(),
   unit: z.string().min(1).optional(),
   format: z
@@ -73,6 +89,8 @@ const signalBase = {
    * cannot fill makes the rule not match.
    */
   label: z.string().min(1).max(80),
+  /** The label by another field's value, e.g. "Reading" for a book, "Playing" for a game. */
+  labels_by: labelsBySchema.optional(),
   icon: iconSchema.optional(),
   tone: signalToneSchema.optional(),
 };
@@ -105,6 +123,17 @@ function ruleVariants<E extends z.core.$ZodLooseShape>(extra: E) {
     }),
     /** The field has a value (non-empty string/array, any number/boolean). {relative} for dates. */
     z.strictObject({ when: z.literal("present"), field: fieldRefSchema, ...signalBase, ...extra }),
+    /**
+     * The field holds exactly `value` (2026-12-11), e.g. a status of "on_the_list". {value} is the
+     * field's value as text.
+     */
+    z.strictObject({
+      when: z.literal("equals"),
+      field: fieldRefSchema,
+      value: z.union([z.string(), z.number(), z.boolean()]),
+      ...signalBase,
+      ...extra,
+    }),
     /** A number at least `value`. */
     z.strictObject({
       when: z.literal("at_least"),
@@ -329,6 +358,8 @@ const statRowBlockSchema = z.strictObject({
         label: z.string().min(1),
         field: fieldRefSchema,
         unit: z.string().min(1).optional(),
+        /** "rating" (2026-12-11): the number shown as stars out of 5, e.g. a book's rating. */
+        renderer: z.literal("rating").optional(),
       }),
     )
     .min(1),
@@ -399,6 +430,11 @@ export const detailBlockSchema = z.union([
     icons: z.record(z.string().min(1).max(50), iconSchema).optional(),
     /** Shown in place of the timeline when it has no entries; without it the block is left out. */
     empty: z.string().min(1).max(200).optional(),
+    /**
+     * false (2026-12-11): only the dated entries, with no "Today" row, no quiet-stretch gaps and no
+     * prompt for the next one. Use it for occasions rather than a rhythm, e.g. a film's rewatches.
+     */
+    cadence: z.literal(false).optional(),
   }),
   z.strictObject({
     type: z.literal("markdown"),
@@ -501,8 +537,24 @@ export const sortSpecSchema = z.strictObject({
   dir: z.enum(["asc", "desc"]),
 });
 
+/**
+ * One-tap narrowing of a collection by a top-level field (2026-12-11), e.g. Shelf's "Books / Films /
+ * Shows / Games". The page shows "All" plus each option as links (`?kind=book`), and the records are
+ * filtered where they are read, so paging and search stay correct.
+ */
+export const collectionFilterSchema = z.strictObject({
+  field: topLevelRefSchema,
+  /** Accessible name of the filter, e.g. "Kind". */
+  label: z.string().min(1).max(40),
+  options: z
+    .array(z.strictObject({ value: z.string().min(1).max(100), label: z.string().min(1).max(40) }))
+    .min(2)
+    .max(8),
+});
+
 export const collectionSpecSchema = z.strictObject({
   default_layout: z.enum(["cards", "table", "board", "timeline"]),
+  filter: collectionFilterSchema.optional(),
   cards: cardSpecSchema.optional(),
   table: tableSpecSchema.optional(),
   board: boardSpecSchema.optional(),
@@ -526,6 +578,32 @@ export const formSectionSchema = z.strictObject({
   fields: z.array(fieldRefSchema).min(1).max(40),
   essential: z.boolean().optional(),
   collapsed: z.boolean().optional(),
+  /**
+   * Shown only while a field holds one of these values (2026-12-11), e.g. a book's series only when
+   * `data.kind` is "book". The form keeps a hidden section's values; the pack's schema decides
+   * whether they are valid.
+   */
+  when: z
+    .strictObject({ field: topLevelRefSchema, in: z.array(z.string().min(1).max(50)).min(1).max(20) })
+    .optional(),
+});
+
+/**
+ * Form words that depend on one field's value (2026-12-11), e.g. by `data.kind`: a book's creator is
+ * its "Author", a game's its "Studio", and "on_the_list" reads "Want to read". `labels` renames
+ * fields; `options` renames an enum field's options.
+ */
+export const formVariantsSchema = z.strictObject({
+  field: topLevelRefSchema,
+  values: z.record(
+    z.string().min(1).max(50),
+    z.strictObject({
+      labels: z.record(fieldRefSchema, z.string().min(1).max(60)).optional(),
+      options: z
+        .record(fieldRefSchema, z.record(z.string().min(1).max(50), z.string().min(1).max(60)))
+        .optional(),
+    }),
+  ),
 });
 
 export const formSpecSchema = z.strictObject({
@@ -542,6 +620,7 @@ export const formSpecSchema = z.strictObject({
    * usefully type, such as a photo path. Their stored value is kept on save. Never a required field.
    */
   hidden: z.array(fieldRefSchema).min(1).max(20).optional(),
+  variants: formVariantsSchema.optional(),
 });
 
 /**
@@ -660,6 +739,7 @@ export type ViewAction = z.infer<typeof actionSchema>;
 export type ViewElement = z.infer<typeof viewElementSchema>;
 export type CardSpec = z.infer<typeof cardSpecSchema>;
 export type CoverSpec = z.infer<typeof coverSpecSchema>;
+export type CollectionFilter = z.infer<typeof collectionFilterSchema>;
 export type CoverIcon = z.infer<typeof coverIconSchema>;
 export type CoverIconRule = z.infer<typeof coverIconRuleSchema>;
 export type SubtitleSpec = z.infer<typeof subtitleSchema>;
@@ -678,3 +758,5 @@ export type CollectionSpec = z.infer<typeof collectionSpecSchema>;
 export type ViewConfig = z.infer<typeof viewConfigSchema>;
 export type FormSpec = z.infer<typeof formSpecSchema>;
 export type FormSection = z.infer<typeof formSectionSchema>;
+export type FormVariants = z.infer<typeof formVariantsSchema>;
+export type LabelsBy = z.infer<typeof labelsBySchema>;

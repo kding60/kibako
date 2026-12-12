@@ -15,6 +15,7 @@ import {
   fixtures,
   recipesPack,
   relationshipsPack,
+  shelfPack,
   touchpointChannels,
 } from "../src/index.ts";
 
@@ -34,8 +35,8 @@ function undescribedProperties(node: JsonSchemaNode, at = ""): string[] {
 }
 
 describe("defaultPacks", () => {
-  it("contains relationships, recipes and articles, in that order", () => {
-    expect(defaultPacks.map((p) => p.type)).toEqual(["relationships", "recipes", "articles"]);
+  it("contains relationships, recipes, articles and shelf, in that order", () => {
+    expect(defaultPacks.map((p) => p.type)).toEqual(["relationships", "recipes", "articles", "shelf"]);
   });
 
   it.each(defaultPacks.map((p) => [p.type, p] as const))("%s lints clean", (_type, pack) => {
@@ -58,11 +59,19 @@ describe("defaultPacks", () => {
       icon: "chef-hat",
     });
     expect(articlesPack).toMatchObject({
-      version: 1,
+      version: 2,
       captureMode: "auto",
       identityFields: ["title"],
       titleField: "title",
       icon: "book-open",
+      sourceLink: { field: "url" },
+    });
+    expect(shelfPack).toMatchObject({
+      version: 1,
+      captureMode: "auto",
+      identityFields: ["title", "kind"],
+      titleField: "title",
+      icon: "library",
       sourceLink: { field: "url" },
     });
   });
@@ -129,6 +138,7 @@ describe("fixtures", () => {
     ["relationships", relationshipsPack, fixtures.relationships],
     ["recipes", recipesPack, fixtures.recipes],
     ["articles", articlesPack, fixtures.articles],
+    ["shelf", shelfPack, fixtures.shelf],
   ];
 
   it.each(cases)("%s fixtures validate and are already in stored (parsed) form", (_type, pack, records) => {
@@ -139,15 +149,55 @@ describe("fixtures", () => {
     }
   });
 
-  it.each(cases)("%s: the first fixture populates every view field", (_type, pack, records) => {
-    const full = records[0];
+  // Together, not each: a pack may have fields for one kind of record only (a book's series).
+  it.each(cases)("%s: the fixtures populate every view field", (_type, pack, records) => {
     for (const ref of collectFieldRefs(pack.view)) {
-      expect(getField(full, ref), ref).not.toBeUndefined();
+      expect(
+        records.some((r) => getField(r, ref) !== undefined),
+        ref,
+      ).toBe(true);
     }
   });
 });
 
 describe("pack schemas behave as specified", () => {
+  it("shelf: a title and kind are enough; status defaults to finished; year is four digits; rating 1–5", () => {
+    expect(validateRecord(shelfPack, { title: " Past Lives ", kind: "film" })).toEqual({
+      ok: true,
+      data: {
+        title: "Past Lives",
+        kind: "film",
+        status: "finished",
+        other_titles: [],
+        quotes: [],
+        with: [],
+        tags: [],
+      },
+    });
+    expect(validateRecord(shelfPack, { title: "A", kind: "podcast" }).ok).toBe(false);
+    expect(validateRecord(shelfPack, { title: "A", kind: "book", year: 2020 }).ok).toBe(false);
+    expect(validateRecord(shelfPack, { title: "A", kind: "book", year: "20" }).ok).toBe(false);
+    expect(validateRecord(shelfPack, { title: "A", kind: "book", rating: 4.5 }).ok).toBe(false);
+    expect(validateRecord(shelfPack, { title: "A", kind: "book", rating: 6 }).ok).toBe(false);
+  });
+
+  it("shelf: a field for one kind is refused on another, with its name in the error", () => {
+    expect(validateRecord(shelfPack, { title: "A", kind: "book", series: "S", series_number: 2.5 }).ok).toBe(
+      true,
+    );
+    expect(
+      validateRecord(shelfPack, { title: "A", kind: "show", seasons: [{ season: "1", note: "Good" }] }).ok,
+    ).toBe(true);
+    const wrong = validateRecord(shelfPack, { title: "A", kind: "film", platform: "PC", seasons: [] });
+    expect(wrong.ok).toBe(false);
+    if (!wrong.ok) {
+      expect(JSON.stringify(wrong)).toContain("platform is only for games; this is a film");
+      expect(JSON.stringify(wrong)).toContain('Send \\"platform\\": null to remove it');
+      expect(JSON.stringify(wrong)).toContain("Only games have this. Clear it, or change the kind back.");
+      expect(JSON.stringify(wrong)).not.toContain("seasons");
+    }
+  });
+
   it("relationships: applies defaults to a minimal record and trims the name", () => {
     expect(validateRecord(relationshipsPack, { name: "  Ada  " })).toEqual({
       ok: true,

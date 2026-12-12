@@ -155,6 +155,11 @@ export interface ListInput {
   /** 1..100, default 50. */
   limit?: number;
   cursor?: string;
+  /**
+   * Top-level fields that must hold exactly these values (2026-12-11), e.g. `{ kind: "book" }` for
+   * one kind of a pack. Same rules as search filters.
+   */
+  filters?: Record<string, unknown>;
 }
 
 const UPSERT_HINT = "Fix the listed fields and call upsert_record again.";
@@ -235,12 +240,21 @@ export class RecordService {
   ): Promise<Result<{ items: RecordSummary[]; nextCursor: string | null }>> {
     return this.run(async () => {
       const pack = requirePack(this.deps.packs, input.packType);
+      const filterErrors = validateFilters([pack], input.filters);
+      if (filterErrors.length > 0) {
+        return err(
+          validationFailed(filterErrors, "Filter keys must be top-level fields of the pack schema."),
+        );
+      }
+      const filters =
+        input.filters && Object.keys(input.filters).length > 0 ? (input.filters as JsonObject) : undefined;
       const page = await this.deps.uow.forTenant(userId, (r) =>
         r.records.list({
           packType: pack.type,
           status: input.status,
           limit: input.limit,
           cursor: input.cursor,
+          ...(filters ? { filters } : {}),
         }),
       );
       return ok({ items: page.items.map((rec) => this.summary(pack, rec)), nextCursor: page.nextCursor });
@@ -256,10 +270,22 @@ export class RecordService {
   listActive(
     userId: string,
     packType: string,
+    filters?: Record<string, unknown>,
   ): Promise<Result<{ items: RecordSummary[]; truncated: boolean }>> {
     return this.run(async () => {
       const pack = requirePack(this.deps.packs, packType);
-      const res = await this.deps.uow.forTenant(userId, (r) => r.records.listActive({ packType: pack.type }));
+      const filterErrors = validateFilters([pack], filters);
+      if (filterErrors.length > 0) {
+        return err(
+          validationFailed(filterErrors, "Filter keys must be top-level fields of the pack schema."),
+        );
+      }
+      const res = await this.deps.uow.forTenant(userId, (r) =>
+        r.records.listActive({
+          packType: pack.type,
+          ...(filters && Object.keys(filters).length > 0 ? { filters: filters as JsonObject } : {}),
+        }),
+      );
       return ok({ items: res.items.map((rec) => this.summary(pack, rec)), truncated: res.truncated });
     });
   }

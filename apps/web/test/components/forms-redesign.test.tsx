@@ -2,7 +2,7 @@
 // folded sections, discard prompts, the leave guard, pasted steps.
 
 import { packJsonSchema } from "@core/domain";
-import { recipesPack, relationshipsPack } from "@core/packs";
+import { recipesPack, relationshipsPack, shelfPack } from "@core/packs";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SchemaForm } from "@/components/app/schema-form";
@@ -377,5 +377,40 @@ describe("the recipe photo in forms (uploads, spec 07; hidden before 2026-12-08)
       id: "pc1",
       editedData: { tags: ["quick"] },
     });
+  });
+});
+
+describe("a form whose words and sections follow one field (Shelf's kind)", () => {
+  const shelfSchema = packJsonSchema(shelfPack.schema) as Record<string, unknown>;
+  const shelfSections = resolveFormSections(shelfSchema, shelfPack.view.form);
+  const renderShelf = (initialValues: Record<string, unknown>) =>
+    render(
+      <SchemaForm
+        schema={shelfSchema}
+        sections={shelfSections}
+        initialValues={initialValues}
+        submitLabel="Save"
+        onSubmit={vi.fn()}
+      />,
+    );
+
+  it("names fields and options in the kind's words, and shows only that kind's section", () => {
+    renderShelf({ title: "Piranesi", kind: "book", status: "on_the_list" });
+    expect(screen.getByLabelText(/^Author/)).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Want to read" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /The book/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /The game/ })).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/^Kind/), { target: { value: "game" } });
+    expect(screen.getByLabelText(/^Studio/)).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Want to play" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /The game/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /The book/ })).not.toBeInTheDocument();
+  });
+
+  it("keeps another kind's section on show while it still holds a value, so it can be cleared", () => {
+    renderShelf({ title: "Piranesi", kind: "film", series: "Old series" });
+    expect(screen.getByRole("heading", { name: /The book/ })).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Director/)).toBeInTheDocument();
   });
 });

@@ -12,11 +12,14 @@ import { createHash } from "node:crypto";
 import { createPackRegistry } from "@core/domain";
 import { describe, expect, it } from "vitest";
 import { defaultPacks } from "../src/index.ts";
+import { shelfKindFields } from "../src/shelf/schema.ts";
 
 const PINNED: Record<string, string> = {
   "relationships@1": "12896cd574019a63a8e1bd6c54b740c8dd60ce74cbfd843cdc2176ebe43e8845",
   "recipes@1": "7f5ccb9514ae1d72466044972a2eca8a7be551adcc4ccfcacce5e2295c0b29dc",
   "articles@1": "d167caf6ad58cb491f93acf55fa6cddef0126ff40ce81c4528b7bd6ce823a489",
+  "articles@2": "79e34c462630b616144d24b09489a4d99781d5a3eaafdd65a9f32103f55bac8c",
+  "shelf@1": "59795d5efeb7524801d795d23abd1058a2c70602c9bda7d1e6934a67cdc242e6",
 };
 
 const COPY_KEYS = new Set(["description", "title", "examples", "$comment"]);
@@ -57,5 +60,24 @@ describe("pack schema evolution", () => {
     const pinnedTypes = new Set(Object.keys(PINNED).map((k) => k.split("@")[0] ?? k));
     const live = new Set(defaultPacks.map((p) => p.type));
     expect([...pinnedTypes].filter((t) => !live.has(t))).toEqual([]);
+  });
+});
+
+// The kind-only rule (a refinement) is not in the JSON Schema the fingerprints read: pin it here.
+// Making a field kind-only that wasn't, or narrowing its kind, can refuse records already stored:
+// that needs a version bump and a migration, like any other shape change.
+describe("shelf kind-only fields", () => {
+  it("are pinned", () => {
+    expect(shelfKindFields).toEqual({
+      series: "book",
+      series_number: "book",
+      format: "book",
+      narrator: "book",
+      translator: "book",
+      where_watched: "film",
+      rewatches: "film",
+      seasons: "show",
+      platform: "game",
+    });
   });
 });

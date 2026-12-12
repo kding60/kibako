@@ -2,12 +2,14 @@
 
 import type { Access } from "../access/read-only.ts";
 import {
+  COVER_READ_METHODS,
   LINK_PREVIEW_READ_METHODS,
   MEDIA_READ_METHODS,
   READ_SERVICE_METHODS,
   readOnlyService,
   readOnlyUnitOfWork,
 } from "../access/read-only.ts";
+import { CoverService, type CoverServiceDeps } from "./cover-service.ts";
 import { HistoryService } from "./history-service.ts";
 import { LinkPreviewService, type LinkPreviewServiceDeps } from "./link-preview-service.ts";
 import { MediaService, type MediaServiceDeps } from "./media-service.ts";
@@ -19,6 +21,12 @@ import type { ServiceDeps } from "./support.ts";
 import { UserSettingsService } from "./user-settings-service.ts";
 import { ViewService } from "./view-service.ts";
 
+export {
+  CoverService,
+  type CoverServiceDeps,
+  type CoverSyncOutcome,
+  type CoverView,
+} from "./cover-service.ts";
 export {
   type ActivityItem,
   HistoryService,
@@ -154,5 +162,14 @@ export function createLinkPreviewService(
   return readOnlyService(
     new LinkPreviewService({ ...deps, uow: readOnlyUnitOfWork(deps.uow) }),
     LINK_PREVIEW_READ_METHODS,
+  );
+}
+
+/** CoverService for `access` (spec 09): read-only shows stored covers, never looks one up. */
+export function createCoverService(deps: CoverServiceDeps & { access?: Access }): CoverService {
+  if (deps.access !== "read-only") return new CoverService(deps);
+  return readOnlyService(
+    new CoverService({ ...deps, uow: readOnlyUnitOfWork(deps.uow) }),
+    COVER_READ_METHODS,
   );
 }

@@ -249,6 +249,17 @@ function ruleFields(rule: AnyRule): string[] {
   return [rule.field];
 }
 
+/** The rule's label, or its `labels_by` word for the record's value of that field ("Reading"). */
+function labelOf(rule: AnyRule, record: SignalRecord): string {
+  if (!rule.labels_by) return rule.label;
+  const value = getField(record.data, rule.labels_by.field);
+  return (
+    (typeof value === "string" && Object.hasOwn(rule.labels_by.labels, value)
+      ? rule.labels_by.labels[value]
+      : undefined) ?? rule.label
+  );
+}
+
 function matchOne(rule: AnyRule, record: SignalRecord, today: number, timeZone: string): Match | undefined {
   switch (rule.when) {
     case "created_within": {
@@ -257,19 +268,19 @@ function matchOne(rule: AnyRule, record: SignalRecord, today: number, timeZone: 
       if (Number.isNaN(created.getTime())) return undefined;
       const days = zonedDayNumber(created, timeZone) - today;
       if (-days > rule.days || days > 0) return undefined;
-      const text = fill(rule.label, dateTokens(days, today));
+      const text = fill(labelOf(rule, record), dateTokens(days, today));
       return text === undefined ? undefined : { text, days };
     }
     case "upcoming": {
       const days = daysUntil(getField(record.data, rule.field), today, rule.annual === true);
       if (days === undefined || days < 0 || days > rule.within_days) return undefined;
-      const text = fill(rule.label, dateTokens(days, today));
+      const text = fill(labelOf(rule, record), dateTokens(days, today));
       return text === undefined ? undefined : { text, days };
     }
     case "older_than": {
       const days = daysUntil(getField(record.data, rule.field), today, false);
       if (days === undefined || -days < rule.days) return undefined;
-      const text = fill(rule.label, dateTokens(days, today));
+      const text = fill(labelOf(rule, record), dateTokens(days, today));
       return text === undefined ? undefined : { text, days };
     }
     case "latest_date": {
@@ -278,7 +289,7 @@ function matchOne(rule: AnyRule, record: SignalRecord, today: number, timeZone: 
       if (days === undefined) return undefined;
       if (rule.within_days !== undefined && -days > rule.within_days) return undefined;
       if (rule.older_than_days !== undefined && -days < rule.older_than_days) return undefined;
-      const text = fill(rule.label, dateTokens(days, today));
+      const text = fill(labelOf(rule, record), dateTokens(days, today));
       return text === undefined ? undefined : { text, days };
     }
     case "open_item": {
@@ -297,7 +308,7 @@ function matchOne(rule: AnyRule, record: SignalRecord, today: number, timeZone: 
       });
       const first = items[0];
       if (!first) return undefined;
-      const label = items.length === 1 && rule.label_one ? rule.label_one : rule.label;
+      const label = items.length === 1 && rule.label_one ? rule.label_one : labelOf(rule, record);
       const text = fill(label, {
         value: first.label,
         count: String(items.length),
@@ -311,17 +322,23 @@ function matchOne(rule: AnyRule, record: SignalRecord, today: number, timeZone: 
       const value = getField(record.data, rule.field);
       if (!isPresent(value)) return undefined;
       const days = typeof value === "string" ? daysUntil(value, today, false) : undefined;
-      const text = fill(rule.label, {
+      const text = fill(labelOf(rule, record), {
         value: scalarText(value),
         ...(days === undefined ? {} : dateTokens(days, today)),
       });
+      return text === undefined ? undefined : { text };
+    }
+    case "equals": {
+      const value = getField(record.data, rule.field);
+      if (value !== rule.value) return undefined;
+      const text = fill(labelOf(rule, record), { value: scalarText(value) });
       return text === undefined ? undefined : { text };
     }
     case "at_least": {
       const value = getField(record.data, rule.field);
       const n = toFiniteNumber(value);
       if (n === undefined || n < rule.value) return undefined;
-      const text = fill(rule.label, { value: scalarText(value) });
+      const text = fill(labelOf(rule, record), { value: scalarText(value) });
       return text === undefined ? undefined : { text };
     }
     case "count_at_least": {
@@ -334,7 +351,7 @@ function matchOne(rule: AnyRule, record: SignalRecord, today: number, timeZone: 
           ).length
         : value.length;
       if (count < rule.min) return undefined;
-      const text = fill(count === 1 && rule.label_one ? rule.label_one : rule.label, {
+      const text = fill(count === 1 && rule.label_one ? rule.label_one : labelOf(rule, record), {
         count: String(count),
       });
       return text === undefined ? undefined : { text };

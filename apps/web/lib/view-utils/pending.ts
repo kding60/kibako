@@ -13,3 +13,16 @@ export const PENDING_REASON: Record<string, string> = {
   agent_archive: "Assistants can’t archive on their own.",
   explicit_pack: "This pack only saves when you ask.",
 };
+
+/**
+ * The reason line for one change. A non-additive update says "removes" only when it does remove
+ * something (a field emptied); otherwise it is just a change to something already there.
+ */
+export function pendingReasonLabel(
+  reason: string,
+  diff: readonly { before?: unknown; after?: unknown }[] | undefined,
+): string | undefined {
+  if (reason !== "non_additive_update" || !diff) return PENDING_REASON[reason];
+  const removes = diff.some((d) => (d.before ?? null) !== null && (d.after ?? null) === null);
+  return removes ? PENDING_REASON[reason] : "Changes something you already had.";
+}
