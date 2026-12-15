@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SpotIllustration } from "@/components/app/spot-illustration";
 import { buttonVariants } from "@/components/ui/button";
 
 /**
@@ -11,6 +12,7 @@ export function RecordNotFoundMessage({ pendingChangeId }: { pendingChangeId?: s
   const waiting = pendingChangeId !== undefined;
   return (
     <div className="max-w-xl py-10">
+      <SpotIllustration variant={waiting ? "connect" : "missing"} className="mb-5 -ml-2" />
       <h1 className="t-page">
         {waiting ? "This record is waiting for your approval" : "This record isn’t here"}
       </h1>

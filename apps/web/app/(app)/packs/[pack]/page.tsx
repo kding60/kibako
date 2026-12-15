@@ -228,6 +228,7 @@ export default async function PackPage({ params, searchParams }: PageProps<"/pac
       {query && records.length === 0 ? (
         <EmptyState
           title={`No matches for “${query}”`}
+          illustration="search"
           action={
             <Link
               href={`${basePath}?${keep()}`}
@@ -245,6 +246,7 @@ export default async function PackPage({ params, searchParams }: PageProps<"/pac
       {filters && !query && !cursor && records.length === 0 ? (
         <EmptyState
           title={`No ${filterLabel?.toLowerCase() ?? "matches"} yet`}
+          illustration="search"
           action={
             <Link
               href={`${basePath}?${new URLSearchParams({ layout }).toString()}`}
