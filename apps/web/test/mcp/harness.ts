@@ -9,7 +9,7 @@ import type { CallToolResult, ClientCapabilities } from "@modelcontextprotocol/s
 import { expect } from "vitest";
 import { RESOURCE_MIME_TYPE } from "@/lib/mcp/apps";
 import { createMcpServer } from "@/lib/mcp/server";
-import { loadChatApprovalsAllowed } from "@/lib/mcp/tools";
+import { loadChatApprovalsAllowed, loadPinnedContext } from "@/lib/mcp/tools";
 
 export const APP_URL = "https://brain.test";
 
@@ -52,6 +52,7 @@ export async function createHarness(): Promise<Harness> {
         appUrl: APP_URL,
         // Loaded once per connection here (per request over HTTP): toggle the setting, then reconnect.
         chatApprovalsAllowed: await loadChatApprovalsAllowed(services, userId),
+        pinnedContext: await loadPinnedContext(services, userId),
         resolveUser: () => ({ userId, oauthClientName: "OAuth Fallback App" }),
         logError: (_message, error) => logged.push(error),
       });

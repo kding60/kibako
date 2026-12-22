@@ -35,7 +35,7 @@ export type MethodName<T> = {
  */
 export const READ_REPO_METHODS = {
   covers: ["find", "listFor"],
-  links: ["listFrom", "listInbound"],
+  links: ["listFrom", "listTouching", "listInbound"],
   linkPreviews: ["find", "countAttemptsSince"],
   media: ["findById", "usage", "countCreatedSince", "listLargestInUse", "listGcCandidates", "listAll"],
   records: ["findById", "findByIds", "findByIdentity", "search", "list", "listActive", "countsByPack"],
@@ -58,7 +58,7 @@ interface ServiceShapes {
 
 /** Service reads, per service. Everything else is a write for this purpose. */
 export const READ_SERVICE_METHODS = {
-  records: ["getSchema", "get", "list", "listActive", "countsByPack", "search"],
+  records: ["getSchema", "get", "list", "listActive", "countsByPack", "search", "getContext", "connections"],
   pending: ["list", "countPending"],
   history: ["list", "recentActivity"],
   views: ["getView"],

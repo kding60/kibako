@@ -1334,6 +1334,27 @@ export function repoContractTests(name: string, makeUow: () => Promise<RepoContr
         expect((await as(alice, (r) => r.links.listFrom(from.id))).map((l) => l.toRecordId)).toEqual([y.id]);
       });
 
+      it("listTouching: links at either end of the given records, newest first, this tenant's only", async () => {
+        const [a, b, c, d] = await as(alice, async (r) => [
+          await insertRecord(r, { name: "A" }),
+          await insertRecord(r, { name: "B" }),
+          await insertRecord(r, { name: "C" }),
+          await insertRecord(r, { name: "D" }),
+        ]);
+        await as(alice, async (r) => {
+          await r.links.add(a.id, [rel(b.id)], t0);
+          await r.links.add(c.id, [rel(a.id)], t1);
+          await r.links.add(c.id, [rel(d.id)], t1);
+        });
+        const touching = await as(alice, (r) => r.links.listTouching([a.id, "nope"]));
+        expect(touching.map((l) => [l.fromRecordId, l.toRecordId])).toEqual([
+          [c.id, a.id],
+          [a.id, b.id],
+        ]);
+        expect(await as(alice, (r) => r.links.listTouching([]))).toEqual([]);
+        expect(await as(bob, (r) => r.links.listTouching([a.id]))).toEqual([]);
+      });
+
       it("listInbound: active sources only, newest link first, limited with truncated", async () => {
         const [to, s1, s2, s3] = await as(alice, async (r) => [
           await insertRecord(r, { name: "To" }),

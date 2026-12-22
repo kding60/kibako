@@ -40,7 +40,11 @@ Hosts that support MCP Apps (and speak MCP 2026-07-28) additionally get the UI-o
 
 ## What the assistant can do
 
-Six tools: `get_schema`, `search_records`, `get_record`, `upsert_record`, `delete_record`, `revert_record`. Writes are validated; depending on each pack's capture mode (Settings) they are applied immediately or staged in Suggestions, and anything that overwrites or removes data, every deletion, and risky reverts always wait for your approval. Every applied change can be undone from the record's history page.
+Seven tools: `get_context`, `get_schema`, `search_records`, `get_record`, `upsert_record`, `delete_record`, `revert_record`. Writes are validated; depending on each pack's capture mode (Settings) they are applied immediately or staged in Suggestions, and anything that overwrites or removes data, every deletion, and risky reverts always wait for your approval. Every applied change can be undone from the record's history page.
+
+## Memory across AI apps
+
+The Memory pack holds what you want any assistant to know. Pin a memory ("Always know") and it reaches an assistant two ways: in the server's instructions, which most apps show the model when a conversation starts, and from `get_context`, which the instructions ask it to call. A server cannot force either, so if an app ignores both, paste the line from Settings → Connect an assistant into its custom instructions. Every AI app you connect can read your memories. Assistants cannot pin or unpin, and any change they make to a pinned memory waits in Suggestions.
 
 ## Troubleshooting
 

@@ -2,6 +2,7 @@
 // both a valid upsert payload and what the database would hold (except the Pad Thai photo, whose upload
 // does not exist: as an upsert it is refused as unknown_media, spec 07). Reused by dashboard component tests.
 import type { ArticleData } from "./articles/index.ts";
+import type { MemoryData } from "./memory/index.ts";
 import type { RecipeData } from "./recipes/index.ts";
 import type { RelationshipData } from "./relationships/index.ts";
 import type { ShelfData } from "./shelf/index.ts";
@@ -237,11 +238,27 @@ const pastLives: ShelfData = {
   tags: ["romance"],
 };
 
+const shortAnswers: MemoryData = {
+  statement: "Prefers short answers, with details on request",
+  kind: "preference",
+  always_know: true,
+  tags: [],
+};
+
+const shopDatabase: MemoryData = {
+  statement: "Chose Postgres over SQLite for the shop site",
+  kind: "decision",
+  details: "It needs **full-text search**, and two people edit the catalogue at once.",
+  always_know: false,
+  tags: ["shop site"],
+};
+
 export interface PackFixtures {
   relationships: readonly RelationshipData[];
   recipes: readonly RecipeData[];
   articles: readonly ArticleData[];
   shelf: readonly ShelfData[];
+  memory: readonly MemoryData[];
 }
 
 /** Valid records per pack type. Treat as read-only; structuredClone before mutating. */
@@ -250,4 +267,5 @@ export const fixtures: PackFixtures = {
   recipes: [padThai, overnightOats],
   articles: [slowSoftware, citiesForWalking],
   shelf: [piranesi, outerWilds, pastLives, threeBody, theBear],
+  memory: [shortAnswers, shopDatabase],
 };

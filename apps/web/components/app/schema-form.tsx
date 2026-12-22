@@ -816,11 +816,18 @@ function FieldEditor(props: EditorProps) {
               checked={value === true}
               onCheckedChange={(checked) => onChange(checked)}
               aria-label={label}
+              aria-describedby={hint && !compact ? hintId : undefined}
             />
             <label htmlFor={id} className={cn("text-sm", !compact && "font-semibold")}>
               {label}
             </label>
           </div>
+          {/* A switch mostly names itself: only a hint the pack wrote for people is shown. */}
+          {hint && !compact ? (
+            <p id={hintId} className="text-muted-foreground text-xs @2xl:col-start-2">
+              {hint}
+            </p>
+          ) : null}
           <FieldErrors id={errId} messages={messages} />
         </div>
       );

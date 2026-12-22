@@ -1,10 +1,12 @@
 import { RELATED_FIELD } from "@core/domain";
+import { defaultPacks } from "@core/packs";
 import { InboxIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { cache } from "react";
 import { AddEntryButton } from "@/components/app/add-entry-button";
 import { BackLink } from "@/components/app/back-link";
+import { ContextToggle } from "@/components/app/context-toggle";
 import { Provenance } from "@/components/app/provenance";
 import { type Connection, RecordConnections } from "@/components/app/record-connections";
 import { RecordNotFoundMessage } from "@/components/app/record-not-found";
@@ -88,6 +90,8 @@ export default async function RecordPage({ params }: PageProps<"/records/[id]">)
         )
       : [];
   const cards = view.collection.cards;
+  // Memory: whether every assistant is told this at the start of a conversation.
+  const contextField = defaultPacks.find((p) => p.type === record.packType)?.agentContext?.field;
   // A timeline that invites its first entries offers a shortcut into that list's section of the
   // edit form (only that section, with a new row).
   const emptyTimeline = view.detail.main.find((b) => b.type === "timeline" && b.empty !== undefined);
@@ -209,12 +213,21 @@ export default async function RecordPage({ params }: PageProps<"/records/[id]">)
           </p>
         }
         toolbar={
-          <RecordToolbar
-            recordId={record.id}
-            title={record.title}
-            status={record.status}
-            latestRevision={latest ? { id: latest.id, summary: revisionSummary(latest) } : null}
-          />
+          <>
+            {contextField && record.status === "active" ? (
+              <ContextToggle
+                recordId={record.id}
+                field={contextField}
+                on={record.data[contextField] === true}
+              />
+            ) : null}
+            <RecordToolbar
+              recordId={record.id}
+              title={record.title}
+              status={record.status}
+              latestRevision={latest ? { id: latest.id, summary: revisionSummary(latest) } : null}
+            />
+          </>
         }
       />
     </div>

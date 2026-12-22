@@ -14,6 +14,7 @@ import type {
 import { validateRecord } from "../validation/validate-record.ts";
 import { createMergePatch } from "../write-policy/merge-patch.ts";
 import { prepareUpdate } from "../write-policy/prepare-update.ts";
+import { inAgentContext } from "./agent-context.ts";
 import { dropMissingMedia } from "./media-refs.ts";
 import { formatReceipt } from "./receipt.ts";
 import { err, ok, type Result, type RevertedRef, type RevisionSummary } from "./result.ts";
@@ -151,7 +152,10 @@ export class HistoryService {
    * - `discardNewer` (non-latest revision) → a pending `update` (non_additive_update) whose payload
    *   is the merge patch current → target data (`createMergePatch`); the record must be active
    *   (archived → INVALID_STATE: revert the archive first) and the patch must reproduce the target
-   *   exactly (else INVALID_STATE).
+   *   exactly (else INVALID_STATE);
+   * - a record in the agent context (before or after) → staged the same way, even for the latest
+   *   revision: every assistant reads it, so an agent never changes it directly. Restoring an
+   *   archived one → INVALID_STATE (the user restores it).
    */
   revert(userId: string, actor: Actor, input: RevertInput): Promise<Result<RevertResult>> {
     return this.run<RevertResult>(() =>
@@ -227,7 +231,14 @@ export class HistoryService {
           });
         }
 
-        if (!isUser(actor) && (nextStatus === "archived" || !isLatest)) {
+        const context = inAgentContext(pack, current) || inAgentContext(pack, next);
+        if (!isUser(actor) && context && record.status === "archived") {
+          return fail({
+            code: "INVALID_STATE",
+            message: `Every assistant would be told about record ${record.id} again, so only the user can restore it, in the dashboard.`,
+          });
+        }
+        if (!isUser(actor) && (nextStatus === "archived" || !isLatest || context)) {
           return ok(
             await this.stageRevert(
               repos,

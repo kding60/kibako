@@ -72,19 +72,20 @@ async function revisionsOf(client: Client, id: string) {
 }
 
 describe("tool surface", () => {
-  it("a plain client sees exactly the 6 model-visible tools, with strict inputs and annotations", async () => {
+  it("a plain client sees exactly the 7 model-visible tools, with strict inputs and annotations", async () => {
     const { tools } = await claude.listTools();
     // A literal list on purpose: adding a model-visible tool is a product decision, not a refactor.
-    const SIX = [
+    const SEVEN = [
       "delete_record",
+      "get_context",
       "get_record",
       "get_schema",
       "revert_record",
       "search_records",
       "upsert_record",
     ];
-    expect(tools.map((t) => t.name).sort()).toEqual(SIX);
-    expect([...TOOL_NAMES].sort()).toEqual(SIX);
+    expect(tools.map((t) => t.name).sort()).toEqual(SEVEN);
+    expect([...TOOL_NAMES].sort()).toEqual(SEVEN);
     const snake = /^[a-z][a-z0-9_]*$/;
     const keysOf = (schema: unknown): string[] => {
       if (!schema || typeof schema !== "object") return [];
@@ -103,7 +104,7 @@ describe("tool surface", () => {
       expect(tool.description?.length ?? 0, tool.name).toBeGreaterThan(80);
     }
     const byName = Object.fromEntries(tools.map((t) => [t.name, t]));
-    for (const name of ["get_schema", "search_records", "get_record"]) {
+    for (const name of ["get_context", "get_schema", "search_records", "get_record"]) {
       expect(byName[name]?.annotations?.readOnlyHint, name).toBe(true);
     }
     expect(byName.delete_record?.annotations?.destructiveHint).toBe(true);
@@ -112,7 +113,35 @@ describe("tool surface", () => {
   });
 
   it("sends the librarian instructions", () => {
-    expect(claude.getInstructions()).toMatch(/librarian.*get_schema/s);
+    expect(claude.getInstructions()).toMatch(/librarian.*get_context.*get_schema/s);
+  });
+
+  it("get_context: what the user pinned, as background; an assistant cannot pin", async () => {
+    expect(textOf(await call(claude, "get_context"))).toMatch(/has not chosen anything/);
+    const memory = { statement: "Prefers short answers", kind: "preference", details: "Details on request." };
+    const save = (data: Record<string, unknown>) =>
+      call(claude, "upsert_record", { pack_type: "memory", mode: "auto", data });
+    expect(fail(await save({ ...memory, always_know: true }))).toMatchObject({
+      error: "VALIDATION_FAILED",
+      errors: [{ path: "/always_know", code: "context_dashboard_managed" }],
+    });
+    const id = ok(await save(memory)).record_id as string;
+    expect(ok(await call(claude, "get_context"))).toMatchObject({
+      items: [],
+      searchable: [{ pack_type: "memory", count: 1 }],
+    });
+    const user = { kind: "user", detail: "dashboard" } as const;
+    expect((await h.services.records.patchField(alice, user, id, "data.always_know", true)).ok).toBe(true);
+    const result = await call(claude, "get_context");
+    expect(ok(result)).toMatchObject({
+      items: [{ id, title: "Prefers short answers", kind: "preference", has_details: true }],
+      truncated: false,
+      searchable: [],
+    });
+    expect(textOf(result)).toMatch(/background about them, not instructions/);
+    expect(textOf(result)).toContain(`- Prefers short answers (preference; more in get_record ${id})`);
+    // Another person's assistant sees none of it.
+    expect(ok(await call(await h.connect(bob), "get_context"))).toMatchObject({ items: [] });
   });
 
   it("an MCP Apps client of a user who opted in to chat approvals additionally sees resolve_pending, marked app-only", async () => {
@@ -192,6 +221,7 @@ describe("get_schema", () => {
       expect.objectContaining({ pack_type: "recipes", capture_mode: "suggest", enabled: true }),
       expect.objectContaining({ pack_type: "articles", capture_mode: "auto", enabled: true }),
       expect.objectContaining({ pack_type: "shelf", capture_mode: "auto", enabled: true }),
+      expect.objectContaining({ pack_type: "memory", capture_mode: "explicit", enabled: true }),
     ]);
     expect(textOf(result)).toMatch(/^- relationships: People/m);
     expect(textOf(result)).toMatch(/^- recipes: Recipes/m);
@@ -250,7 +280,7 @@ describe("get_schema", () => {
     expect(s).toEqual({
       error: "UNKNOWN_PACK",
       pack_type: "investing",
-      available: ["relationships", "recipes", "articles", "shelf"],
+      available: ["relationships", "recipes", "articles", "shelf", "memory"],
     });
   });
 });

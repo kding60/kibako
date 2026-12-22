@@ -663,6 +663,16 @@ export class InMemoryUnitOfWork implements UnitOfWork {
         mine()
           .filter((l) => l.fromRecordId === fromRecordId)
           .map(strip),
+      listTouching: async (recordIds) => {
+        const ids = new Set(recordIds);
+        return mine()
+          .filter((l) => ids.has(l.fromRecordId) || ids.has(l.toRecordId))
+          .sort(
+            (a, b) =>
+              b.createdAt.getTime() - a.createdAt.getTime() || (a.fromRecordId < b.fromRecordId ? 1 : -1),
+          )
+          .map(strip);
+      },
       listInbound: async (toRecordId, limit) => {
         const n = clampLimit(limit, REPO_LIMITS.inboundLinks);
         const rows = mine()

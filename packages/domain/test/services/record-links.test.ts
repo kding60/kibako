@@ -231,3 +231,40 @@ describe("search and search text", () => {
     expect(text).toBe("Soup from Mum");
   });
 });
+
+describe("connections (collection pages)", () => {
+  it("both directions, own links first, each record once, with the note; archived and unknown left out", async () => {
+    const sam = await create("Sam");
+    const gone = await create("Gone");
+    const soup = await create("Soup", {
+      related: [{ record_id: sam, note: "her recipe" }, { record_id: gone }],
+    });
+    const trip = await create("Trip", { related: [{ record_id: soup, note: "cook it there" }] });
+    value(await t.records.archive(ALICE, user, gone));
+    const alone = await create("Alone");
+
+    const found = value(await t.records.connections(ALICE, [soup, sam, alone, gone, "nope"]));
+    expect(found.get(soup)).toEqual([
+      { id: sam, packType: "notes", title: "Sam", note: "her recipe" },
+      { id: trip, packType: "notes", title: "Trip", note: "cook it there" },
+    ]);
+    expect(found.get(sam)).toEqual([{ id: soup, packType: "notes", title: "Soup", note: "her recipe" }]);
+    expect(found.has(alone)).toBe(false);
+    expect(found.has(trip)).toBe(false); // not asked for
+  });
+
+  it("two records linking to each other are one connection; another tenant sees nothing", async () => {
+    const a = await create("A");
+    const b = await create("B", { related: [{ record_id: a }] });
+    value(
+      await t.records.upsert(ALICE, user, {
+        packType: "notes",
+        id: a,
+        data: { related: [{ record_id: b }] },
+      }),
+    );
+    expect(value(await t.records.connections(ALICE, [a])).get(a)).toHaveLength(1);
+    expect(value(await t.records.connections(BOB, [a, b])).size).toBe(0);
+    expect(value(await t.records.connections(ALICE, [])).size).toBe(0);
+  });
+});

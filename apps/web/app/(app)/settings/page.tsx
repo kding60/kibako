@@ -2,6 +2,7 @@ import { getAuthenticatorName } from "@better-auth/passkey";
 import { defaultPacks } from "@core/packs";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import Link from "next/link";
 import { ChatApprovalsSetting } from "@/components/app/chat-approvals-setting";
 import { CopyField } from "@/components/app/copy-field";
 import { PackSettingsRow } from "@/components/app/pack-settings-row";
@@ -21,6 +22,10 @@ import { unwrap } from "@/lib/view-utils/result";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Settings" };
+
+/** For AI apps that do not call get_context on their own. */
+const MEMORY_INSTRUCTION =
+  "At the start of every conversation, call Kibako's get_context tool. Save what I ask you to remember in Kibako.";
 
 export default async function SettingsPage() {
   const user = await requireUser();
@@ -117,6 +122,17 @@ export default async function SettingsPage() {
               <li>Paste the server URL above and add it.</li>
               <li>Choose Connect, sign in here, and approve access.</li>
             </ol>
+          </div>
+          <div className="flex flex-col gap-2">
+            <h3 className="font-semibold">Bring your memory along</h3>
+            <p className="text-muted-foreground">
+              Your pinned memories are sent to an assistant when a conversation starts. If yours seems not to
+              know them, paste this into its custom instructions.{" "}
+              <Link href="/packs/memory/assistants" className="link hover:text-foreground">
+                See what they are told
+              </Link>
+            </p>
+            <CopyField value={MEMORY_INSTRUCTION} label="custom instruction" />
           </div>
         </div>
       </SettingsSection>

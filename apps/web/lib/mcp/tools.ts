@@ -7,6 +7,8 @@ import { z } from "zod";
 import { APP_ONLY_TOOL_META, RECORD_CARD_TOOL_META, supportsMcpApps } from "./apps.ts";
 import { buildCardModel, CARD_META_KEY, type CardModel, previewCardSpec } from "./card-model.ts";
 import {
+  contextInstructions,
+  formatContext,
   formatDelete,
   formatPackListing,
   formatPackSchema,
@@ -36,6 +38,8 @@ export interface ToolDeps {
    * client declared MCP Apps support. Default false. (The service re-checks it authoritatively.)
    */
   chatApprovalsAllowed?: boolean;
+  /** The user's pinned memories as text (see `loadPinnedContext`), added to the server instructions. */
+  pinnedContext?: string | null;
   /** Public dashboard origin (receipts already carry URLs; the preview card links to it). */
   appUrl: string;
   /** Identity of the caller for this request (verified by the HTTP auth layer, or fixed in tests). */
@@ -45,6 +49,7 @@ export interface ToolDeps {
 }
 
 export const TOOL_NAMES = [
+  "get_context",
   "get_schema",
   "search_records",
   "get_record",
@@ -64,6 +69,18 @@ export async function loadChatApprovalsAllowed(
 ): Promise<boolean> {
   const r = await services.userSettings.get(userId);
   return r.ok && r.value.allowChatApprovals;
+}
+
+/**
+ * The pinned memories for this request's server instructions. Any failure → null: the connection
+ * still works and get_context reports the problem.
+ */
+export async function loadPinnedContext(
+  services: Pick<Services, "records">,
+  userId: string,
+): Promise<string | null> {
+  const r = await services.records.getContext(userId);
+  return r.ok ? contextInstructions(r.value) : null;
 }
 
 const MAX_CLIENT_NAME = 64;
@@ -96,6 +113,7 @@ const packType = z
 const filterValue = z.union([z.string(), z.number(), z.boolean(), z.array(z.string())]);
 
 const inputs = {
+  get_context: z.object({}).strict(),
   get_schema: z
     .object({
       pack_type: packType
@@ -181,6 +199,8 @@ const inputs = {
 };
 
 const descriptions = {
+  get_context:
+    "Read what the user wants every assistant to know about them: the facts, preferences, projects and decisions they pinned. Call this once at the start of every conversation, before your first answer, whatever the topic: the user keeps this here so they do not have to repeat themselves in each AI app. Takes no arguments, returns a short list, changes nothing.",
   get_schema:
     "Discover the user's Domain Packs and their write contracts. Without arguments: lists every pack (type, name, description, capture mode, whether it is enabled). With pack_type: returns that pack's JSON Schema for `data`, its capture mode, identity fields used for duplicate detection, and the pack's instructions. Call get_schema(pack_type) before your first write to a pack and follow its instructions.",
   search_records:
@@ -204,7 +224,7 @@ function withCard(result: ToolResult, card: CardModel | null): ToolResult {
 }
 
 /**
- * Registers the 6 model-visible tools and the app-only `resolve_pending` on `server`.
+ * Registers the 7 model-visible tools and the app-only `resolve_pending` on `server`.
  *
  * `resolve_pending` visibility: the tool carries `_meta.ui.visibility: ["app"]` and its `enabled`
  * flag is evaluated per request: the client must have declared MCP Apps support AND the user must
@@ -308,6 +328,21 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
       return null;
     }
   }
+
+  server.registerTool(
+    "get_context",
+    {
+      title: "Get what to always know",
+      description: descriptions.get_context,
+      inputSchema: inputs.get_context,
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    guard("get_context", async (_args, ctx) => {
+      const { userId } = await caller(ctx);
+      const r = await services.records.getContext(userId);
+      return r.ok ? formatContext(r.value) : serviceErrorResult(r.error);
+    }),
+  );
 
   server.registerTool(
     "get_schema",

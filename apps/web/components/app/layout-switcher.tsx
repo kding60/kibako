@@ -1,10 +1,18 @@
-import { CalendarDaysIcon, KanbanIcon, LayoutGridIcon, type LucideIcon, TableIcon } from "lucide-react";
+import {
+  CalendarDaysIcon,
+  KanbanIcon,
+  LayoutGridIcon,
+  ListTreeIcon,
+  type LucideIcon,
+  TableIcon,
+} from "lucide-react";
 import Link from "next/link";
 import type { Layout } from "@/components/views/registry";
 import { cn } from "@/lib/utils";
 
 const META: Record<Layout, { label: string; Icon: LucideIcon }> = {
   cards: { label: "Cards", Icon: LayoutGridIcon },
+  topics: { label: "Topics", Icon: ListTreeIcon },
   table: { label: "Table", Icon: TableIcon },
   board: { label: "Board", Icon: KanbanIcon },
   timeline: { label: "Timeline", Icon: CalendarDaysIcon },

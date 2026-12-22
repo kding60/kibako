@@ -5,9 +5,9 @@
 // from". Pure: the shape packs store and the walker the write path uses (pack-agnostic).
 import { z } from "zod";
 import { isPlainObject } from "../json.ts";
+import { RELATED_FIELD } from "./related-field.ts";
 
-/** The top-level key every pack declares for its links. */
-export const RELATED_FIELD = "related";
+export { RELATED_FIELD };
 /** Reserved for record references: no pack may use this key for anything else (pack lint). */
 export const RECORD_REF_KEY = "record_id";
 /** Links one record may hold: bounds the write's work and the page. */

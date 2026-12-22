@@ -1,8 +1,8 @@
 # Kibako
 
-AI-managed second brain: agents write typed records into Domain Packs through an MCP server (6 model-visible tools, plus the app-only `resolve_pending` behind the user's opt-in); people browse, edit and undo in a Next.js 16 dashboard.
+AI-managed second brain: agents write typed records into Domain Packs through an MCP server (7 model-visible tools, plus the app-only `resolve_pending` behind the user's opt-in); people browse, edit and undo in a Next.js 16 dashboard.
 
-`apps/web` (Next.js, server actions, `/api/mcp`, composition root `lib/server/container.ts`) · `packages/domain` (pure TS + zod: packs contract, views, validation, write policy, ports, services) · `packages/packs` (People, stored type `relationships`; Recipes) · `packages/db` (Drizzle, RLS, repos, PGlite harness) · `packages/media` (photo stores, sharp, SSRF-safe link fetcher) · `tooling/repo-checks` (architecture/convention checks).
+`apps/web` (Next.js, server actions, `/api/mcp`, composition root `lib/server/container.ts`) · `packages/domain` (pure TS + zod: packs contract, views, validation, write policy, ports, services) · `packages/packs` (People, stored type `relationships`; Recipes, Articles, Shelf, Memory) · `packages/db` (Drizzle, RLS, repos, PGlite harness) · `packages/media` (photo stores, sharp, SSRF-safe link fetcher) · `tooling/repo-checks` (architecture/convention checks).
 
 `pnpm check` (biome + typecheck + all tests, including the architecture and convention checks) must pass. `pnpm e2e` is separate (own servers on :3210/:5434). `pnpm db:dev`, `pnpm db:seed`, `pnpm db:generate`.
 

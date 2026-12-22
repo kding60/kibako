@@ -16,6 +16,15 @@ export interface ViewRecord {
    * loaded by the browser from there. Cards show it beside the text.
    */
   coverImage?: string;
+  /** Active records this one is connected to, either direction (only when the view shows them). */
+  connections?: ViewConnection[];
+}
+
+export interface ViewConnection {
+  id: string;
+  packType: string;
+  title: string;
+  note: string | null;
 }
 
 /**
@@ -46,6 +55,6 @@ export interface DetailActions {
   >;
 }
 
-export function defaultDetailHref(record: ViewRecord): string {
+export function defaultDetailHref(record: Pick<ViewRecord, "id">): string {
   return `/records/${encodeURIComponent(record.id)}`;
 }

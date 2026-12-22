@@ -14,6 +14,9 @@ export const PENDING_REASON: Record<string, string> = {
   explicit_pack: "This pack only saves when you ask.",
 };
 
+const isEmpty = (v: unknown) =>
+  v === undefined || v === null || v === "" || (Array.isArray(v) && v.length === 0);
+
 /**
  * The reason line for one change. A non-additive update says "removes" only when it does remove
  * something (a field emptied); otherwise it is just a change to something already there.
@@ -23,6 +26,10 @@ export function pendingReasonLabel(
   diff: readonly { before?: unknown; after?: unknown }[] | undefined,
 ): string | undefined {
   if (reason !== "non_additive_update" || !diff) return PENDING_REASON[reason];
+  // A pure addition is only held when every assistant would read it (a pinned memory).
+  if (diff.length > 0 && diff.every((d) => isEmpty(d.before))) {
+    return "Adds to something your assistants always read.";
+  }
   const removes = diff.some((d) => (d.before ?? null) !== null && (d.after ?? null) === null);
   return removes ? PENDING_REASON[reason] : "Changes something you already had.";
 }

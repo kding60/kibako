@@ -21,6 +21,7 @@ import type { ServiceDeps } from "./support.ts";
 import { UserSettingsService } from "./user-settings-service.ts";
 import { ViewService } from "./view-service.ts";
 
+export { AGENT_CONTEXT_HINT, AGENT_CONTEXT_LIMIT } from "./agent-context.ts";
 export {
   CoverService,
   type CoverServiceDeps,
@@ -73,7 +74,10 @@ export { notifyingUnitOfWork, type RecordWrittenListener } from "./post-commit.t
 export { formatReceipt, type ReceiptInput } from "./receipt.ts";
 export { RELATED_HINT } from "./record-links.ts";
 export {
+  type AgentContext,
+  type AgentContextItem,
   type ArchiveResult,
+  type ConnectedRecord,
   type LinkingRecord,
   type ListInput,
   type PackListing,

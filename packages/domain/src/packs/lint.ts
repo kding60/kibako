@@ -397,6 +397,32 @@ function lintSourceLink(pack: PackDefinition, json: JsonSchemaNode | undefined, 
   }
 }
 
+/** `agentContext` (2026-12-21): a top-level boolean, and optional top-level string fields. */
+function lintAgentContext(pack: PackDefinition, json: JsonSchemaNode | undefined, issues: LintIssue[]): void {
+  const spec = pack.agentContext;
+  if (!spec || !json) return;
+  const flag = propertySchema(json, spec.field);
+  if (!flag || !isOnly(flag, ["boolean"])) {
+    issues.push({
+      rule: "field_type",
+      path: "agentContext/field",
+      message: `"${spec.field}" must be a top-level boolean field`,
+    });
+  }
+  for (const key of ["kindField", "detailsField"] as const) {
+    const field = spec[key];
+    if (field === undefined) continue;
+    const node = propertySchema(json, field);
+    if (!node || !isStringOnly(node)) {
+      issues.push({
+        rule: "field_type",
+        path: `agentContext/${key}`,
+        message: `"${field}" must be a top-level string field`,
+      });
+    }
+  }
+}
+
 function lintRelated(pack: PackDefinition, json: JsonSchemaNode | undefined, issues: LintIssue[]): void {
   const declared = pack.schema.shape[RELATED_FIELD];
   if (declared !== undefined && declared !== relatedSchema) {
@@ -421,11 +447,13 @@ function lintRelated(pack: PackDefinition, json: JsonSchemaNode | undefined, iss
   }
   const ref = `data.${RELATED_FIELD}`;
   for (const use of collectFieldRefUses(pack.view)) {
+    // As a table column it lists the connected records by name; anywhere else it would print raw ids.
+    if (use.ref === ref && use.at.startsWith("/collection/table/columns/")) continue;
     if (use.ref === ref || use.ref.startsWith(`${ref}.`)) {
       issues.push({
         rule: "related",
         path: use.at,
-        message: `the view must not place "${ref}": the record page shows links itself`,
+        message: `the view must not place "${ref}": outside a table column, links are shown for it`,
       });
     }
   }
@@ -452,6 +480,7 @@ export function lintPack(pack: PackDefinition): LintIssue[] {
   lintMigrations(pack, issues);
   lintSourceLink(pack, json, issues);
   lintCoverLookup(pack, json, issues);
+  lintAgentContext(pack, json, issues);
   lintRelated(pack, json, issues);
   if (json) lintStrict(json, issues);
   return issues;
