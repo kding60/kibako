@@ -14,6 +14,8 @@ import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon } from "lucide-react";
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { compareValues } from "@/lib/view-utils/sort";
+import { isConnectionsField } from "@/lib/view-utils/topics";
+import { Connections } from "./connections";
 import { FieldRenderer } from "./fields/field-renderer";
 import type { CollectionProps } from "./registry";
 import { defaultDetailHref, type ViewRecord } from "./types";
@@ -76,12 +78,18 @@ export function TableView({ records, config, pack, actions, now }: CollectionPro
       config.columns.map((col, index) => ({
         id: col.field,
         header: headerLabel(col),
-        accessorFn: (row: ViewRecord) => getField(row.data, col.field),
+        // The links column shows and sorts by the connected records' names, not the stored ids.
+        accessorFn: (row: ViewRecord) =>
+          isConnectionsField(col.field)
+            ? row.connections?.map((c) => c.title)
+            : getField(row.data, col.field),
         enableSorting: col.sortable === true,
         sortUndefined: "last",
         sortFn: (a, b, id) => compareValues(a.getValue(id), b.getValue(id)),
         cell: ({ row, getValue }) => {
-          const content = (
+          const content = isConnectionsField(col.field) ? (
+            <Connections record={row.original} />
+          ) : (
             <FieldRenderer value={getValue()} renderer={col.renderer} display={col} now={now} />
           );
           return index === 0 ? (

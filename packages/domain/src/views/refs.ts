@@ -291,6 +291,12 @@ function collectionRefs(collection: CollectionSpec, out: FieldRefUse[]): void {
     out.push(use(t.title_field, "/collection/timeline/title_field"));
     if (t.body_field) out.push(use(t.body_field, "/collection/timeline/body_field"));
   }
+  if (collection.topics) {
+    const { title_field, tags_field } = collection.topics;
+    out.push(use(title_field, "/collection/topics/title_field"));
+    if (tags_field)
+      out.push(use(tags_field, "/collection/topics/tags_field", { expects: "string_or_string_array" }));
+  }
   collection.sections?.groups.forEach((g, i) => {
     ruleRefs(g.rules, `/collection/sections/groups/${i}/rules`, out);
   });

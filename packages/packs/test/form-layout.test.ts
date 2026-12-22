@@ -38,6 +38,12 @@ describe("form layouts", () => {
   });
 
   it("names a record in each pack", () => {
-    expect(defaultPacks.map((p) => p.view.form?.noun)).toEqual(["person", "recipe", "article", "entry"]);
+    expect(defaultPacks.map((p) => p.view.form?.noun)).toEqual([
+      "person",
+      "recipe",
+      "article",
+      "entry",
+      "memory",
+    ]);
   });
 });

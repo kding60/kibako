@@ -1,14 +1,15 @@
 // ViewRegistry: layout name → collection component (keyed slot, spec 05 §3).
-import type { BoardSpec, CardSpec, CollectionSpec, TableSpec, TimelineSpec } from "@core/domain";
+import type { BoardSpec, CardSpec, CollectionSpec, TableSpec, TimelineSpec, TopicsSpec } from "@core/domain";
 import type { ComponentType } from "react";
 import { BoardView } from "./board-view";
 import { CardsView } from "./cards-view";
 import { TableView } from "./table-view";
 import { TimelineView } from "./timeline-view";
+import { TopicsView } from "./topics-view";
 import type { ViewActions, ViewRecord } from "./types";
 
 export type Layout = CollectionSpec["default_layout"];
-export const LAYOUTS: readonly Layout[] = ["cards", "table", "board", "timeline"];
+export const LAYOUTS: readonly Layout[] = ["cards", "topics", "table", "board", "timeline"];
 
 export interface CollectionProps<C> {
   records: readonly ViewRecord[];
@@ -18,6 +19,8 @@ export interface CollectionProps<C> {
   now?: Date;
   /** The viewer's IANA zone: "today" for signals. UTC when missing. */
   timeZone?: string;
+  /** Pack display names by type, in the sidebar's order: the headings topics are listed under. */
+  packNames?: Record<string, string>;
 }
 
 interface LayoutSpecs {
@@ -25,6 +28,7 @@ interface LayoutSpecs {
   table: TableSpec;
   board: BoardSpec;
   timeline: TimelineSpec;
+  topics: TopicsSpec;
 }
 
 const registry: { [L in Layout]: ComponentType<CollectionProps<LayoutSpecs[L]>> } = {
@@ -32,6 +36,7 @@ const registry: { [L in Layout]: ComponentType<CollectionProps<LayoutSpecs[L]>> 
   table: TableView,
   board: BoardView,
   timeline: TimelineView,
+  topics: TopicsView,
 };
 
 export const ViewRegistry = {

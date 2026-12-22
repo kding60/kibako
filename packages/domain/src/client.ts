@@ -12,6 +12,7 @@ export {
   readPhoto,
   readRenderablePhoto,
 } from "./views/photo-read.ts";
+export { RELATED_FIELD } from "./views/related-field.ts";
 export {
   collectHighlights,
   dayPhrase,

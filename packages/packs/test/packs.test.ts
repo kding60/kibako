@@ -6,6 +6,7 @@ import {
   lintPack,
   type PackDefinition,
   packJsonSchema,
+  RELATED_FIELD,
   validateRecord,
 } from "@core/domain";
 import { describe, expect, it } from "vitest";
@@ -13,6 +14,7 @@ import {
   articlesPack,
   defaultPacks,
   fixtures,
+  memoryPack,
   recipesPack,
   relationshipsPack,
   shelfPack,
@@ -35,8 +37,14 @@ function undescribedProperties(node: JsonSchemaNode, at = ""): string[] {
 }
 
 describe("defaultPacks", () => {
-  it("contains relationships, recipes, articles and shelf, in that order", () => {
-    expect(defaultPacks.map((p) => p.type)).toEqual(["relationships", "recipes", "articles", "shelf"]);
+  it("contains relationships, recipes, articles, shelf and memory, in that order", () => {
+    expect(defaultPacks.map((p) => p.type)).toEqual([
+      "relationships",
+      "recipes",
+      "articles",
+      "shelf",
+      "memory",
+    ]);
   });
 
   it.each(defaultPacks.map((p) => [p.type, p] as const))("%s lints clean", (_type, pack) => {
@@ -139,6 +147,7 @@ describe("fixtures", () => {
     ["recipes", recipesPack, fixtures.recipes],
     ["articles", articlesPack, fixtures.articles],
     ["shelf", shelfPack, fixtures.shelf],
+    ["memory", memoryPack, fixtures.memory],
   ];
 
   it.each(cases)("%s fixtures validate and are already in stored (parsed) form", (_type, pack, records) => {
@@ -152,6 +161,8 @@ describe("fixtures", () => {
   // Together, not each: a pack may have fields for one kind of record only (a book's series).
   it.each(cases)("%s: the fixtures populate every view field", (_type, pack, records) => {
     for (const ref of collectFieldRefs(pack.view)) {
+      // Links name real record ids, which fixtures do not have.
+      if (ref === `data.${RELATED_FIELD}`) continue;
       expect(
         records.some((r) => getField(r, ref) !== undefined),
         ref,

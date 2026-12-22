@@ -20,6 +20,7 @@ export function PackCollection({
   preserveOrder,
   now,
   timeZone,
+  packNames,
 }: {
   records: ViewRecord[];
   config: CollectionSpec;
@@ -30,6 +31,8 @@ export function PackCollection({
   now: string;
   /** The viewer's IANA zone (from the `tz` cookie): "today" for signals and sections. */
   timeZone?: string;
+  /** Pack display names by type (the topics layout's headings). */
+  packNames?: Record<string, string>;
 }) {
   const router = useRouter();
   const [dialog, confirm] = useConfirm();
@@ -70,6 +73,7 @@ export function PackCollection({
         preserveOrder={preserveOrder}
         now={new Date(now)}
         timeZone={timeZone}
+        packNames={packNames}
       />
       {dialog}
     </>

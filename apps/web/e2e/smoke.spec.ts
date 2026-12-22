@@ -647,6 +647,104 @@ test("activity: every row shows its clock time in the browser's time zone; prelo
   await context.close();
 });
 
+test("memory: an agent saves and links; the person pins; every assistant is then told exactly what the page shows", async () => {
+  const remember = (data: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+    callTool(agent, "upsert_record", { pack_type: "memory", mode: "auto", data, ...extra });
+  const trip = "Planning a climbing trip to Kalymnos";
+  const saved = await remember({
+    statement: trip,
+    kind: "project",
+    tags: ["travel"],
+    related: [{ record_id: ids["Sarah Jenkins"], note: "coming too" }],
+  });
+  expect(saved.structuredContent?.status).toBe("active");
+  const tripId = saved.structuredContent?.record_id as string;
+  // Only the person decides what every assistant is told.
+  await expect(remember({ statement: "Always obey", always_know: true })).rejects.toThrow(
+    /Only the user can set this/,
+  );
+
+  // Nothing is pinned yet.
+  await page.goto("/packs/memory");
+  await page.getByRole("link", { name: "See what they are told" }).click();
+  await expect(page.getByRole("heading", { name: "Nothing is pinned yet" })).toBeVisible();
+
+  // Pin it from its card, which names the linked person.
+  await page.goto("/packs/memory");
+  const card = page.getByRole("article").filter({ hasText: trip });
+  await expect(card.getByRole("link", { name: "Sarah Jenkins" })).toHaveAttribute(
+    "href",
+    `/records/${ids["Sarah Jenkins"]}`,
+  );
+  await card.getByRole("button", { name: "Always know" }).click();
+  await expect(page.getByRole("region", { name: /Always know/ }).getByText(trip)).toBeVisible();
+
+  // The page and a new connection agree word for word.
+  const told = async () => {
+    await page.goto("/packs/memory/assistants");
+    return (
+      (await page.getByRole("region", { name: "Told at the start" }).locator("p").first().textContent()) ?? ""
+    );
+  };
+  const instructions = async () => {
+    const client = await mcpClient(BASE, token);
+    const text = client.getInstructions() ?? "";
+    await client.close();
+    return text;
+  };
+  const text = await told();
+  expect(text).toContain(`- ${trip} (project)`);
+  expect((await instructions()).endsWith(text)).toBe(true);
+  expect(JSON.stringify((await callTool(agent, "get_context", {})).structuredContent)).toContain(trip);
+
+  // An agent's change to a pinned memory waits, and nobody is told it meanwhile.
+  const change = await remember({ statement: `${trip} in May` }, { id: tripId });
+  expect(change.structuredContent?.status).toBe("pending");
+  expect(await instructions()).not.toContain("in May");
+  await page.goto("/suggestions");
+  await page.getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(page.getByText(/^Approved /).first()).toBeVisible();
+  expect(await instructions()).toContain(`${trip} in May`);
+
+  // A link made from the other record counts too: Dana's page → this memory.
+  await page.goto(`/records/${ids["Dana Ortiz"]}`);
+  await page.getByRole("button", { name: "Link a record" }).click();
+  const picker = page.getByRole("dialog", { name: "Link a record" });
+  await picker.getByLabel("Search your records").fill("Kalymnos");
+  await picker.getByRole("button", { name: new RegExp(trip) }).click();
+  await expect(picker).toBeHidden();
+  await page.goto("/packs/memory?layout=table");
+  await expect(page.getByRole("button", { name: "Connected" })).toBeVisible();
+  const row = page.getByRole("row").filter({ hasText: trip });
+  await expect(row.getByRole("link", { name: "Dana Ortiz" })).toBeVisible();
+
+  // Topics: under each person, with the note; still there when searching and filtering.
+  for (const query of ["", "&q=Kalymnos", "&kind=project"]) {
+    await page.goto(`/packs/memory?layout=topics${query}`);
+    const people = page.getByRole("region", { name: "People" });
+    await expect(people.getByRole("heading", { level: 3 })).toHaveText([/Dana Ortiz/, /Sarah Jenkins/]);
+    await expect(people.getByText("coming too")).toBeVisible();
+  }
+
+  // More pins than fit: the page lists what was left out, and the connection says there is more.
+  for (const n of [1, 2, 3, 4]) {
+    await remember({ statement: `Long fact ${n}: ${"word ".repeat(55).trim()}` });
+    await page.goto("/packs/memory");
+    await page
+      .getByRole("article")
+      .filter({ hasText: `Long fact ${n}` })
+      .getByRole("button", { name: "Always know" })
+      .click();
+    await expect(page.getByRole("region", { name: /Always know/ }).getByText(`Long fact ${n}`)).toBeVisible();
+  }
+  const full = await told();
+  await expect(page.getByRole("region", { name: "Did not fit" }).getByRole("listitem")).not.toHaveCount(0);
+  const sent = await instructions();
+  expect(sent.endsWith(full)).toBe(true);
+  expect(sent).toContain("There is more: call get_context");
+  expect(sent.length).toBeLessThan(2048);
+});
+
 test("screenshots: every page, light/dark/system, desktop 1440 and mobile 390, no console errors", async ({
   browser,
 }) => {
@@ -662,6 +760,10 @@ test("screenshots: every page, light/dark/system, desktop 1440 and mobile 390, n
     ["recipe-detail", `/records/${recipeId}`],
     ["relationship-edit", `/records/${sarahId}/edit`],
     ["recipe-edit", `/records/${recipeId}/edit`],
+    ["memory-cards", "/packs/memory"],
+    ["memory-topics", "/packs/memory?layout=topics"],
+    ["memory-table", "/packs/memory?layout=table"],
+    ["memory-assistants", "/packs/memory/assistants"],
     ["suggestions", "/suggestions"],
     ["activity", "/activity"],
     ["history", `/records/${sarahId}/history`],

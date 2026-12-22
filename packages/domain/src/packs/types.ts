@@ -78,4 +78,12 @@ export interface PackDefinition<S extends z.ZodObject = z.ZodObject> {
     /** A top-level list of the record's other names for the work; any may match. */
     otherTitlesField?: string;
   };
+  /**
+   * Agent context (2026-12-21): records whose top-level boolean `field` is true are told to every
+   * connected assistant at the start of a conversation (`get_context`). Only the person can set or
+   * clear it, and agent changes to such a record always wait for approval. `kindField` and
+   * `detailsField` (strings) label the entry and say that there is more to read. Lint: the fields are
+   * top-level keys.
+   */
+  agentContext?: { field: string; kindField?: string; detailsField?: string };
 }

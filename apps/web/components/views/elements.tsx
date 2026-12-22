@@ -5,6 +5,7 @@ import { factValue, initialsOf, tintStyle } from "@/lib/view-utils/card";
 import { formatNumber, humanize, scalarText, toFiniteNumber } from "@/lib/view-utils/format";
 import { SAFE_LINK_REL, safeHref } from "@/lib/view-utils/links";
 import { evaluateSignals } from "@/lib/view-utils/signals";
+import { Connections } from "./connections";
 import { BadgeField } from "./fields/badge";
 import { FieldRenderer } from "./fields/field-renderer";
 import { LineIcon, ViewIcon } from "./icons";
@@ -279,6 +280,8 @@ export function ElementRenderer({ element, record, actions, now, timeZone }: Ele
     }
     case "excerpt":
       return <Excerpt element={element} record={record} />;
+    case "connections":
+      return <Connections record={record} max={element.max} icon />;
     case "button":
       return <ActionButton element={element} record={record} actions={actions} />;
     case "avatar":

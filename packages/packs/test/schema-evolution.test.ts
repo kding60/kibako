@@ -25,6 +25,8 @@ const PINNED: Record<string, string> = {
   "recipes@2": "0f201c9b558f260f379c55fda52bf77065dfaf94d31143b01aa2f488848ed795",
   "articles@3": "80ed107d4dbcca7d618ba75f9ae9456b74f775abbc0849cc765fce0540f7a7ed",
   "shelf@2": "361a956fcfd2787ff04f5a1a0c01b1fa83f0d4d709e73f123a25a7816903f860",
+  // 2026-12-21: the Memory pack.
+  "memory@1": "4e4c35b2769ba9a9b22288eaa0c0bf51dc967fd5a9dbe01d91fe62dab8e79bca",
 };
 
 const COPY_KEYS = new Set(["description", "title", "examples", "$comment"]);

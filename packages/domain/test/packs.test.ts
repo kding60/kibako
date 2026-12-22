@@ -756,3 +756,16 @@ describe("excerpt card element (articles, 2026-12-10)", () => {
     ]);
   });
 });
+
+describe("links in a view (2026-12-21)", () => {
+  it("may be a table column (shown by name), but no other field element", () => {
+    const column = withView((v) => {
+      v.collection.table?.columns.push({ field: "data.related", label: "Connected" });
+    });
+    expect(lintPack(column)).toEqual([]);
+    const badge = withView((v) => {
+      v.collection.cards?.body.push({ type: "badge_list", field: "data.related" });
+    });
+    expect(lintPack(badge).map((i) => i.rule)).toContain("related");
+  });
+});

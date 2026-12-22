@@ -17,6 +17,7 @@ import {
 import { availableLayouts } from "@/components/views/registry";
 import { resetViewOverrideAction, saveViewOverrideAction } from "@/lib/actions/views";
 import { jsonEqual } from "@/lib/view-utils/objects";
+import { isConnectionsField } from "@/lib/view-utils/topics";
 import { useDemo } from "./demo";
 
 type Column = TableSpec["columns"][number];
@@ -45,6 +46,7 @@ const RENDERER_LABEL: Record<Renderer, string> = {
 };
 const LAYOUT_LABEL: Record<CollectionSpec["default_layout"], string> = {
   cards: "Cards",
+  topics: "Topics",
   table: "Table",
   board: "Board",
   timeline: "Timeline",
@@ -70,6 +72,8 @@ function elementLabel(el: ViewElement): string {
       return "The “why now” line (birthdays, follow-ups, favourites)";
     case "avatar":
       return "Avatar";
+    case "connections":
+      return "Connected records";
     case "excerpt":
       return `Excerpt: ${el.field.slice(5).replaceAll("_", " ")}`;
     default:
@@ -246,34 +250,36 @@ export function CustomizeViewDrawer({
                         {columnLabel(c.column)}
                       </span>
                     </label>
-                    <select
-                      aria-label={`Show ${columnLabel(c.column)} as`}
-                      value={c.column.renderer ?? ""}
-                      onChange={(e) =>
-                        setColumns(
-                          (cols) =>
-                            cols?.map((x, j) =>
-                              j === i
-                                ? {
-                                    ...x,
-                                    column: {
-                                      ...x.column,
-                                      renderer: (e.target.value || undefined) as Renderer | undefined,
-                                    },
-                                  }
-                                : x,
-                            ) ?? null,
-                        )
-                      }
-                      className="field w-32 shrink-0 sm:min-h-8 sm:w-36 sm:py-0.5"
-                    >
-                      <option value="">Automatic</option>
-                      {RENDERERS.map((r) => (
-                        <option key={r} value={r}>
-                          {RENDERER_LABEL[r]}
-                        </option>
-                      ))}
-                    </select>
+                    {isConnectionsField(c.column.field) ? null : (
+                      <select
+                        aria-label={`Show ${columnLabel(c.column)} as`}
+                        value={c.column.renderer ?? ""}
+                        onChange={(e) =>
+                          setColumns(
+                            (cols) =>
+                              cols?.map((x, j) =>
+                                j === i
+                                  ? {
+                                      ...x,
+                                      column: {
+                                        ...x.column,
+                                        renderer: (e.target.value || undefined) as Renderer | undefined,
+                                      },
+                                    }
+                                  : x,
+                              ) ?? null,
+                          )
+                        }
+                        className="field w-32 shrink-0 sm:min-h-8 sm:w-36 sm:py-0.5"
+                      >
+                        <option value="">Automatic</option>
+                        {RENDERERS.map((r) => (
+                          <option key={r} value={r}>
+                            {RENDERER_LABEL[r]}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                     <Button
                       type="button"
                       variant="ghost"

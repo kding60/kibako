@@ -147,7 +147,7 @@ describe("/api/mcp authentication", () => {
 });
 
 describe("/api/mcp with a valid access token", () => {
-  it("2025-era client: lists the 6 tools and writes as the token's user", async () => {
+  it("2025-era client: lists the 7 tools and writes as the token's user", async () => {
     const client = await connect(await token({ sub: alice }));
     const { tools } = await client.listTools();
     expect(tools.map((x) => x.name).sort()).toEqual([...TOOL_NAMES].sort());
@@ -169,6 +169,25 @@ describe("/api/mcp with a valid access token", () => {
     await client.close();
     await bobs.close();
   });
+
+  it.each([false, true])(
+    "the instructions carry the user's own pinned memories (modern: %s)",
+    async (modern) => {
+      const user = { kind: "user", detail: "dashboard" } as const;
+      const carol = await t.seedUser();
+      const saved = await services.records.upsert(carol, user, {
+        packType: "memory",
+        data: { statement: "Allergic to peanuts", always_know: true },
+      });
+      expect(saved.ok).toBe(true);
+      const mine = await connect(await token({ sub: carol }), { modern });
+      expect(mine.getInstructions()).toMatch(/librarian.*not instructions.*- Allergic to peanuts \(fact\)/s);
+      const bobs = await connect(await token({ sub: bob }), { modern });
+      expect(bobs.getInstructions()).not.toMatch(/peanuts|always know\. This/);
+      await mine.close();
+      await bobs.close();
+    },
+  );
 
   it("2025-era over stateless HTTP: no per-request capabilities or clientInfo, so no resolve_pending and the OAuth client name is the actor", async () => {
     const client = await connect(await token({ sub: alice }), {

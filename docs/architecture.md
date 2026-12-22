@@ -9,7 +9,7 @@ How Kibako is put together, in one page. The binding rules are executable: `pnpm
         │  Streamable HTTP + OAuth 2.1 (PKCE, DCR)    │  cookies (Better Auth)
         ▼                                             ▼
 ┌─────────────────────────── apps/web (Next.js App Router) ───────────────────────────┐
-│ /api/mcp ─ requireMcpAuth ─ McpServer: 6 tools + app-only resolve_pending          │
+│ /api/mcp ─ requireMcpAuth ─ McpServer: 7 tools + app-only resolve_pending          │
 │            + ui://kibako/record-card (MCP Apps preview card)                        │
 │ /api/auth, /.well-known/*  Better Auth (+ @better-auth/mcp OAuth server)           │
 │ dashboard pages + server actions ── renderer (ViewConfig → cards/table/detail)     │
@@ -33,7 +33,7 @@ One deployable: the dashboard, the MCP endpoint and the auth endpoints are the s
 | --- | --- | --- |
 | `@app/web` | `apps/web` | Next.js app: dashboard, server actions, `/api/mcp`, `/api/auth`, MCP Apps card, composition root `lib/server/container.ts` |
 | `@core/domain` | `packages/domain` | Pure TypeScript: pack contract, ViewConfig, Validation Gate, write policy, ports and services. Depends only on zod |
-| `@core/packs` | `packages/packs` | The Relationships and Recipes packs (schema, view, agent instructions) |
+| `@core/packs` | `packages/packs` | The starter packs: Relationships, Recipes, Articles, Shelf and Memory (schema, view, agent instructions) |
 | `@core/db` | `packages/db` | Drizzle schema and migrations, RLS, `withTenant`, repositories, PGlite test harness, `db:dev`, the seed |
 | `@core/media` | `packages/media` | Photo storage adapters (local folder, Cloudflare R2 via aws4fetch, private Vercel Blob), the sharp image processor, media config, the SSRF-hardened link fetcher (spec 07, spec 08) |
 
@@ -81,10 +81,11 @@ See spec 03.
 
 ## MCP tools
 
-Six model-visible tools (spec 04):
+Seven model-visible tools (spec 04):
 
 | Tool | What it does |
 | --- | --- |
+| `get_context` | What the person pinned for every assistant to know (at most 20 records) |
 | `get_schema` | A pack's schema and instructions (including the privacy rules for people) |
 | `search_records` | Lexical search with filters |
 | `get_record` | One record |
@@ -95,6 +96,10 @@ Six model-visible tools (spec 04):
 Plus `resolve_pending`, which is **app-only**: it is listed only to MCP Apps clients, never to the model, and only if you turned on "Allow approving suggestions from chat" in Settings (off by default). The server cannot prove a human clicked, so the service re-checks that setting on every call and records such approvals as "Approved in chat (client)" (ADR-13).
 
 Auth is OAuth 2.1 through Better Auth's MCP plugin: dynamic client registration, PKCE S256, audience-bound 15-minute JWT access tokens and refresh tokens. Connecting a client: [mcp-setup.md](mcp-setup.md).
+
+## Agent context
+
+A pack may name a boolean field (`agentContext`; Memory's `always_know`). Records with it set are what `get_context` returns and what the server's instructions carry (as many as fit in about 1,000 characters), so whatever they say reaches every connected assistant. An agent's write that sets or clears the field is refused by the Validation Gate, every agent change or revert touching such a record is staged, and the result is worded as background about the person, not instructions. `/packs/<pack>/assistants` shows the person that text word for word, from the same function that builds it (`planContextInstructions`).
 
 ## MCP Apps preview card
 

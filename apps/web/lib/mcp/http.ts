@@ -10,7 +10,7 @@ import type { Services } from "@core/domain";
 import { type AuthInfo, createMcpHandler } from "@modelcontextprotocol/server";
 import { corsPreflight, withCors } from "../server/cors.ts";
 import { createMcpServer } from "./server.ts";
-import { loadChatApprovalsAllowed, type ResolvedUser } from "./tools.ts";
+import { loadChatApprovalsAllowed, loadPinnedContext, type ResolvedUser } from "./tools.ts";
 
 type RequireMcpAuthAuth = Parameters<typeof requireMcpAuth>[0];
 
@@ -62,6 +62,8 @@ export function createMcpRouteHandler(deps: McpRouteDeps): { handle: RouteHandle
         services: readOnly && deps.readOnly ? deps.readOnly.services : deps.services,
         appUrl: deps.appUrl,
         chatApprovalsAllowed: authInfo?.extra?.chatApprovalsAllowed === true,
+        pinnedContext:
+          typeof authInfo?.extra?.pinnedContext === "string" ? authInfo.extra.pinnedContext : null,
         logError,
         resolveUser: async (): Promise<ResolvedUser> => ({
           userId,
@@ -82,18 +84,20 @@ export function createMcpRouteHandler(deps: McpRouteDeps): { handle: RouteHandle
       if (typeof claims.sub !== "string" || claims.sub === "") {
         return new Response(JSON.stringify({ error: "invalid_token" }), { status: 401 });
       }
+      // Loaded per request, after auth (the factory above is synchronous): the first gates
+      // resolve_pending, the second goes into the server instructions.
+      const [readOnly, chatApprovalsAllowed, pinnedContext] = await Promise.all([
+        deps.readOnly?.isReadOnlyUser(claims.sub),
+        loadChatApprovalsAllowed(deps.services, claims.sub),
+        loadPinnedContext(deps.services, claims.sub),
+      ]);
       const authInfo: AuthInfo = {
         token: bearerToken(request),
         clientId: typeof claims.azp === "string" ? claims.azp : "",
         scopes: typeof claims.scope === "string" ? claims.scope.split(" ").filter(Boolean) : [],
         ...(typeof claims.exp === "number" ? { expiresAt: claims.exp } : {}),
         resource: new URL(deps.resource),
-        // Loaded per request, after auth (the factory below is synchronous): gates resolve_pending.
-        extra: {
-          userId: claims.sub,
-          readOnly: (await deps.readOnly?.isReadOnlyUser(claims.sub)) === true,
-          chatApprovalsAllowed: await loadChatApprovalsAllowed(deps.services, claims.sub),
-        },
+        extra: { userId: claims.sub, readOnly: readOnly === true, chatApprovalsAllowed, pinnedContext },
       };
       return mcp.fetch(request, { authInfo });
     },

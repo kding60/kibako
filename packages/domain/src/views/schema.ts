@@ -250,6 +250,11 @@ export const viewElementSchema = z.union([
     field: fieldRefSchema,
     lines: z.number().int().min(1).max(4).optional(),
   }),
+  /**
+   * The records this one is connected to, by name (2026-12-21), at most `max` (default 3). Links live in
+   * two records' data, so the page passes them in; without them this renders nothing.
+   */
+  z.strictObject({ type: z.literal("connections"), max: z.number().int().min(1).max(6).optional() }),
   /** A row of icon + value facts. */
   z.strictObject({ type: z.literal("facts"), items: z.array(factSchema).min(1).max(6) }),
   /** "Why this matters now" line(s), e.g. "Birthday in 12 days". */
@@ -345,6 +350,16 @@ export const timelineSpecSchema = z.strictObject({
   date_field: fieldRefSchema,
   title_field: fieldRefSchema,
   body_field: fieldRefSchema.optional(),
+});
+
+/**
+ * "What does it know about Sarah?" (2026-12-21): records listed under each record of another pack they are
+ * connected to, then under each value of `tags_field`, then the ones with neither. A record is
+ * listed under every topic it has.
+ */
+export const topicsSpecSchema = z.strictObject({
+  title_field: fieldRefSchema,
+  tags_field: fieldRefSchema.optional(),
 });
 
 const blockTitle = z.string().min(1).optional();
@@ -514,6 +529,8 @@ export const sectionsSpecSchema = z.strictObject({
       z.strictObject({
         title: z.string().min(1).max(60),
         rules: z.array(signalRuleSchema).min(1).max(6),
+        /** Shown in place of the group while nothing matches; without it an empty group is left out. */
+        empty: z.string().min(1).max(200).optional(),
       }),
     )
     .min(1)
@@ -521,6 +538,11 @@ export const sectionsSpecSchema = z.strictObject({
   rest: z.strictObject({
     title: z.string().min(1).max(60),
     letters: z.boolean().optional(),
+    /**
+     * "cards" (2026-12-21): the records no group holds, as full cards in the collection's order. The
+     * default is a compact index of every record, A–Z.
+     */
+    layout: z.literal("cards").optional(),
   }),
 });
 
@@ -553,12 +575,13 @@ export const collectionFilterSchema = z.strictObject({
 });
 
 export const collectionSpecSchema = z.strictObject({
-  default_layout: z.enum(["cards", "table", "board", "timeline"]),
+  default_layout: z.enum(["cards", "topics", "table", "board", "timeline"]),
   filter: collectionFilterSchema.optional(),
   cards: cardSpecSchema.optional(),
   table: tableSpecSchema.optional(),
   board: boardSpecSchema.optional(),
   timeline: timelineSpecSchema.optional(),
+  topics: topicsSpecSchema.optional(),
   sort: sortSpecSchema.optional(),
   sections: sectionsSpecSchema.optional(),
   highlights: highlightsSpecSchema.optional(),
@@ -751,6 +774,7 @@ export type FactSpec = z.infer<typeof factSchema>;
 export type TableSpec = z.infer<typeof tableSpecSchema>;
 export type BoardSpec = z.infer<typeof boardSpecSchema>;
 export type TimelineSpec = z.infer<typeof timelineSpecSchema>;
+export type TopicsSpec = z.infer<typeof topicsSpecSchema>;
 export type DetailBlock = z.infer<typeof detailBlockSchema>;
 export type DetailSpec = z.infer<typeof detailSpecSchema>;
 export type SectionsSpec = z.infer<typeof sectionsSpecSchema>;

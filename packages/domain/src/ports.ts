@@ -578,6 +578,8 @@ export interface RecordLinkRepo {
   remove(fromRecordId: string, links: readonly { path: string; toRecordId: string }[]): Promise<void>;
   /** Every stored link from `fromRecordId`, in no particular order. */
   listFrom(fromRecordId: string): Promise<RecordLinkEntity[]>;
+  /** Every stored link with either end in `recordIds`, newest first (cards show both directions). */
+  listTouching(recordIds: readonly string[]): Promise<RecordLinkEntity[]>;
   /**
    * Active records linking to `toRecordId`, newest link first (then source id). Limit:
    * REPO_LIMITS.inboundLinks (default 20, max 100); `truncated` is true when more exist.

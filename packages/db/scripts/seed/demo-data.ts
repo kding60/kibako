@@ -15,14 +15,15 @@ export const SEED_REF_PREFIX = "seed-ref:";
 export const seedRef = (key: string) => `${SEED_REF_PREFIX}${key}`;
 
 export type SeedStep =
-  /** Create a record; `key` names it for later steps. `mode: "suggest"` stages it in the Inbox. */
+  /** Create a record; `key` names it for later steps. `mode: "suggest"` stages it in the Inbox;
+   *  "auto" says the user asked for it (packs that only save when asked). */
   | {
       kind: "create";
       key: string;
       pack: string;
       who: Who;
       data: JsonObject;
-      mode?: "suggest";
+      mode?: "suggest" | "auto";
       daysLater: number;
     }
   /** Merge-patch an earlier record. Agent edits that change existing values land in the Inbox. */
@@ -1007,6 +1008,175 @@ const spiritedAway: JsonObject = {
   tags: ["animation"],
 };
 
+// Memory (2026-12-21): what any assistant should know, whichever app it lives in. The person pins the
+// ones to always know, in the dashboard.
+const memories: { key: string; who: Who; data: JsonObject }[] = [
+  {
+    key: "memShortAnswers",
+    who: "user",
+    data: {
+      statement: "Prefers short answers, with details on request",
+      kind: "preference",
+      always_know: true,
+    },
+  },
+  {
+    key: "memVegetarian",
+    who: "user",
+    data: { statement: "Vegetarian at home, eats fish when out", kind: "preference", always_know: true },
+  },
+  {
+    key: "memPottery",
+    who: "agent",
+    data: {
+      statement: "Learning to throw pots on Thursday evenings",
+      kind: "project",
+      details: "Six-week beginners' course. Bowls so far; mugs next, once the handles stop falling off.",
+      tags: ["pottery"],
+    },
+  },
+  {
+    key: "memBoiler",
+    who: "agent",
+    data: {
+      statement: "The boiler loses pressure when the weather turns cold",
+      details:
+        "Top it up to 1.5 bar with the valve under the sink. The engineer said that's normal for its age.",
+      tags: ["home"],
+    },
+  },
+  {
+    key: "memTrain",
+    who: "agent",
+    data: {
+      statement: "Takes the train rather than flying within Europe",
+      kind: "decision",
+      details: "Decided after the Lisbon trip: slower, but the journey is part of the holiday.",
+      tags: ["travel"],
+    },
+  },
+  // Connected to people, recipes, articles and the shelf, so links into other packs have something to show.
+  {
+    key: "memKalymnos",
+    who: "agent",
+    data: {
+      statement: "Planning a climbing trip to Kalymnos in May",
+      kind: "project",
+      details:
+        "Flights to Athens, then the overnight ferry. Still to book: somewhere to stay in Masouri, and a rope that isn't ten years old.",
+      tags: ["travel", "climbing"],
+      related: [
+        { record_id: seedRef("sarah"), note: "coming too; it was her idea" },
+        { record_id: seedRef("aisha"), note: "might join for the second week" },
+      ],
+    },
+  },
+  {
+    key: "memDinner",
+    who: "agent",
+    data: {
+      statement: "Cooks one vegetarian main for everyone when friends come round",
+      kind: "decision",
+      details: "Easier than two dishes, and it suits nearly everybody.",
+      tags: ["cooking", "hosting"],
+      related: [
+        { record_id: seedRef("chana"), note: "the one that always works" },
+        { record_id: seedRef("sarah"), note: "vegetarian" },
+        { record_id: seedRef("aisha"), note: "vegetarian" },
+        { record_id: seedRef("marcus"), note: "halal" },
+      ],
+    },
+  },
+  {
+    key: "memKey",
+    who: "user",
+    data: {
+      statement: "Tom in 4B has our spare key",
+      details:
+        "We have his too. He waters the plants when we're away, and likes a jar of something in return.",
+      tags: ["home"],
+      related: [{ record_id: seedRef("tom"), note: "has the key" }],
+    },
+  },
+  {
+    key: "memMug",
+    who: "agent",
+    data: {
+      statement: "Making a mug for Priya",
+      kind: "project",
+      details: "Third attempt. If the handle fails again, it's a small vase.",
+      tags: ["pottery", "gifts"],
+      related: [{ record_id: seedRef("priya"), note: "it's for her" }],
+    },
+  },
+  {
+    key: "memPlainWords",
+    who: "user",
+    data: {
+      statement: "Likes plain words: no jargon, no filler",
+      kind: "preference",
+      details:
+        "Goes for emails and anything drafted on my behalf. If a sentence works without a word, drop the word.",
+      tags: ["writing"],
+      related: [{ record_id: seedRef("orwell"), note: "where the rules come from" }],
+    },
+  },
+  {
+    key: "memIndexFunds",
+    who: "agent",
+    data: {
+      statement: "Keeps savings in index funds and leaves them alone",
+      kind: "decision",
+      details: "Checks once a year, in January. No picking individual shares.",
+      tags: ["money"],
+      related: [{ record_id: seedRef("psychMoney"), note: "the essay that settled it" }],
+    },
+  },
+  {
+    key: "memPhones",
+    who: "agent",
+    data: {
+      statement: "No phones at the dinner table",
+      kind: "decision",
+      tags: ["home"],
+      related: [{ record_id: seedRef("tailEnd"), note: "decided after reading this" }],
+    },
+  },
+  {
+    key: "memGameNight",
+    who: "agent",
+    data: {
+      statement: "Plays co-op games with Lukas on Sunday evenings",
+      details: "Finished Stardew Valley together; looking for the next one. Nothing competitive.",
+      tags: ["games"],
+      related: [
+        { record_id: seedRef("lukas"), note: "the other half of the team" },
+        { record_id: seedRef("stardew"), note: "the one we finished" },
+      ],
+    },
+  },
+  {
+    key: "memCoriander",
+    who: "user",
+    data: {
+      statement: "Can't stand coriander",
+      kind: "preference",
+      details: "Swap in flat-leaf parsley or mint, or leave it out.",
+      tags: ["cooking"],
+      related: [{ record_id: seedRef("pho"), note: "leave it off the top" }],
+    },
+  },
+  {
+    key: "memBike",
+    who: "agent",
+    data: {
+      statement: "Rides a 54 cm steel touring bike with 700x32 tyres",
+      details: "Presta valves. The rear wheel was rebuilt in October.",
+      tags: ["cycling"],
+    },
+  },
+];
+
 /**
  * The story: an agent captures people, recipes and articles over a few weeks, the user tidies some up in the
  * dashboard, and a handful of agent proposals are still waiting in the Pending Inbox. The people are
@@ -1066,6 +1236,16 @@ const storySteps: SeedStep[] = [
   { kind: "create", key: "spiritedAway", pack: "shelf", who: "agent", data: spiritedAway, daysLater: 17 },
   { kind: "create", key: "outerWilds", pack: "shelf", who: "agent", data: outerWilds, daysLater: 18 },
   { kind: "create", key: "shogun", pack: "shelf", who: "agent", data: shogun, daysLater: 18 },
+  // "Remember that…": asked for, so saved directly (the seeder states that the user asked).
+  ...memories.map(
+    (m): SeedStep => ({
+      kind: "create",
+      pack: "memory",
+      mode: "auto",
+      daysLater: 18,
+      ...m,
+    }),
+  ),
   // The user corrects things in the dashboard (applied directly).
   {
     kind: "update",

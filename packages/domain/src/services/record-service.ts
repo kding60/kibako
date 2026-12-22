@@ -18,6 +18,7 @@ import { fieldRefSegments } from "../views/get-field.ts";
 import { collectRecordRefs, RECORD_ID_PATTERN } from "../views/related.ts";
 import { effectiveCaptureMode, type RequestedMode } from "../write-policy/capture-mode.ts";
 import { prepareUpdate } from "../write-policy/prepare-update.ts";
+import { AGENT_CONTEXT_LIMIT, assertAgentLeavesContext, inAgentContext } from "./agent-context.ts";
 import { assertAgentLeavesPhotos } from "./media-refs.ts";
 import { formatReceipt } from "./receipt.ts";
 import { assertRelatedTargets } from "./record-links.ts";
@@ -108,6 +109,15 @@ export interface LinkingRecord {
   linkedAt: Date;
 }
 
+/** A record connected to another, whichever of the two holds the link: always active. */
+export interface ConnectedRecord {
+  id: string;
+  packType: string;
+  title: string;
+  /** What the link says about the connection. */
+  note: string | null;
+}
+
 export interface RecordDetail extends RecordSummary {
   /** Changes for this record still waiting in the Pending Inbox, oldest first. */
   pendingChanges: PendingChangeEntity[];
@@ -135,6 +145,26 @@ export interface SearchInput {
 
 export interface SearchHit extends RecordSummary {
   score: number;
+}
+
+/** One record every connected assistant is told about (pack `agentContext`). */
+export interface AgentContextItem {
+  id: string;
+  packType: string;
+  title: string;
+  kind: string | null;
+  /** There is more to read with `get`. */
+  hasDetails: boolean;
+  updatedAt: Date;
+}
+
+export interface AgentContext {
+  /** Most recently changed first, at most AGENT_CONTEXT_LIMIT. */
+  items: AgentContextItem[];
+  /** The person flagged more than the limit; the older ones are left out. */
+  truncated: boolean;
+  /** Packs holding further records to search when a topic comes up, with how many. */
+  searchable: { packType: string; count: number }[];
 }
 
 export interface UpsertInput {
@@ -337,9 +367,82 @@ export class RecordService {
     });
   }
 
+  /**
+   * What each of these records is connected to, for a collection page: its own links in their order,
+   * then the records linking to it, each once. Archived records are left out, and so is every id
+   * with no connections. Three queries at most, however many records.
+   */
+  connections(userId: string, recordIds: readonly string[]): Promise<Result<Map<string, ConnectedRecord[]>>> {
+    return this.run(() =>
+      this.deps.uow.forTenant(userId, async (repos) => {
+        const wanted = new Set(recordIds);
+        const links = await repos.links.listTouching([...wanted]);
+        const ends = links.flatMap((l) => [l.fromRecordId, l.toRecordId]);
+        const found = links.length > 0 ? await repos.records.findByIds(ends) : [];
+        const byId = new Map(
+          found.filter((r) => r.status === "active").map((r) => [r.id, this.summaryOf(r)] as const),
+        );
+        const out = new Map<string, ConnectedRecord[]>();
+        const add = (id: string, otherId: string, note: string | null) => {
+          const other = byId.get(otherId);
+          if (!other || !wanted.has(id)) return;
+          const list = out.get(id) ?? [];
+          if (list.some((c) => c.id === otherId)) return;
+          list.push({ id: otherId, packType: other.packType, title: other.title, note });
+          out.set(id, list);
+        };
+        const refsOf = new Map([...byId].map(([id, r]) => [id, collectRecordRefs(r.data)] as const));
+        for (const [id, refs] of refsOf) for (const ref of refs) add(id, ref.recordId, ref.note);
+        for (const l of links) {
+          const note = refsOf.get(l.fromRecordId)?.find((r) => r.recordId === l.toRecordId)?.note ?? null;
+          add(l.toRecordId, l.fromRecordId, note);
+        }
+        return ok(out);
+      }),
+    );
+  }
+
   /** Active record count per pack (addition for the dashboard, M3). */
   countsByPack(userId: string): Promise<Result<Record<string, number>>> {
     return this.run(async () => ok(await this.deps.uow.forTenant(userId, (r) => r.records.countsByPack())));
+  }
+
+  /**
+   * What the person wants every assistant to know (packs with `agentContext`; packs turned off are
+   * skipped), and which of those packs hold more.
+   */
+  getContext(userId: string): Promise<Result<AgentContext>> {
+    return this.run(async () => {
+      const packs = this.deps.packs.list().filter((p) => p.agentContext !== undefined);
+      return this.deps.uow.forTenant(userId, async (repos) => {
+        const [settings, counts] = await Promise.all([
+          repos.packSettings.listAll(),
+          repos.records.countsByPack(),
+        ]);
+        const enabled = packs.filter((p) => settings[p.type]?.enabled ?? true);
+        const found = await Promise.all(
+          enabled.map(async (pack) => {
+            const field = pack.agentContext?.field ?? "";
+            const page = await repos.records.listActive({
+              packType: pack.type,
+              filters: { [field]: true },
+              limit: AGENT_CONTEXT_LIMIT,
+            });
+            return { pack, ...page };
+          }),
+        );
+        const items = found
+          .flatMap(({ pack, items }) => items.map((r) => contextItem(pack, this.summary(pack, r))))
+          .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+        return ok({
+          items: items.slice(0, AGENT_CONTEXT_LIMIT),
+          truncated: items.length > AGENT_CONTEXT_LIMIT || found.some((f) => f.truncated),
+          searchable: found
+            .map((f) => ({ packType: f.pack.type, count: (counts[f.pack.type] ?? 0) - f.items.length }))
+            .filter((s) => s.count > 0),
+        });
+      });
+    });
   }
 
   /** Lexical search only (ADR-12). Filter keys must be top-level schema keys. */
@@ -562,7 +665,10 @@ export class RecordService {
     const gate = validateRecord(pack, input.data);
     if (!gate.ok) return fail(validationFailed(gate.errors, gate.hint));
     const data = gate.data;
-    if (!isUser(actor)) assertAgentLeavesPhotos(null, data);
+    if (!isUser(actor)) {
+      assertAgentLeavesPhotos(null, data);
+      assertAgentLeavesContext(pack, null, data);
+    }
     await assertRelatedTargets(repos, null, null, data);
     if (!input.allowDuplicate) {
       const identity = identityOf(pack, data);
@@ -651,7 +757,10 @@ export class RecordService {
     }
     const prepared = prepareUpdate(pack, record, patch);
     if (!prepared.ok) return fail(validationFailed(prepared.errors, prepared.hint));
-    if (!isUser(actor)) assertAgentLeavesPhotos(prepared.previous, prepared.next);
+    if (!isUser(actor)) {
+      assertAgentLeavesPhotos(prepared.previous, prepared.next);
+      assertAgentLeavesContext(pack, prepared.previous, prepared.next);
+    }
     await assertRelatedTargets(repos, record.id, prepared.previous, prepared.next);
     const title = titleOf(pack, prepared.next, record.id);
     if (!prepared.changed) {
@@ -672,7 +781,11 @@ export class RecordService {
     let mode: { mode: "auto" | "suggest"; reason?: PendingChangeEntity["reason"] } = { mode: "auto" };
     if (!isUser(actor)) {
       mode = effectiveCaptureMode(pack.captureMode, setting?.captureMode ?? null, requested);
-      if (mode.mode === "auto" && !prepared.classification.additive) {
+      // Every assistant reads a record in the agent context, so even an addition to one waits.
+      if (
+        mode.mode === "auto" &&
+        (!prepared.classification.additive || inAgentContext(pack, prepared.previous))
+      ) {
         mode = { mode: "suggest", reason: "non_additive_update" };
       }
     }
@@ -728,6 +841,21 @@ export class RecordService {
       url,
     };
   }
+}
+
+function contextItem(pack: PackDefinition, record: RecordSummary): AgentContextItem {
+  const text = (field: string | undefined) => {
+    const v = field === undefined ? undefined : record.data[field];
+    return typeof v === "string" && v.trim() !== "" ? v : null;
+  };
+  return {
+    id: record.id,
+    packType: record.packType,
+    title: record.title,
+    kind: text(pack.agentContext?.kindField),
+    hasDetails: text(pack.agentContext?.detailsField) !== null,
+    updatedAt: record.updatedAt,
+  };
 }
 
 function rawSummary(record: RecordEntity): RecordSummary {

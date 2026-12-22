@@ -6,7 +6,7 @@ import {
   type RecordLinkRepo,
   RecordNotFoundError,
 } from "@core/domain";
-import { and, desc, eq, or, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, or, type SQL } from "drizzle-orm";
 import { sqlStateOf } from "../errors.ts";
 import { recordLinks, records } from "../schema/app.ts";
 import { toRecordEntity } from "./mappers.ts";
@@ -78,6 +78,21 @@ export class DrizzleRecordLinkRepo implements RecordLinkRepo {
       })
       .from(recordLinks)
       .where(this.own(eq(recordLinks.fromRecordId, fromRecordId)));
+  }
+
+  async listTouching(recordIds: readonly string[]): Promise<RecordLinkEntity[]> {
+    const ids = [...new Set(recordIds.filter(isUuid))];
+    if (ids.length === 0) return [];
+    return this.scope.tx
+      .select({
+        fromRecordId: recordLinks.fromRecordId,
+        toRecordId: recordLinks.toRecordId,
+        path: recordLinks.path,
+        createdAt: recordLinks.createdAt,
+      })
+      .from(recordLinks)
+      .where(this.own(or(inArray(recordLinks.fromRecordId, ids), inArray(recordLinks.toRecordId, ids))))
+      .orderBy(desc(recordLinks.createdAt), desc(recordLinks.fromRecordId));
   }
 
   async listInbound(

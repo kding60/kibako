@@ -16,6 +16,7 @@ export interface CollectionRendererProps {
   now?: Date;
   /** The viewer's IANA zone: "today" for signals and sections. UTC when missing. */
   timeZone?: string;
+  packNames?: Record<string, string>;
 }
 
 export function CollectionRenderer({
@@ -27,10 +28,11 @@ export function CollectionRenderer({
   preserveOrder,
   now,
   timeZone,
+  packNames,
 }: CollectionRendererProps) {
   const chosen = pickLayout(config, layout);
   const ordered = preserveOrder ? records : sortRecords(records, config.sort);
-  const common = { records: ordered, pack, actions, now, timeZone };
+  const common = { records: ordered, pack, actions, now, timeZone, packNames };
   switch (chosen) {
     case "cards": {
       // Grouped by attention, unless searching (then results keep their relevance order, flat).
@@ -60,6 +62,10 @@ export function CollectionRenderer({
     case "timeline": {
       const C = ViewRegistry.resolve("timeline");
       return config.timeline ? <C {...common} config={config.timeline} /> : null;
+    }
+    case "topics": {
+      const C = ViewRegistry.resolve("topics");
+      return config.topics ? <C {...common} config={config.topics} /> : null;
     }
     default:
       return null;
