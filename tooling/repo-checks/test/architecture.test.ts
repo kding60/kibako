@@ -20,6 +20,27 @@ const rules: Record<string, Rule> = {
     allow: (pkg) => ["@core/domain", "zod"].includes(pkg) || pkg.startsWith("node:"),
     why: "packs depend only on domain + zod",
   },
+  "@core/vault": {
+    dirs: ["packages/vault/src"],
+    allow: (pkg) => ["@core/domain", "zod", "yaml"].includes(pkg),
+    why: "vault turns text into records: domain + zod + yaml, no files, Obsidian or UI (cli/ reads the disk)",
+  },
+  "@app/obsidian": {
+    dirs: ["apps/obsidian/src"],
+    allow: (pkg) => !["next", "@core/db", "@core/media", "@core/packs", "drizzle-orm"].includes(pkg),
+    why: "the plugin reads markdown through Obsidian: never the database, the built-in packs or Next",
+  },
+  "@app/vault-server": {
+    dirs: ["apps/vault-server/src"],
+    allow: (pkg) =>
+      ["@core/vault", "@modelcontextprotocol/server", "zod"].includes(pkg) || pkg.startsWith("node:"),
+    why: "the assistant server is a thin door to @core/vault: every rule about writes lives there",
+  },
+  "@app/vault-site": {
+    dirs: ["apps/vault-site/src"],
+    allow: (pkg) => !["next", "@core/db", "@core/packs", "drizzle-orm"].includes(pkg),
+    why: "the public site is made from markdown alone: never the database, the built-in packs or Next",
+  },
   "@core/media": {
     dirs: ["packages/media/src"],
     allow: (pkg) => !UI_OR_DB.has(pkg) && pkg !== "@core/packs",
@@ -52,7 +73,12 @@ describe("relative imports", () => {
     "packages/packs",
     "packages/db",
     "packages/media",
+    "packages/vault",
     "apps/web",
+    "apps/obsidian",
+    "apps/vault-server",
+    "apps/vault-site",
+    "tooling/view-bundle",
     "tooling/repo-checks",
   ];
   it.each(roots)("never leave %s", (root) => {

@@ -4,6 +4,8 @@ AI-managed second brain: agents write typed records into Domain Packs through an
 
 `apps/web` (Next.js, server actions, `/api/mcp`, composition root `lib/server/container.ts`) · `packages/domain` (pure TS + zod: packs contract, views, validation, write policy, ports, services) · `packages/packs` (People, stored type `relationships`; Recipes, Articles, Shelf, Memory) · `packages/db` (Drizzle, RLS, repos, PGlite harness) · `packages/media` (photo stores, sharp, SSRF-safe link fetcher) · `tooling/repo-checks` (architecture/convention checks).
 
+The same views over an Obsidian vault, with markdown as the only copy (`docs/obsidian.md`): `packages/vault` (types, notes, every rule on assistant writes) · `apps/obsidian` (plugin) · `apps/vault-server` (MCP, local and hosted) · `apps/vault-site` (public site) · `tooling/view-bundle` (bundles `apps/web` views for both).
+
 `pnpm check` (biome + typecheck + all tests, including the architecture and convention checks) must pass. `pnpm e2e` is separate (own servers on :3210/:5434). `pnpm db:dev`, `pnpm db:seed`, `pnpm db:generate`.
 
 ## Judgment calls the checks can't make

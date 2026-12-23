@@ -21,7 +21,10 @@
     "db:seed": "pnpm --filter @core/db db:seed",
     "packs:export": "pnpm --filter @core/packs packs:export",
     "media:gc": "pnpm --filter @core/db media:gc",
-    "covers:backfill": "pnpm --filter @core/db covers:backfill"
+    "covers:backfill": "pnpm --filter @core/db covers:backfill",
+    "obsidian:install": "pnpm --filter @app/obsidian install:vault",
+    "vault:export": "pnpm --filter @core/db vault:export",
+    "vault:site": "pnpm --filter @app/vault-site generate"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

@@ -1,0 +1,161 @@
+/* The pieces that belong to Obsidian rather than to the shared views. Loaded after the scoped sheet. */
+.kibako {
+  container: kibako / inline-size;
+  min-height: 100%;
+}
+/* A base in its own tab: the page colour reaches the bottom, however few cards there are. */
+.workspace-leaf-content[data-type="bases"] .bases-view:has(> .kibako-pane) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+}
+.workspace-leaf-content[data-type^="kibako-"] .view-content.kibako-pane {
+  padding: 0;
+}
+/* The rail is one surface with the switch above it and the tabs around it. The build takes these
+   colours from the web app's tokens. */
+.kibako-rail .workspace-split:is(.mod-left-split, .mod-primary-split),
+.kibako-rail .workspace-ribbon:is(.mod-left, .mod-primary) {
+  --sidebar-tab-container-background: var(--kibako-rail-surface);
+  --background-secondary: var(--kibako-rail-surface);
+  --tab-container-background: var(--kibako-rail-surface);
+  --titlebar-background: var(--kibako-rail-surface);
+  --titlebar-background-focused: var(--kibako-rail-surface);
+  --ribbon-background: var(--kibako-rail-surface);
+  --ribbon-background-collapsed: var(--kibako-rail-surface);
+  --divider-color: var(--kibako-rail-line);
+  --tab-outline-color: var(--kibako-rail-line);
+  --background-modifier-border: var(--kibako-rail-line);
+  --text-normal: var(--kibako-ink);
+}
+/* Obsidian's bars above a Kibako view join its page: the tab, the breadcrumb and a base's toolbar. */
+.workspace-leaf-content:is([data-type^="kibako-"], [data-type="bases"]):has(
+  > .view-content .kibako:not(.kibako-match)
+) {
+  --background-primary: var(--kibako-paper);
+  --file-header-background: var(--kibako-paper);
+  --file-header-background-focused: var(--kibako-paper);
+}
+.workspace-tabs:has(
+  > .workspace-tab-container
+    > .workspace-leaf:not([style*="none"])
+    > :is([data-type^="kibako-"], [data-type="bases"])
+    > .view-content
+    .kibako:not(.kibako-match)
+) {
+  --tab-background-active: var(--kibako-paper);
+}
+/* Obsidian sizes every button as a one-line control with its own corner curve; ours also hold whole
+   steps and rows. */
+.kibako button {
+  display: inline-block;
+  align-items: normal;
+  justify-content: normal;
+  height: auto;
+  box-shadow: none;
+  corner-shape: round;
+  white-space: normal;
+}
+/* In a note's reading view, Obsidian indents and spaces every list, including the ones cards are built from. */
+:where(.markdown-rendered) .kibako :is(ul, ol):where(:not(.prose-note *)) {
+  margin: 0;
+}
+:where(.markdown-rendered) .kibako :is(ul, ol) > li:where(:not(.prose-note *)) {
+  margin: 0;
+  padding: 0;
+}
+/* A card's title link covers the whole card. Lift the photo's buttons above it, and let a click on the
+   photo itself fall through to the link. */
+.kibako article [data-cover] {
+  z-index: 1;
+  pointer-events: none;
+}
+.kibako article [data-cover] button {
+  pointer-events: auto;
+}
+/* On a phone the rail's rows are finger-sized, and "add one", which needs a pointer to appear, is only in
+   the footer's New note. */
+.is-mobile .kibako .kibako-rail-item {
+  height: 2.75rem;
+}
+.is-mobile .kibako .kibako-rail-add {
+  display: none;
+}
+/* Obsidian gives links their own weight. */
+.kibako a {
+  font-weight: inherit;
+}
+/* Obsidian pops up every aria-label on hover: useful on a button, noise on a whole section. */
+.kibako {
+  --no-tooltip: true;
+}
+.kibako :is(a, button) {
+  --no-tooltip: false;
+}
+/* Obsidian's own renderer draws the prose: keep its behaviour, but in the page's type and rhythm. */
+.kibako .prose-note.markdown-rendered {
+  --p-spacing: 0.625em;
+  --list-indent: 1.25em;
+  --font-text-size: inherit;
+  --link-color: var(--primary);
+  --link-color-hover: var(--primary);
+  --text-normal: var(--foreground);
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}
+/* "Use my theme's colours": Kibako's roles, filled from the active Obsidian theme. */
+.kibako.kibako-match {
+  --background: var(--background-primary);
+  --foreground: var(--text-normal);
+  --card: var(--background-primary-alt);
+  --card-foreground: var(--text-normal);
+  --secondary: var(--background-secondary);
+  --secondary-foreground: var(--text-normal);
+  --muted: var(--background-secondary);
+  --muted-foreground: var(--text-muted);
+  --primary: var(--text-accent);
+  --primary-foreground: var(--text-on-accent);
+  --ring: var(--interactive-accent);
+  --border: var(--background-modifier-border);
+  --input: var(--background-modifier-border-hover);
+  --rule: var(--background-modifier-border);
+  --sidebar: var(--background-secondary);
+  --sidebar-foreground: var(--text-normal);
+  --sidebar-accent: var(--background-modifier-hover);
+  --sidebar-accent-foreground: var(--text-normal);
+  --rail-muted: var(--text-muted);
+  --sidebar-border: var(--background-modifier-border);
+}
+/* The rail shows the sidebar's own surface, and its footer sits at the bottom. */
+.workspace-leaf-content[data-type="kibako-sidebar"] .kibako {
+  display: grid;
+  background: transparent;
+}
+/* "Kibako | Folders", at the top of both sidebars. It stands on Obsidian's own surface, so in its colours. */
+.kibako-switch {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  margin: 8px 12px 4px;
+  padding: 2px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+}
+.kibako-switch button {
+  flex: 1;
+  height: 26px;
+  padding: 0;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+.kibako-switch button:hover {
+  color: var(--text-normal);
+}
+.kibako-switch button[aria-pressed="true"] {
+  background: var(--text-normal);
+  color: var(--background-primary);
+}

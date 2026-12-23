@@ -164,6 +164,7 @@ You can also offer a read-only public demo: visitors open `/demo` and look aroun
 - [Deploying reference](docs/deploying.md): every variable, Cloudflare R2, and hosting for several people.
 - [Public demo](docs/public-demo.md): let visitors look around a read-only sample account.
 - [Development](docs/development.md): commands, tests, demo data and how to contribute.
+- [Kibako in Obsidian](docs/obsidian.md): the same cards and pages, drawn from markdown notes in a vault, with assistant access, a public site and an export of your records.
 - [Connecting an assistant](docs/mcp-setup.md): Claude Code, Claude.ai and other MCP clients.
 - [DESIGN.md](DESIGN.md): the visual judgment calls (identity, colour meanings, cards, copy).
 - Design history: the retired design specs and the original long DESIGN.md (read them with `git show 548e3cf:docs/specs/<file>` or `git show 548e3cf:DESIGN.md`; code comments citing "spec NN" refer to them).

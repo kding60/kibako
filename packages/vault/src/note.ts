@@ -1,0 +1,418 @@
+// A note of a type: frontmatter + `## Section` lists → the record the renderers draw, and the two
+// small writes the views make (tick a task, flip a checkbox property). Writes touch one line; the
+// rest of the file stays byte for byte as the person wrote it.
+import {
+  type DetailBlock,
+  type DetailSpec,
+  type JsonObject,
+  type PhotoValue,
+  validateRecord,
+} from "@core/domain";
+import { isMap, isScalar, LineCounter, parseDocument } from "yaml";
+import { parseCheckItem, parseLogItem, parseMinutes, parseTaskItem } from "./items.ts";
+import { fenceTracker, type Problem, plain, slug, splitNote } from "./text.ts";
+import type { FieldDef, SectionDef, VaultType } from "./type-file.ts";
+
+/** The property that makes a note a Kibako note: `kibako: recipe`. */
+export const TYPE_PROPERTY = "kibako";
+
+export interface ParseOptions {
+  /** Used when the note has no `title` property: the file's name without ".md". */
+  fileName: string;
+  /**
+   * What an image value ("[[pie.jpg]]", "attachments/pie.jpg", a web address) shows; null when there is
+   * no such image. Without it images are left out and not checked.
+   */
+  resolveImage?: (target: string) => Pick<PhotoValue, "src"> | null;
+}
+
+export interface VaultNote {
+  title: string;
+  /** What the renderers read. Never holds a value that failed the type's checks. */
+  data: JsonObject;
+  /** The type's page, plus anything in the note the type does not name, so nothing is hidden. */
+  detail: DetailSpec;
+  /** `publish: true`: the person wants this note on their public site. Never true for a private type. */
+  publish: boolean;
+  problems: Problem[];
+}
+
+/** The note's type name, or null for an ordinary note. Cheap: used on every file of a vault. */
+export function noteTypeOf(text: string): string | null {
+  const { yaml } = splitNote(text);
+  const m = yaml === null ? null : /^kibako:[ \t]*["']?([^"'\s#]+)["']?[ \t]*(?:#.*)?$/m.exec(yaml);
+  return m?.[1] ?? null;
+}
+
+interface ListItem {
+  text: string;
+  /** 0-based line in the file. */
+  line: number;
+  marker: string;
+}
+
+interface BodySection {
+  heading: string | null;
+  /** 0-based line of the heading (or of the first body line). */
+  line: number;
+  /** 0-based, inclusive start and exclusive end of the content. */
+  from: number;
+  to: number;
+}
+
+function bodySections(lines: string[], bodyStart: number): BodySection[] {
+  const out: BodySection[] = [{ heading: null, line: bodyStart, from: bodyStart, to: lines.length }];
+  const fenced = fenceTracker();
+  for (let i = bodyStart; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    if (fenced(line)) continue;
+    const heading = /^##\s+(.+?)\s*#*\s*$/.exec(line)?.[1];
+    if (heading === undefined) continue;
+    const last = out.at(-1);
+    if (last) last.to = i;
+    out.push({ heading: plain(heading).replace(/:$/, ""), line: i, from: i + 1, to: lines.length });
+  }
+  return out;
+}
+
+/** The section's list, or the first line that is not part of one flat list. */
+function listItems(lines: string[], from: number, to: number): { items: ListItem[]; stray: number | null } {
+  const items: ListItem[] = [];
+  for (let i = from; i < to; i++) {
+    const line = lines[i] ?? "";
+    if (line.trim() === "") continue;
+    // An item nobody has filled in yet, as a new note has.
+    if (/^\s*(?:[-*+]|\d+[.)])(?:\s+\[.\])?\s*$/.test(line)) continue;
+    const m = /^([-*+]|\d+[.)])\s+(.*\S)\s*$/.exec(line);
+    if (m?.[1] && m[2]) {
+      items.push({ text: m[2], line: i, marker: m[1] });
+      continue;
+    }
+    // An indented line that is not a list item of its own continues the one above it.
+    const last = items.at(-1);
+    if (last && /^\s+\S/.test(line) && !/^\s+(?:[-*+]|\d+[.)])\s/.test(line)) last.text += ` ${line.trim()}`;
+    else return { items, stray: i };
+  }
+  return { items, stray: null };
+}
+
+function sectionFor(type: VaultType, heading: string): SectionDef | undefined {
+  const key = slug(heading);
+  return type.sections.find((s) => s.key === key || (s.also ?? []).some((a) => slug(a) === key));
+}
+
+/** "[[pie.jpg|300]]", "![x](pie.jpg)" and an unquoted [[pie.jpg]] (which YAML reads as a list) → pie.jpg. */
+export function imageTarget(value: unknown): string | null {
+  if (Array.isArray(value)) return value.length === 1 ? imageTarget(value[0]) : null;
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  const target =
+    /^!?\[\[([^\]|]+)(?:\|[^\]]*)?\]\]$/.exec(text)?.[1] ??
+    /^!\[[^\]]*\]\(([^)]+)\)$/.exec(text)?.[1] ??
+    text;
+  return target.trim() || null;
+}
+
+/** Forgive how people type a value; the pack's schema still decides whether it is valid. */
+function coerce(field: FieldDef, value: unknown): unknown {
+  switch (field.type) {
+    case "list":
+      if (Array.isArray(value)) return value.map((v) => (typeof v === "number" ? String(v) : v));
+      return typeof value === "string"
+        ? value
+            .split(",")
+            .map((v) => v.trim())
+            .filter(Boolean)
+        : value;
+    case "minutes":
+      return parseMinutes(value);
+    case "text":
+    case "choice":
+      return typeof value === "number" ? String(value) : typeof value === "string" ? plain(value) : value;
+    default:
+      return value;
+  }
+}
+
+/** Letters only, singular: "Cook-Times" and "cook_time" are the same word to a person. */
+const loose = (text: string) => slug(text).replaceAll("_", "").replace(/s$/, "");
+
+export function parseNote(type: VaultType, text: string, options: ParseOptions): VaultNote {
+  const problems: Problem[] = [];
+  const report = (line: number, message: string, severity: Problem["severity"] = "error") =>
+    problems.push({ line, message, severity });
+  const { yaml, bodyStart, lines } = splitNote(text);
+  const data: JsonObject = {};
+  let publish = false;
+  /** 1-based line of each top-level value, for the schema's complaints. */
+  const lineOfKey = new Map<string, number>();
+
+  // ---- Properties ----
+  if (yaml !== null) {
+    const counter = new LineCounter();
+    const doc = parseDocument(yaml, { lineCounter: counter });
+    for (const e of doc.errors) {
+      report(
+        counter.linePos(e.pos[0]).line + 1,
+        `Properties: ${e.message.split("\n")[0]?.replace(/:$/, "")}`,
+      );
+    }
+    if (doc.errors.length === 0 && isMap(doc.contents)) {
+      for (const pair of doc.contents.items) {
+        if (!isScalar(pair.key)) continue;
+        const key = String(pair.key.value);
+        const line = counter.linePos(pair.key.range?.[0] ?? 0).line + 1;
+        const node = pair.value as { toJS?: (doc: unknown) => unknown } | null;
+        const value = node?.toJS ? node.toJS(doc) : null;
+        if (key === "title") {
+          if (value !== null && value !== "") data.title = typeof value === "number" ? String(value) : value;
+          lineOfKey.set(key, line);
+          continue;
+        }
+        if (key === "publish") {
+          if (value !== true && value !== false && value !== null)
+            report(line, "publish: write true or false");
+          else if (value === true && type.private)
+            report(line, `publish: ${type.name} are private, so this note can't go on the site`);
+          else publish = value === true;
+          continue;
+        }
+        const field = type.fields.find((f) => f.key === key);
+        if (!field) {
+          const near = type.fields.find((f) => loose(f.key) === loose(key));
+          if (near) report(line, `"${key}" is not read; did you mean "${near.key}"?`);
+          continue;
+        }
+        lineOfKey.set(key, line);
+        // An empty property is Obsidian's "nothing here yet".
+        if (value === null || value === "" || (Array.isArray(value) && value.length === 0)) continue;
+        if (field.type === "image") {
+          const target = imageTarget(value);
+          const image = target && options.resolveImage?.(target);
+          if (image) data[key] = { src: image.src, alt: String(data.title ?? options.fileName) };
+          else if (options.resolveImage)
+            report(line, `${key}: there is no image "${target ?? String(value)}" in the vault`);
+          continue;
+        }
+        if (key === "tags") {
+          const spaced = [value].flat().find((t): t is string => typeof t === "string" && /\S\s+\S/.test(t));
+          if (spaced)
+            report(line, `tags: Obsidian tags have no spaces; write "${spaced.trim().replace(/\s+/g, "-")}"`);
+        }
+        data[key] = coerce(field, value);
+      }
+    }
+  }
+  if (data.title === undefined) data.title = options.fileName;
+
+  // ---- Sections ----
+  const prose = new Map<string, string>();
+  const extra: { title?: string; text: string }[] = [];
+  const contentOf = (s: BodySection) => lines.slice(s.from, s.to).join("\n").trim();
+  for (const s of bodySections(lines, bodyStart)) {
+    if (s.heading === null) {
+      // The note's own "# Title" would repeat the page's title.
+      const intro = contentOf(s)
+        .replace(/^#\s+.*(?:\n|$)/, "")
+        .trim();
+      if (intro) extra.push({ text: intro });
+      continue;
+    }
+    const content = contentOf(s);
+    const section = sectionFor(type, s.heading);
+    if (!section) {
+      const near = type.sections.find((x) => loose(x.heading) === loose(s.heading ?? ""));
+      if (near)
+        report(s.line + 1, `"## ${s.heading}" is shown as plain text; did you mean "## ${near.heading}"?`);
+      if (content) extra.push({ title: s.heading, text: content });
+      continue;
+    }
+    if (lineOfKey.has(section.key)) {
+      report(s.line + 1, `"## ${s.heading}" appears twice; keep one ${section.heading} section`);
+      if (content) extra.push({ title: s.heading, text: content });
+      continue;
+    }
+    lineOfKey.set(section.key, s.line + 1);
+    if (content === "") continue;
+    if (section.type === "text") {
+      data[section.key] = content;
+      continue;
+    }
+    const { items, stray } = listItems(lines, s.from, s.to);
+    if (stray !== null) {
+      // Shown as written instead of dropping the lines that do not fit.
+      report(
+        stray + 1,
+        `${section.heading}: write one flat ${section.type === "steps" ? "numbered " : ""}list, with no sub-headings, nested bullets or paragraphs`,
+      );
+      prose.set(section.key, content);
+      continue;
+    }
+    const parsed = parseItems(section, items, report);
+    if (parsed === null) prose.set(section.key, content);
+    else if (parsed.length > 0) data[section.key] = parsed;
+  }
+
+  // ---- The type's own rules ----
+  const checked = validateRecord(type.pack, data);
+  if (!checked.ok) {
+    for (const e of checked.errors) {
+      const key = e.path.split("/")[1] ?? "";
+      const section = type.sections.find((s) => s.key === key);
+      if (e.received === "missing") {
+        if (prose.has(key)) continue;
+        report(
+          lineOfKey.get(key) ?? 1,
+          section
+            ? `Needs a "## ${section.heading}" section with something in it`
+            : `Needs a "${key}" property`,
+        );
+        continue;
+      }
+      const squash = (t: string) => t.replace(/\s/g, "");
+      const detail =
+        e.expected && !squash(e.message).includes(squash(e.expected)) ? ` (expected ${e.expected})` : "";
+      report(lineOfKey.get(key) ?? 1, `${key}: ${e.message}${detail}`);
+      delete data[key];
+    }
+  }
+
+  const title = typeof data.title === "string" && data.title.trim() !== "" ? data.title : options.fileName;
+  data.title = title;
+  return {
+    title,
+    data,
+    detail: withLeftovers(type.view.detail, prose, extra, data),
+    publish,
+    problems: problems.sort((a, b) => a.line - b.line),
+  };
+}
+
+function parseItems(
+  section: SectionDef,
+  items: ListItem[],
+  report: (line: number, message: string, severity?: Problem["severity"]) => void,
+): unknown[] | null {
+  switch (section.type) {
+    case "checklist":
+      return items.map((i) => parseCheckItem(i.text, section.scalable === true));
+    case "tasks":
+      return items.map((i) => {
+        const { item, boxed, badDue } = parseTaskItem(i.text);
+        if (!boxed) report(i.line + 1, `${section.heading}: start each item with "- [ ]"`);
+        if (badDue)
+          report(i.line + 1, `${section.heading}: "${badDue}" is not a date; write (due YYYY-MM-DD)`);
+        return item;
+      });
+    case "log": {
+      const entries = items.map((i) => {
+        const entry = parseLogItem(i.text);
+        if (!entry)
+          report(
+            i.line + 1,
+            `${section.heading}: start each entry with a date, e.g. "- 2026-12-01: Lunch in town"`,
+          );
+        return entry;
+      });
+      return entries.includes(null) ? null : entries;
+    }
+    case "steps":
+    case "list":
+      return items.map((i) => plain(i.text));
+    case "text":
+      return null;
+  }
+}
+
+/** The page with sections that could not be read as lists shown as written, then everything else. */
+function withLeftovers(
+  detail: DetailSpec,
+  prose: Map<string, string>,
+  extra: { title?: string; text: string }[],
+  data: JsonObject,
+): DetailSpec {
+  if (prose.size === 0 && extra.length === 0) return detail;
+  const swap = (block: DetailBlock): DetailBlock => {
+    const key = "field" in block ? block.field.slice("data.".length) : "";
+    const text = prose.get(key);
+    if (text === undefined) return block;
+    data[`${key}_text`] = text;
+    return {
+      type: "markdown",
+      field: `data.${key}_text`,
+      ...("title" in block && block.title ? { title: block.title } : {}),
+    };
+  };
+  const blocks = extra.map(({ title, text }, i): DetailBlock => {
+    data[`extra_${i}`] = text;
+    return { type: "markdown", field: `data.extra_${i}`, ...(title ? { title } : {}) };
+  });
+  // An introduction reads first; sections the type does not know follow what it does.
+  const intro = extra[0] && extra[0].title === undefined ? blocks.slice(0, 1) : [];
+  return {
+    ...detail,
+    main: [...intro, ...detail.main.map(swap), ...blocks.slice(intro.length)],
+    ...(detail.sidebar ? { sidebar: detail.sidebar.map(swap) } : {}),
+  };
+}
+
+export type EditResult = { ok: true; text: string } | { ok: false; message: string };
+
+const CHANGED = "The note changed in the meantime. Try again.";
+
+/** Replace one line, keeping its line ending. */
+function replaceLine(text: string, index: number, change: (line: string) => string | null): EditResult {
+  const lines = text.split("\n");
+  const line = lines[index];
+  if (line === undefined) return { ok: false, message: CHANGED };
+  const next = change(line.replace(/\r$/, ""));
+  if (next === null) return { ok: false, message: CHANGED };
+  lines[index] = line.endsWith("\r") ? `${next}\r` : next;
+  return { ok: true, text: lines.join("\n") };
+}
+
+/**
+ * Tick or untick the task at `index`. `what` is the task the person clicked: if that line now says
+ * something else (an assistant edited the note meanwhile), nothing is written.
+ */
+export function setTaskDone(
+  type: VaultType,
+  text: string,
+  sectionKey: string,
+  index: number,
+  what: string,
+  done: boolean,
+): EditResult {
+  const { lines, bodyStart } = splitNote(text);
+  const section = bodySections(lines, bodyStart).find(
+    (s) => s.heading !== null && sectionFor(type, s.heading)?.key === sectionKey,
+  );
+  const item = section && listItems(lines, section.from, section.to).items[index];
+  if (!item || parseTaskItem(item.text).item.what !== what) return { ok: false, message: CHANGED };
+  const box = done ? "[x]" : "[ ]";
+  return replaceLine(text, item.line, (line) => {
+    const m = /^(\s*(?:[-*+]|\d+[.)])\s+)(\[.\]\s+)?(.*)$/.exec(line);
+    return m ? `${m[1]}${box} ${m[3]}` : null;
+  });
+}
+
+/** Set a checkbox property, adding it at the end of the properties when the note has none yet. */
+export function setCheckbox(text: string, key: string, value: boolean): EditResult {
+  const { yaml, bodyStart, lines } = splitNote(text);
+  if (yaml === null) return { ok: false, message: "This note has no properties to change." };
+  const at = lines.findIndex((l, i) => i > 0 && i < bodyStart - 1 && l.startsWith(`${key}:`));
+  if (at >= 0) return replaceLine(text, at, () => `${key}: ${value}`);
+  return replaceLine(text, bodyStart - 1, (line) => `${key}: ${value}\n${line}`);
+}
+
+/** A blank note of a type: its properties, empty, and a heading for each section. */
+export function newNoteText(type: VaultType): string {
+  const start = { checklist: "- ", tasks: "- [ ] ", steps: "1. ", list: "- ", log: "- ", text: "" } as const;
+  return [
+    "---",
+    `${TYPE_PROPERTY}: ${type.id}`,
+    ...type.fields.map((f) => (f.type === "checkbox" ? `${f.key}: false` : `${f.key}:`)),
+    "---",
+    ...type.sections.flatMap((s) => [`## ${s.heading}`, start[s.type], ""]),
+  ].join("\n");
+}
