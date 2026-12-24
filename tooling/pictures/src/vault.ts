@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { suggestionPath, suggestionText } from "@core/vault";
 
 export const REPO = join(dirname(fileURLToPath(import.meta.url)), "../../..");
-export const NOTEBOOK = join(REPO, "tooling/pictures/Notebook");
+export const DEMO = join(REPO, "tooling/pictures/demo");
 
 /** The moment every picture is taken. The dates in the notes are around it, so they never go stale. */
 export const NOW = new Date(2026, 11, 23, 16, 0);
@@ -61,7 +61,7 @@ const SETTINGS: Record<string, unknown> = {
 };
 
 export function prepareVault(vault: string): void {
-  cpSync(NOTEBOOK, vault, { recursive: true });
+  cpSync(DEMO, vault, { recursive: true });
   const settings = join(vault, ".obsidian");
   mkdirSync(join(settings, "snippets"), { recursive: true });
   for (const [name, value] of Object.entries(SETTINGS))

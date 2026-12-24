@@ -3,12 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkVault } from "@core/vault/check";
 import { expect, it } from "vitest";
-import { NOTEBOOK, REPO } from "../src/vault.ts";
+import { DEMO, REPO } from "../src/vault.ts";
 
 it("the made-up vault fits the starter types, and shows every one of them", () => {
-  const vault = mkdtempSync(join(tmpdir(), "kibako-notebook-"));
+  const vault = mkdtempSync(join(tmpdir(), "kibako-demo-"));
   try {
-    cpSync(NOTEBOOK, vault, { recursive: true });
+    cpSync(DEMO, vault, { recursive: true });
     mkdirSync(join(vault, "_types"));
     cpSync(join(REPO, "packages/vault/types"), join(vault, "_types"), { recursive: true });
     const { lines, errors } = checkVault(vault);

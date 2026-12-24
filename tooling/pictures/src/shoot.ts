@@ -192,7 +192,7 @@ async function settle(page: Page): Promise<void> {
 }
 
 const temp = realpathSync(mkdtempSync(join(tmpdir(), "kibako-pictures-")));
-const vault = join(temp, "Notebook");
+const vault = join(temp, "Notebook"); // the name the pictures show
 let close = async () => {};
 try {
   prepareVault(vault);
