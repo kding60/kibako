@@ -1,0 +1,44 @@
+filters:
+  and:
+    - kibako == "recipe"
+formulas:
+  photo: if(note.photo, image(note.photo))
+properties:
+  file.name:
+    displayName: Name
+  formula.photo:
+    displayName: Photo
+  note.cuisine:
+    displayName: Cuisine
+  note.servings:
+    displayName: Serves
+  note.prep_time:
+    displayName: Prep (min)
+  note.cook_time:
+    displayName: Cook (min)
+  note.calories:
+    displayName: Calories (kcal)
+  note.tags:
+    displayName: Tags
+views:
+  - type: kibako-cards
+    name: Cards
+    sort:
+      - property: file.mtime
+        direction: DESC
+  - type: table
+    name: Table
+    order:
+      - formula.photo
+      - file.name
+      - cuisine
+      - servings
+      - prep_time
+      - cook_time
+      - calories
+      - tags
+    sort:
+      - property: file.mtime
+        direction: DESC
+    columnSize:
+      formula.photo: 64

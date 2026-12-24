@@ -61,10 +61,19 @@ export interface Fact extends Omit<FieldDisplay, "field"> {
   icon?: string;
 }
 
+/** A rating the person sets as they practise: from 1 to `max`, or nothing yet. */
+export interface PracticeField {
+  field: FieldRef;
+  label: string;
+  max: number;
+}
+
 export type ViewElement =
   | { type: "badge_list"; field: FieldRef; max?: number }
   /** A checkbox field, turned on and off from the card. The label is its accessible name. */
   | { type: "toggle"; field: FieldRef; label: string; icon: string }
+  /** How well the person knows this, as stars they can set without opening the note. */
+  | ({ type: "practice" } & PracticeField)
   /** Initials in a tinted circle (people). */
   | { type: "avatar"; field: FieldRef }
   /** The first lines of a text, e.g. an article's summary. Plain text: markdown is shown as written. */
@@ -152,7 +161,8 @@ export type StripBlock =
    * "Why now" lines: every rule that matches, but at most one per field (the first in rule order), so
    * two rules about the same tasks never both show.
    */
-  | { type: "signals"; rules: SignalRule[] };
+  | { type: "signals"; rules: SignalRule[] }
+  | ({ type: "practice" } & PracticeField);
 
 export interface DetailSpec {
   header: { title: FieldRef; subtitle?: SubtitleSpec; badges?: FieldRef[] };
@@ -162,9 +172,10 @@ export interface DetailSpec {
   sidebar?: DetailBlock[];
   /**
    * "start": the sidebar leads (left on wide screens, before the main column on phones) and stays in
-   * view while the main column scrolls, e.g. ingredients beside the method. Default "end".
+   * view while the main column scrolls, e.g. ingredients beside the method. "top": no column at all; it
+   * is a band above the main one, which then has the whole width (code, tables). Default "end".
    */
-  sidebar_position?: "start" | "end";
+  sidebar_position?: "start" | "end" | "top";
   /** A heading over the whole sidebar, e.g. "Things to remember". */
   sidebar_title?: string;
   /**
@@ -190,8 +201,19 @@ export interface SectionsSpec {
   };
 }
 
+/** What stands above a collection to find a note with. The title is always one of the orders. */
+export interface BrowseSpec {
+  /** The rating that tells new from seen; with it, one can be picked by chance. */
+  practice?: { field: FieldRef; label: string };
+  /** `order`: the values in the type's own order. `ticked`: a checkbox, which only asks for the ticked ones. */
+  filters: { field: FieldRef; label: string; order?: string[]; ticked?: true }[];
+  /** The first is how the collection opens. By "value", notes stand under the value they share. */
+  sorts: { field: FieldRef; label: string; by: "number" | "value"; order?: string[] }[];
+}
+
 export interface CollectionSpec {
   cards: CardSpec;
+  browse?: BrowseSpec;
   sections?: SectionsSpec;
   /** Home's "Coming up": a record appears there when one of these rules matches. */
   highlights?: { rules: SignalRule[] };

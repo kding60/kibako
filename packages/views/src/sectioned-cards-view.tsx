@@ -1,13 +1,13 @@
-import type { CardSpec, SectionsSpec } from "@core/vault/view";
+import type { Arranged, CardSpec, SectionsSpec } from "@core/vault/view";
 import { getField, groupBySignals } from "@core/vault/view";
 import { cn } from "cn";
 import { memo, useId } from "react";
 import { CardRenderer } from "./card-renderer.tsx";
-import { ElementRenderer } from "./elements.tsx";
+import { ElementList, ElementRenderer } from "./elements.tsx";
 import { RecordMark } from "./record-mark.tsx";
 import type { CollectionProps, ViewRecord } from "./types.ts";
 import { subtitleText } from "./utils/card.ts";
-import { scalarText } from "./utils/format.ts";
+import { humanize, scalarText } from "./utils/format.ts";
 
 function titleOf(record: ViewRecord, config: CardSpec): string {
   return scalarText(getField(record.data, config.header.title)) ?? record.title ?? "Untitled";
@@ -46,10 +46,15 @@ export function SectionedCardsView({
   records,
   config,
   sections,
+  groups: given,
   actions,
   now,
   timeZone,
-}: CollectionProps<CardSpec> & { sections: SectionsSpec }) {
+}: CollectionProps<CardSpec> & {
+  sections: SectionsSpec;
+  /** The rest section in an order of the person's choosing, instead of A to Z. */
+  groups?: Arranged<ViewRecord>[];
+}) {
   const id = useId();
   const groups = groupBySignals(sections.groups, records, { now, timeZone }).filter(
     (g) => g.items.length > 0,
@@ -118,6 +123,43 @@ export function SectionedCardsView({
                 />
               ))}
             </div>
+          ) : given ? (
+            // A group is as wide as its notes need, so those with one or two share a line.
+            <div className="grid gap-x-10 gap-y-8 md:grid-cols-2 xl:grid-cols-3">
+              {given.map(({ heading, records: under }) => (
+                <section
+                  key={heading ?? ""}
+                  aria-label={heading ?? undefined}
+                  className={cn(
+                    "flex min-w-0 flex-col",
+                    under.length > 1 && "md:col-span-2",
+                    under.length > 2 && "xl:col-span-3",
+                  )}
+                >
+                  {heading ? <Tab>{humanize(heading)}</Tab> : null}
+                  {/* Across, then down: the next in order is beside, not at the foot of a long column. */}
+                  <ul
+                    className={cn(
+                      "grid flex-1 gap-x-10",
+                      under.length > 1 && "md:grid-cols-2",
+                      under.length > 2 && "xl:grid-cols-3",
+                    )}
+                  >
+                    {under.map((record) => (
+                      <IndexRow
+                        key={record.id}
+                        record={record}
+                        under={heading}
+                        config={config}
+                        actions={actions}
+                        now={now}
+                        timeZone={timeZone}
+                      />
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
           ) : (
             <div className="gap-x-10 md:columns-2 xl:columns-3">
               {letters.map(({ letter, items }) => (
@@ -126,14 +168,7 @@ export function SectionedCardsView({
                   aria-label={letter ? `${letter}` : undefined}
                   className="mb-7 break-inside-avoid"
                 >
-                  {letter ? (
-                    // The box's kraft divider: a tab with the letter standing on the rule.
-                    <h3 className="flex items-end border-foreground/25 border-b">
-                      <span className="inline-flex h-7 min-w-9 items-center justify-center rounded-t-md border border-sidebar-border border-b-0 bg-sidebar px-2.5 font-heading dark:border-border dark:bg-secondary font-medium text-[1.0625rem] text-sidebar-foreground">
-                        {letter}
-                      </span>
-                    </h3>
-                  ) : null}
+                  {letter ? <Tab>{letter}</Tab> : null}
                   <ul>
                     {items.map((record) => (
                       <IndexRow
@@ -156,17 +191,35 @@ export function SectionedCardsView({
   );
 }
 
+/** The box's kraft divider: a tab with the letter, or the value notes share, standing on the rule. */
+function Tab({ children }: { children: string }) {
+  return (
+    <h3 className="flex items-end border-foreground/25 border-b">
+      <span className="inline-flex h-7 min-w-9 items-center justify-center rounded-t-md border border-sidebar-border border-b-0 bg-sidebar px-2.5 font-heading dark:border-border dark:bg-secondary font-medium text-[1.0625rem] text-sidebar-foreground">
+        <span className="inline-block first-letter:uppercase">{children}</span>
+      </span>
+    </h3>
+  );
+}
+
 /** One line of the A to Z index. Drawn again only when its note, its type or the day changes. */
 const IndexRow = memo(function IndexRow({
   record,
+  under = null,
   config,
   actions,
   now,
   timeZone,
-}: Omit<CollectionProps<CardSpec>, "records"> & { record: ViewRecord }) {
-  const subtitle = subtitleText(record.data, config.header.subtitle);
+}: Omit<CollectionProps<CardSpec>, "records"> & {
+  record: ViewRecord;
+  /** The heading it stands under, which it need not say again. */
+  under?: string | null;
+}) {
+  const parts = subtitleText(record.data, config.header.subtitle);
+  const subtitle = parts === under ? undefined : parts;
   const signal = config.body.find((el) => el.type === "signal");
   const facts = config.body.find((el) => el.type === "facts");
+  const practice = config.body.find((el) => el.type === "practice");
   return (
     <li
       data-record-id={record.id}
@@ -211,6 +264,17 @@ const IndexRow = memo(function IndexRow({
           </div>
         ) : null}
       </div>
+      <ElementList
+        elements={config.header.right}
+        record={record}
+        actions={actions}
+        now={now}
+        timeZone={timeZone}
+        className="-mx-1.5 shrink-0"
+      />
+      {practice ? (
+        <ElementRenderer element={practice} record={record} actions={actions} now={now} timeZone={timeZone} />
+      ) : null}
     </li>
   );
 });

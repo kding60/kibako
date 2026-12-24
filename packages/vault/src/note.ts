@@ -379,13 +379,38 @@ export function setTaskDone(
   });
 }
 
-/** Set a checkbox property, adding it at the end of the properties when the note has none yet. */
-export function setCheckbox(text: string, key: string, value: boolean): EditResult {
+/** What the views may set in one press: a checkbox, or the rating the person practises with (null: none yet). */
+function canSet(field: FieldDef | undefined, value: unknown): value is boolean | number | null {
+  if (field?.type === "checkbox") return typeof value === "boolean";
+  if (!field?.practice) return false;
+  return (
+    value === null || (Number.isInteger(value) && Number(value) >= 1 && Number(value) <= (field.max ?? 5))
+  );
+}
+
+/**
+ * Set one property, adding it at the end of the properties when the note has none yet. Only its line changes,
+ * and a note whose properties would not read the same otherwise is refused.
+ */
+export function setProperty(type: VaultType, text: string, key: string, value: unknown): EditResult {
+  const field = type.fields.find((f) => f.key === key);
+  if (!canSet(field, value)) return { ok: false, message: "That can only be changed in the note itself." };
   const { yaml, bodyStart, lines } = splitNote(text);
   if (yaml === null) return { ok: false, message: "This note has no properties to change." };
+  const before = readProperties(yaml);
+  if (before === null)
+    return { ok: false, message: "The properties at the top of this note can’t be read. Fix them first." };
+  const line = value === null ? `${key}:` : `${key}: ${value}`;
+  const eol = /\r?\n/.exec(text)?.[0] ?? "\n";
   const at = lines.findIndex((l, i) => i > 0 && i < bodyStart - 1 && l.startsWith(`${key}:`));
-  if (at >= 0) return replaceLine(text, at, () => `${key}: ${value}`);
-  return replaceLine(text, bodyStart - 1, (line) => `${key}: ${value}\n${line}`);
+  const next =
+    at >= 0
+      ? replaceLine(text, at, (old) => `${line}${/\s+#.*$/.exec(old)?.[0] ?? ""}`)
+      : replaceLine(text, bodyStart - 1, (end) => `${line}${eol}${end}`);
+  if (!next.ok) return next;
+  return sameValue(readProperties(splitNote(next.text).yaml), { ...before, [key]: value })
+    ? next
+    : { ok: false, message: `Change “${key}” in the note itself: it is written in an unusual way.` };
 }
 
 /**

@@ -4,6 +4,7 @@ import {
   canDelete,
   type EditResult,
   firstLine,
+  labelOf,
   noteTypeOf,
   type Problem,
   parseNote,
@@ -11,13 +12,14 @@ import {
   parseTypeFile,
   SUGGESTIONS_FOLDER,
   type Suggestion,
-  setCheckbox,
   setNoteType,
+  setProperty,
   setTaskDone,
   TYPE_PROPERTY,
   typeIdAt,
   type VaultNote,
   type VaultType,
+  wordsAround,
 } from "@core/vault";
 import type { ViewRecord } from "@core/views";
 import { type App, TFile } from "obsidian";
@@ -44,6 +46,15 @@ export interface WaitingSuggestion extends Suggestion {
 export interface TypeCollection {
   type: VaultType;
   files: TFile[];
+}
+
+/** A note that links to another, and what it says there. */
+export interface LinkedNote {
+  file: TFile;
+  /** null for one that is in no collection. */
+  note: LoadedNote | null;
+  /** The words around the link, or the property that holds it; "" when there are none. */
+  words: string;
 }
 
 export class Store {
@@ -149,6 +160,53 @@ export class Store {
     );
   }
 
+  /**
+   * The notes that link to this one, what changed last first, and the first `shown` of them read. Obsidian's
+   * own index says who links here, so only those are read.
+   */
+  async linkedTo(target: TFile, shown: number): Promise<{ total: number; items: LinkedNote[] }> {
+    const out = [...this.hiddenFolders, ...this.templateFolders()];
+    const files = Object.entries(this.app.metadataCache.resolvedLinks)
+      .filter(([source, links]) => links[target.path] && source !== target.path)
+      .map(([source]) => this.app.vault.getAbstractFileByPath(source))
+      .filter((f): f is TFile => f instanceof TFile && f.extension === "md")
+      .filter((f) => !isLeftOut(f.path, this.types.has(this.typeIdOf(f) ?? "") ? [] : out))
+      .sort(
+        (a, b) => b.stat.mtime - a.stat.mtime || a.path.localeCompare(b.path, undefined, { numeric: true }),
+      );
+    const items = await Promise.all(
+      files.slice(0, shown).map(async (file) => ({
+        file,
+        note: (await this.readAll([file]))[0] ?? null,
+        words: await this.wordsAbout(target, file),
+      })),
+    );
+    return { total: files.length, items };
+  }
+
+  /** What `file` says where it links to `target`: its words, or else the name of the property. */
+  private async wordsAbout(target: TFile, file: TFile): Promise<string> {
+    const cache = this.app.metadataCache.getFileCache(file);
+    const here = ({ link }: { link: string }) => this.linked(link, file.path)?.path === target.path;
+    const links = [...(cache?.links ?? []), ...(cache?.embeds ?? [])].filter(here);
+    if (links.length > 0) {
+      const lines = (await this.app.vault.cachedRead(file)).split(/\r?\n/);
+      for (const { original, position } of links) {
+        const words = wordsAround(lines[position.start.line] ?? "", original);
+        if (words) return words;
+      }
+    }
+    // A link in a list is under "people.0".
+    const key = cache?.frontmatterLinks?.find(here)?.key.split(".")[0];
+    if (!key) return "";
+    const type = this.types.get(this.typeIdOf(file) ?? "");
+    return type?.fields.find((f) => f.key === key)?.label ?? labelOf(key);
+  }
+
+  private linked(link: string, from: string): TFile | null {
+    return this.app.metadataCache.getFirstLinkpathDest(link.split("#")[0] ?? link, from);
+  }
+
   /** Where Obsidian's own Templates and the Templater plugin keep theirs. Neither publishes it as an API. */
   private templateFolders(): string[] {
     const app = this.app as unknown as {
@@ -228,7 +286,7 @@ export class Store {
 
   private image(target: string, from: string): { src: string } | null {
     if (/^https?:\/\//i.test(target)) return { src: target };
-    const file = this.app.metadataCache.getFirstLinkpathDest(target.split("#")[0] ?? target, from);
+    const file = this.linked(target, from);
     return file ? { src: this.app.vault.getResourcePath(file) } : null;
   }
 
@@ -248,7 +306,7 @@ export class Store {
     return result;
   }
 
-  /** The views' one write: a checkbox property, or (with `index`) one task of a list ticked or unticked. */
+  /** The views' writes: one property, or (with `index`) one task of a list ticked or unticked. */
   async patch(record: ViewRecord, fieldRef: string, value: unknown, index?: number): Promise<EditResult> {
     const key = fieldRef.slice("data.".length);
     const type = this.types.get(record.type);
@@ -256,8 +314,7 @@ export class Store {
       const { what, done } = (value ?? {}) as { what?: unknown; done?: unknown };
       if (typeof what === "string" && typeof done === "boolean")
         return this.edit(record.id, (text) => setTaskDone(type, text, key, index, what, done));
-    } else if (typeof value === "boolean" && type?.fields.some((f) => f.key === key && f.type === "checkbox"))
-      return this.edit(record.id, (text) => setCheckbox(text, key, value));
+    } else if (type) return this.edit(record.id, (text) => setProperty(type, text, key, value));
     return { ok: false, message: "That can only be changed in the note itself." };
   }
 }

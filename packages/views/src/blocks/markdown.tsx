@@ -38,13 +38,13 @@ export function MarkdownBlock({ block, data, level }: MarkdownBlockProps) {
             {block.title}
           </Heading>
         ) : null}
-        <Markdown value={value} className="max-w-[62ch] text-base leading-7" />
+        <Markdown value={value} className="prose-measure text-base leading-7" />
       </section>
     );
   }
   return (
     <BlockFrame level={level} title={block.title}>
-      <Markdown value={value} className="max-w-[62ch] text-base" />
+      <Markdown value={value} className="prose-measure text-base" />
     </BlockFrame>
   );
 }

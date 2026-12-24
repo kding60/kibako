@@ -1,12 +1,12 @@
 # Kibako
 
-Kibako (木箱, "wooden box") is a second brain in your Obsidian vault. Your recipes, the people you care about, articles and books are plain markdown notes, and Kibako draws them as cards and pages. Your AI assistant files new ones for you by writing the same notes.
+Kibako (木箱, "wooden box") is a second brain in your Obsidian vault. Your recipes, the people you care about, the books you read and what you are studying are plain markdown notes, and Kibako draws them as cards and pages. Your AI assistant files new ones for you by writing the same notes.
 
 The notes in your vault are the only copy. There is no database, no account, and nothing to host unless you want to reach your notes from claude.ai or ChatGPT.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.webp">
-  <img src="docs/images/hero.webp" alt="Recipes in an Obsidian vault as photo cards with time, calories, rating and tags, beside a sidebar of articles, memory, people, recipes and shelf.">
+  <img src="docs/images/hero.webp" alt="Recipes in an Obsidian vault as photo cards with time, calories, rating and tags, beside a sidebar of articles, memory, people, recipes and shelf, with patterns, problems and topics under Study.">
 </picture>
 
 ## Your notes stay markdown
@@ -32,6 +32,22 @@ What you said you'd do, what you talked about, a birthday coming up, the book th
   <img src="docs/images/person.webp" alt="A page for a friend, Hannah Moore: her birthday next week, things you said you would do, past conversations, her interests and gift ideas.">
 </picture>
 
+## Practise what you are learning
+
+Study keeps coding problems, the patterns behind them, and topics to be able to talk through. Rate how well you know each one, bookmark the important ones, filter by difficulty or category, or let it pick one at random. A date to see one again shows up on Home when it is near.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/study-dark.webp">
+  <img src="docs/images/study.webp" alt="Eight coding problems with menus for familiarity, difficulty, category and lists, a button to pick one at random, two with a review date, and stars for how well each is known.">
+</picture>
+
+A problem links to its pattern, and keeps your solution, your slips and when you last tried it.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/problem-dark.webp">
+  <img src="docs/images/problem.webp" alt="The page of one coding problem: four of five stars for familiarity, a review due on 31 December, a slip to avoid, the key idea, and a sliding window solution in Python.">
+</picture>
+
 ## Assistants write, you decide
 
 Say "save this recipe" or "remember that Hannah got the library job", and your assistant writes the note.
@@ -46,7 +62,7 @@ Say "save this recipe" or "remember that Hannah got the library job", and your a
 
 ## Your own kinds of notes
 
-Recipes, people, articles, books and films, and memories come with it. Each kind is one file in `_types/` that names its fields and sections; edit them or write another. A `_types/tea.md` with this block is enough for a collection of teas, with cards, a page, a table and a place in the sidebar:
+Recipes, people, articles, books and films, memories, and problems, patterns and topics to study come with it. Each kind is one file in `_types/` that names its fields and sections; edit them or write another. A `_types/tea.md` with this block is enough for a collection of teas, with cards, a page, a table and a place in the sidebar:
 
 ```yaml
 name: Teas
@@ -78,7 +94,7 @@ Then turn on Kibako in Settings → Community plugins.
 
 ## Work on it
 
-`pnpm check` runs formatting, types and every test. [CLAUDE.md](CLAUDE.md) says how the code is laid out, and [DESIGN.md](DESIGN.md) holds the visual judgment calls.
+`pnpm check` runs formatting, types and every test. `pnpm pictures` retakes these pictures from a made-up vault. [CLAUDE.md](CLAUDE.md) says how the code is laid out, and [DESIGN.md](DESIGN.md) holds the visual judgment calls.
 
 Kibako began as a web app with its own database. That version is in the history: `git show faf8434:README.md`.
 

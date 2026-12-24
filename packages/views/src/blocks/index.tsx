@@ -41,6 +41,8 @@ export function stripHasContent(
   data: Record<string, unknown>,
   clock: SignalClock,
 ): boolean {
+  // Always: a note without a rating is one to rate.
+  if (block.type === "practice") return true;
   return block.type === "stat_row"
     ? block.stats.some((s) => toFiniteNumber(getField(data, s.field)) !== undefined)
     : evaluateSignalStrip(block.rules, { data }, clock).length > 0;

@@ -1,5 +1,6 @@
 import { newNoteText, type VaultType } from "@core/vault";
-import type { ViewActions } from "@core/views";
+import { type BrowseState, currentBrowse, narrow, pickOne } from "@core/vault/view";
+import type { ViewActions, ViewRecord } from "@core/views";
 import {
   debounce,
   type FuzzyMatch,
@@ -18,6 +19,8 @@ import {
 } from "obsidian";
 import { baseFileText } from "./base-file.ts";
 import { CARDS_VIEW, KibakoCardsView } from "./cards-view.tsx";
+import { placeOf } from "./categories.ts";
+import { CATEGORY_VIEW, CategoryView } from "./category-view.tsx";
 import { HOME_VIEW, HomeView } from "./home-view.tsx";
 import { addKibakoIcon, KIBAKO_ICON } from "./icon.tsx";
 import { topFolder } from "./other-notes.ts";
@@ -53,7 +56,7 @@ const DEFAULTS: Settings = {
 const FOLDERS_VIEW = "file-explorer";
 const PAGE_BUTTON = "kibako-show-page";
 /** The panes that are not about one file. */
-const OWN_VIEWS = [HOME_VIEW, SUGGESTIONS_VIEW, OTHER_VIEW, SIDEBAR_VIEW];
+const OWN_VIEWS = [HOME_VIEW, CATEGORY_VIEW, SUGGESTIONS_VIEW, OTHER_VIEW, SIDEBAR_VIEW];
 
 export default class KibakoPlugin extends Plugin {
   override settings: Settings = DEFAULTS;
@@ -65,6 +68,11 @@ export default class KibakoPlugin extends Plugin {
   private actions!: ViewActions;
   /** Files being made right now, so a second press does not make another. */
   private making = new Set<string>();
+  private browse = new Map<string, BrowseState>();
+  /** The note chance chose last, so the next one is another. */
+  private picked: string | null = null;
+  /** Done when the types are read and the first screen is up. */
+  private started: Promise<void> = Promise.resolve();
 
   override async onload(): Promise<void> {
     this.settings = { ...DEFAULTS, ...((await this.loadData()) as Partial<Settings> | null) };
@@ -75,6 +83,7 @@ export default class KibakoPlugin extends Plugin {
     addKibakoIcon();
 
     this.registerView(HOME_VIEW, (leaf) => new HomeView(leaf, host));
+    this.registerView(CATEGORY_VIEW, (leaf) => new CategoryView(leaf, host, () => this.refreshOwn()));
     this.registerView(OTHER_VIEW, (leaf) => new OtherView(leaf, host, () => this.refreshOwn()));
     this.registerView(SIDEBAR_VIEW, (leaf) => new SidebarView(leaf, host));
     this.registerView(PAGE_VIEW, (leaf) => new PageView(leaf, host));
@@ -107,20 +116,16 @@ export default class KibakoPlugin extends Plugin {
         );
       }),
     );
+    this.keepPathsInKibako(document);
+    this.registerEvent(this.app.workspace.on("window-open", (win) => this.keepPathsInKibako(win.doc)));
     this.addSettingTab(new KibakoSettings(this));
     this.waiting = this.addStatusBarItem();
     this.waiting.addClass("mod-clickable");
     this.waiting.hide();
     this.registerDomEvent(this.waiting, "click", () => void this.openSuggestions());
 
-    this.app.workspace.onLayoutReady(async () => {
-      // First, so that nothing that changes during the reading is missed.
-      this.watch();
-      // A type file that can't be read must not keep everything else from showing.
-      await Promise.allSettled([this.store.loadTypes(), this.store.loadSuggestions()]);
-      this.store.ready = true;
-      await this.refresh();
-      await this.welcome();
+    this.app.workspace.onLayoutReady(() => {
+      this.started = this.start();
     });
     this.register(() => {
       document.body.removeClass("kibako-paper");
@@ -129,6 +134,24 @@ export default class KibakoPlugin extends Plugin {
       for (const leaf of this.app.workspace.getLeavesOfType("markdown"))
         leaf.view.containerEl.querySelector(`.${PAGE_BUTTON}`)?.remove();
     });
+  }
+
+  private async start(): Promise<void> {
+    // First, so that nothing that changes during the reading is missed.
+    this.watch();
+    // A type file that can't be read must not keep everything else from showing.
+    await Promise.allSettled([this.store.loadTypes(), this.store.loadSuggestions()]);
+    this.store.ready = true;
+    await this.refresh();
+    await this.welcome();
+  }
+
+  /**
+   * Obsidian drops a plugin's views when it starts without the plugin, so turning it on again brings
+   * them back. Only the person does this; it does not run each time Obsidian starts.
+   */
+  override onUserEnable(): void {
+    this.app.workspace.onLayoutReady(() => void this.started.then(() => this.show()));
   }
 
   private host(): Host {
@@ -143,6 +166,7 @@ export default class KibakoPlugin extends Plugin {
       openSuggestions: (pane = false) => void this.openSuggestions(pane),
       openHome: (pane = false) => void this.openHome(pane),
       openOther: (pane = false, folder) => void this.openOther(pane, folder),
+      openCategory: (name, pane) => void this.openCategory(name, pane),
       turnInto: (file) => this.turnInto(file),
       openSettings: () => {
         // Not in Obsidian's published types, but what its own "Settings" button does.
@@ -154,10 +178,10 @@ export default class KibakoPlugin extends Plugin {
       },
       newNote: () => this.pickAndCreate(),
       newNoteOf: (type) => void this.newNote(type),
+      browse: this.browse,
+      pick: (type, from) => void this.pick(type, from),
       current: this.current(),
-      railShown: this.app.workspace
-        .getLeavesOfType(SIDEBAR_VIEW)
-        .some((leaf) => leaf.view.containerEl.isShown() && !this.app.workspace.leftSplit.collapsed),
+      railShown: this.shows(SIDEBAR_VIEW),
     };
   }
 
@@ -167,6 +191,7 @@ export default class KibakoPlugin extends Plugin {
     if (!view) return null;
     if (view.getViewType() === HOME_VIEW) return "home";
     if (view.getViewType() === SUGGESTIONS_VIEW) return "suggestions";
+    if (view instanceof CategoryView) return `category:${view.category}`;
     if (view instanceof OtherView) return view.folder === "" ? "other" : `folder:${view.folder}`;
     const { file } = view as { file?: TFile | null };
     if (!file) return null;
@@ -322,21 +347,64 @@ export default class KibakoPlugin extends Plugin {
 
   /** The first time: show the sidebar and Home. Later: leave the workspace as it was left. */
   private async welcome(): Promise<void> {
-    const first = !this.settings.welcomed;
-    if (first) {
-      await this.app.workspace.ensureSideLeaf(SIDEBAR_VIEW, "left", { active: false, reveal: true });
+    if (!this.settings.welcomed) {
+      await this.show();
       await this.saveSettings({ welcomed: true });
+      return;
     }
     let nothingOpen = true;
     this.app.workspace.iterateRootLeaves((leaf) => {
       if (leaf.view.getViewType() !== "empty") nothingOpen = false;
     });
     if (nothingOpen) await this.openHome(false);
-    else if (first || this.settings.startAtHome) {
-      const open = this.app.workspace.getLeavesOfType(HOME_VIEW)[0];
-      if (open) await this.app.workspace.revealLeaf(open);
-      else await this.openHome("tab");
-    }
+    else if (this.settings.startAtHome) await this.showHome();
+  }
+
+  /** The sidebar and Home, for someone who has just turned Kibako on. */
+  private async show(): Promise<void> {
+    await this.app.workspace.ensureSideLeaf(SIDEBAR_VIEW, "left", { active: false, reveal: true });
+    await this.showHome();
+  }
+
+  private async showHome(): Promise<void> {
+    const open = this.app.workspace.getLeavesOfType(HOME_VIEW)[0];
+    if (open) await this.app.workspace.revealLeaf(open);
+    else await this.openHome("tab");
+  }
+
+  /**
+   * A folder in the bar above a note would swap the sidebar for Obsidian's file list. While that list is not
+   * what the person has open, it leads to Kibako's page for the folder, when there is one.
+   */
+  private keepPathsInKibako(doc: Document): void {
+    const open = (event: MouseEvent) => {
+      const crumb = (event.target as Element).closest?.(".view-header-breadcrumb");
+      if (!crumb || event.button !== 0 || this.shows(FOLDERS_VIEW)) return;
+      const crumbs = [...(crumb.parentElement?.querySelectorAll(".view-header-breadcrumb") ?? [])];
+      const folder = crumbs
+        .slice(0, crumbs.indexOf(crumb) + 1)
+        .map((el) => el.textContent)
+        .join("/");
+      const place = placeOf(folder, [...this.store.types.values()]);
+      const loose = this.store.otherNotes().some((file) => topFolder(file.path) === folder);
+      if (!place && !loose) return;
+      event.stopPropagation();
+      const pane = Keymap.isModEvent(event);
+      if (!place) void this.openOther(pane, folder);
+      else if ("type" in place) void this.openCollection(place.type, pane);
+      else void this.openCategory(place.category, pane);
+    };
+    // Before Obsidian's own answer, which is on the folder's name itself.
+    this.registerDomEvent(doc, "click", open, { capture: true });
+  }
+
+  /** Whether this list is what the left sidebar shows now. */
+  private shows(view: string): boolean {
+    const { workspace } = this.app;
+    return (
+      !workspace.leftSplit.collapsed &&
+      workspace.getLeavesOfType(view).some((leaf) => leaf.view.containerEl.isShown())
+    );
   }
 
   // ---- Opening notes ----
@@ -501,6 +569,12 @@ export default class KibakoPlugin extends Plugin {
     });
   }
 
+  private async openCategory(category: string, pane: PaneType | boolean): Promise<void> {
+    await this.app.workspace
+      .getLeaf(pane)
+      .setViewState({ type: CATEGORY_VIEW, state: { category }, active: true });
+  }
+
   private async openOther(pane: PaneType | boolean, folder = ""): Promise<void> {
     await this.app.workspace
       .getLeaf(pane)
@@ -550,6 +624,32 @@ export default class KibakoPlugin extends Plugin {
       file = await this.app.vault.create(path, baseFileText(type, CARDS_VIEW));
     }
     if (file instanceof TFile) await this.app.workspace.getLeaf(pane).openFile(file);
+  }
+
+  private async pick(type: VaultType, from?: readonly ViewRecord[]): Promise<void> {
+    const spec = type.view.collection.browse;
+    if (!spec) return;
+    let records = from;
+    if (!records) {
+      const files = this.store.collections().find((c) => c.type.id === type.id)?.files ?? [];
+      const notes = await this.store.readAll(files);
+      records = narrow(
+        notes.map((n) => n.record),
+        spec,
+        currentBrowse(spec, this.browse.get(type.id)),
+      );
+      // On a note's own page the only one left is that note.
+      const open = this.activeNote()?.file.path;
+      if (records.every((r) => r.id === open)) {
+        new Notice(`There is no other ${type.noun} among those chosen in ${type.name}.`);
+        return;
+      }
+      this.picked = open ?? this.picked;
+    }
+    const next = pickOne(records, this.picked);
+    if (!next) return;
+    this.picked = next.id;
+    await this.open(this.app.workspace.getLeaf(false), next.id, PAGE_VIEW);
   }
 
   private async createNote(type: VaultType): Promise<void> {

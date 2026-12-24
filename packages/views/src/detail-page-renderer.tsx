@@ -7,6 +7,7 @@ import { SignalsBlock } from "./blocks/signals.tsx";
 import { StatRowBlock } from "./blocks/stat-row.tsx";
 import { CoverBand } from "./cover-band.tsx";
 import { BadgeField } from "./fields/badge.tsx";
+import { PracticeStars } from "./fields/practice.tsx";
 import { FollowAlongScope, FollowAlongToggle } from "./follow-along.tsx";
 import type { PatchFieldFn, ViewRecord } from "./types.ts";
 import { type CoverFace, subtitleText } from "./utils/card.ts";
@@ -39,7 +40,8 @@ function isNote(block: DetailBlock): boolean {
  * face (a cover hero for types whose cards have a cover: the band, then the title on card stock;
  * else the avatar beside the title);
  * the strip (`detail.strip`: compact numbers or "why now" lines); then the two columns, with the
- * sidebar leading (`sidebar_position: "start"`, sticky) or following, optionally under a title.
+ * sidebar leading (`sidebar_position: "start"`, sticky) or following, optionally under a title; with
+ * "top" it is a band above a single column instead.
  * Note blocks in the main column sit in a margin beside it on wide screens.
  */
 export function DetailPageRenderer({
@@ -66,7 +68,8 @@ export function DetailPageRenderer({
   const strip = (config.strip ?? []).filter((b) => stripHasContent(b, data, { now, timeZone }));
   const main = keep(config.main);
   const sidebar = keep(config.sidebar);
-  const twoColumn = main.length > 0 && sidebar.length > 0;
+  const onTop = config.sidebar_position === "top";
+  const twoColumn = !onTop && main.length > 0 && sidebar.length > 0;
   const leads = config.sidebar_position === "start";
   // A main column of prose only (markdown, ruled lists) is capped at the reading measure (62ch of
   // body text, ~34rem): the grid gives it exactly that and the sidebar takes the rest, so there is
@@ -137,6 +140,18 @@ export function DetailPageRenderer({
           >
             {block.type === "stat_row" ? (
               <StatRowBlock block={block} data={data} />
+            ) : block.type === "practice" ? (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span aria-hidden className="text-muted-foreground text-sm">
+                  {block.label}
+                </span>
+                <PracticeStars
+                  spec={block}
+                  data={data}
+                  save={patchField && ((value) => patchField(block.field, value))}
+                  size="page"
+                />
+              </div>
             ) : (
               <SignalsBlock block={block} data={data} now={now} timeZone={timeZone} />
             )}
@@ -224,11 +239,23 @@ export function DetailPageRenderer({
     </aside>
   );
 
+  // Short facts side by side under the title; the main column below has the page to itself.
+  const topBand =
+    onTop && main.length > 0 && sidebar.length > 0 ? (
+      <aside
+        aria-label={config.sidebar_title ?? "At a glance"}
+        className="mt-6 grid grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] gap-x-10 gap-y-6 border-rule border-b pb-6"
+      >
+        {blocks(sidebar, 3)}
+      </aside>
+    ) : null;
+
   const body = (
     <article className="min-w-0">
       {topRow}
       {face}
       {pageStrip}
+      {topBand}
       <div
         className={cn(
           "grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-10",

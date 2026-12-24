@@ -1,0 +1,22 @@
+{
+  "name": "@tooling/pictures",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The made-up vault Kibako is shown with, and the script that takes the pictures in docs/images from it.",
+  "scripts": {
+    "shoot": "node src/shoot.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@core/vault": "workspace:*",
+    "playwright-core": "^1.65.2",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.2"
+  }
+}
