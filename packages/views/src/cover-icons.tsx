@@ -37,7 +37,7 @@ function WrapIcon({ className, ...rest }: LucideProps) {
   );
 }
 
-// One icon per kind of dish (the closed set in `coverIconSchema`). All line icons in the
+// One icon per kind of dish (the closed set in @core/domain). All line icons in the
 // same stroke; the type picks one, "dish" is the generic fallback.
 const COVER_ICONS: Record<CoverIcon, ComponentType<LucideProps>> = {
   noodles: BowlChopsticksIcon,
@@ -51,7 +51,6 @@ const COVER_ICONS: Record<CoverIcon, ComponentType<LucideProps>> = {
 };
 
 export function CoverIconGlyph({ icon, className }: { icon: CoverIcon; className?: string }) {
-  // Own keys only, like ViewIcon: a stale override can never resolve to Object's members.
-  const Icon = Object.hasOwn(COVER_ICONS, icon) ? COVER_ICONS[icon] : CookingPotIcon;
+  const Icon = COVER_ICONS[icon];
   return <Icon aria-hidden className={className} />;
 }

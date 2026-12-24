@@ -1,5 +1,5 @@
 // Safe read of a FieldRef ("data.a.b") from a record's data. Never throws.
-import { isPlainObject, isUnsafeKey } from "../json.ts";
+import { isPlainObject, isUnsafeKey } from "./json.ts";
 
 /**
  * Read `ref` (e.g. `"data.macros.calories"`) from a record's `data` object.
@@ -18,13 +18,4 @@ export function getField(data: unknown, ref: string): unknown {
     current = current[segment];
   }
   return current;
-}
-
-/** `"data.a.b"` → `["a", "b"]`; `null` for malformed or unsafe refs. */
-export function fieldRefSegments(ref: string): string[] | null {
-  const segments = ref.split(".");
-  if (segments[0] !== "data" || segments.length < 2) return null;
-  const rest = segments.slice(1);
-  if (rest.some((s) => s === "" || isUnsafeKey(s))) return null;
-  return rest;
 }

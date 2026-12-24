@@ -1,15 +1,12 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { BadgeField } from "../src/fields/badge.tsx";
-import { CurrencyField } from "../src/fields/currency.tsx";
 import { DateField } from "../src/fields/date.tsx";
 import { FieldRenderer, inferRenderer } from "../src/fields/field-renderer.tsx";
 import { LinkField } from "../src/fields/link.tsx";
 import { NumberField } from "../src/fields/number.tsx";
 import { RatingField } from "../src/fields/rating.tsx";
 import { TextField } from "../src/fields/text.tsx";
-
-const NOW = new Date("2026-12-06T12:00:00Z");
 
 describe("text", () => {
   it("renders strings, numbers, booleans and string arrays; unit appended", () => {
@@ -55,19 +52,10 @@ describe("badge", () => {
   });
 });
 
-describe("currency", () => {
-  it("formats with the configured ISO code (default USD)", () => {
-    const { container, rerender } = render(<CurrencyField value={12.5} />);
-    expect(container).toHaveTextContent("$12.50");
-    rerender(<CurrencyField value={12.5} display={{ format: { currency: "EUR" } }} />);
-    expect(container).toHaveTextContent("€12.50");
-  });
-});
-
 describe("rating", () => {
   it("shows filled stars out of max with an accessible label", () => {
-    render(<RatingField value={4} display={{ format: { max: 5 } }} />);
-    expect(screen.getByRole("img", { name: "4 out of 5" })).toBeInTheDocument();
+    render(<RatingField value={7} display={{ max: 10 }} />);
+    expect(screen.getByRole("img", { name: "7 out of 10" })).toBeInTheDocument();
   });
   it("clamps out-of-range values", () => {
     render(<RatingField value={9} />);
@@ -77,18 +65,9 @@ describe("rating", () => {
 
 describe("date", () => {
   it("formats calendar dates without timezone drift", () => {
-    const { container } = render(
-      <DateField value="2026-11-20" display={{ format: { dateStyle: "medium" } }} />,
-    );
+    const { container } = render(<DateField value="2026-11-20" />);
     expect(container).toHaveTextContent("Nov 20, 2026");
     expect(container.querySelector("time")).toHaveAttribute("dateTime", "2026-11-20");
-  });
-  it("relative style with absolute tooltip", () => {
-    const { container } = render(
-      <DateField value="2026-11-29" display={{ format: { dateStyle: "relative" } }} now={NOW} />,
-    );
-    expect(container).toHaveTextContent("7 days ago");
-    expect(container.querySelector("time")).toHaveAttribute("title", "November 29, 2026");
   });
   it("month-day birthdays (--MM-DD) render without a year", () => {
     const { container } = render(<DateField value="--09-30" />);
@@ -137,13 +116,12 @@ describe("FieldRenderer", () => {
   });
   it("infers from the value type when no renderer is configured", () => {
     expect(inferRenderer(1)).toBe("number");
-    expect(inferRenderer(["a"])).toBe("badge");
     expect(inferRenderer("x")).toBe("text");
-    render(<FieldRenderer value={["vegan"]} />);
+    render(<FieldRenderer value="vegan" />);
     expect(screen.getByText("vegan")).toBeInTheDocument();
   });
   it("never throws for odd values with any renderer", () => {
-    const renderers = ["text", "number", "badge", "currency", "rating", "date", "markdown", "link"] as const;
+    const renderers = ["text", "number", "duration", "rating", "date", "link"] as const;
     const values = [undefined, null, {}, [], [{}], Number.NaN, "x", 0, true];
     for (const r of renderers)
       for (const v of values) expect(() => render(<FieldRenderer value={v} renderer={r} />)).not.toThrow();

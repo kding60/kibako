@@ -74,7 +74,7 @@ Kibako notes open as pages; the pencil switches to markdown. Ticking a task or a
 
 ## Types
 
-Each `_types/<id>.md` holds one yaml block naming the fields and sections, plus prose about how to write that kind of note. They are `.md` rather than `.yaml` because Obsidian does not show yaml files. [The skill](../packages/vault/skill/SKILL.md) lists everything a type can say, and the starter types show it in use. For what it can't say, `advanced:` changes the finished card or page directly; its words are in `packages/domain/src/views/schema.ts`.
+Each `_types/<id>.md` holds one yaml block naming the fields and sections, plus prose about how to write that kind of note. They are `.md` rather than `.yaml` because Obsidian does not show yaml files. [The skill](../packages/vault/skill/SKILL.md) lists everything a type can say, and the starter types show it in use.
 
 ## Assistants
 

@@ -4,5 +4,3 @@ dist
 *.tsbuildinfo
 .DS_Store
 .env*
-# The retired web app's local database and photos
-.data

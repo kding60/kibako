@@ -38,7 +38,9 @@ describe("checklist scaling math", () => {
     expect(formatQuantity(q)).toBe(s);
   });
   it("normalizes string and object items, skipping junk", () => {
-    expect(normalizeChecklist(["a", "", 3], {})).toEqual([{ label: "a", checked: false, index: 0 }]);
+    expect(normalizeChecklist(["a", "", 3], { label_key: "item" })).toEqual([
+      { label: "a", checked: false, index: 0 },
+    ]);
     expect(
       normalizeChecklist([{ item: "eggs", quantity: 2, unit: "pc", done: true }, { quantity: 1 }], {
         label_key: "item",

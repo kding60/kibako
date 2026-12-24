@@ -83,4 +83,3 @@ Only when the user asks. Copy the shape of an existing `_types/*.md`: a short de
 - Section types: checklist (`scalable: true` for quantities, with `servings` naming the number field they are for), tasks (`remind: true` to show open ones on the card), steps, list (`style: quote`), log, text (`style: note`). `also: [Directions]` reads other headings as the same section.
 - A checkbox with `pin: true` marks notes every assistant is told about; one per type, ticked by the user.
 - `card`: `cover` (an image field, or `image`, `tint`, `label` and `icon`), `avatar`, `subtitle`, `excerpt` (a text section to show the start of), `show` (fields, or a `sum` of some), `bookmark`. `page`: `badges`, `stats`, `side`, `side_title`, `side_first`, `mode`. `collection`: `style: cards` or `index`, and `title` for the heading over the index.
-- `advanced` changes the finished card or page directly. Leave it out: it follows Kibako's code, not this guide.

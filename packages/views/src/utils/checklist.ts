@@ -15,7 +15,7 @@ export interface ChecklistItem {
 }
 
 export interface ChecklistKeys {
-  label_key?: string;
+  label_key: string;
   checked_key?: string;
   quantity_key?: string;
   unit_key?: string;
@@ -39,7 +39,7 @@ export function normalizeChecklist(
       return;
     }
     if (!isPlainObject(raw)) return;
-    const label = str(keys.label_key ? raw[keys.label_key] : undefined);
+    const label = str(raw[keys.label_key]);
     if (label === undefined) return;
     const q = keys.quantity_key ? raw[keys.quantity_key] : undefined;
     out.push({

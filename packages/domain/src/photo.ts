@@ -1,5 +1,5 @@
 // A record's photo: where the image is, as the place that draws it resolved it, and what it shows.
-import { isPlainObject } from "../json.ts";
+import { isPlainObject } from "./json.ts";
 
 export interface PhotoValue {
   src: string;

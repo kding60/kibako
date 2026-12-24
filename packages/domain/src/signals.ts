@@ -1,9 +1,8 @@
 // Which "why now" lines a record has today. Pure: the clock (now and the reader's IANA zone) is passed
 // in, so cards, pages, collection groups and Home all give the same answer.
-import { isPlainObject } from "../json.ts";
-import { isPresent, scalarText, toFiniteNumber } from "../values.ts";
 import { getField } from "./get-field.ts";
-import type { SignalContextRule, SignalRule, SignalTone } from "./schema.ts";
+import { isPlainObject } from "./json.ts";
+import type { SignalRule, SignalTone } from "./view.ts";
 
 export interface SignalClock {
   now: Date;
@@ -19,7 +18,6 @@ export interface Signal {
 
 export interface SignalRecord {
   data: Record<string, unknown>;
-  createdAt?: Date | string;
 }
 
 const DAY_MS = 86_400_000;
@@ -73,11 +71,10 @@ export function parseDay(value: unknown): ParsedDay | undefined {
   return { kind: "date", day: Math.round(ms / DAY_MS) };
 }
 
-/** Days from `today` to the value's day; month-day values (and `annual`) use the next occurrence. */
-function daysUntil(value: unknown, today: number, annual: boolean): number | undefined {
+/** Days from `today` to the next time the value's day and month come round. */
+function daysUntilNext(value: unknown, today: number): number | undefined {
   const p = parseDay(value);
   if (!p) return undefined;
-  if (p.kind === "date" && !annual) return p.day - today;
   const t = new Date(today * DAY_MS);
   const date = p.kind === "date" ? new Date(p.day * DAY_MS) : undefined;
   const month = p.kind === "month_day" ? p.month - 1 : (date?.getUTCMonth() ?? 0);
@@ -123,50 +120,15 @@ function dateTokens(days: number, today: number): Record<string, string> {
   return { relative: relativeDays(days), day: dayPhrase(days, today) };
 }
 
-/** Fills {relative} / {day} / {count} / {value}; undefined if a token has no value (no match then). */
+/** Fills {relative} / {day} / {value}; undefined if a token has no value (no match then). */
 function fill(label: string, tokens: Record<string, string | undefined>): string | undefined {
   let missing = false;
-  const text = label.replace(/\{(relative|day|count|value)\}/g, (_match, key: string) => {
+  const text = label.replace(/\{(relative|day|value)\}/g, (_match, key: string) => {
     const value = tokens[key];
     if (value === undefined) missing = true;
     return value ?? "";
   });
   return missing ? undefined : text;
-}
-
-/** Every date ("YYYY-MM-DD") the sources hold: a date field, or `key` of each item of an array field. */
-function sourceDates(data: Record<string, unknown>, sources: readonly { field: string; key?: string }[]) {
-  const days: number[] = [];
-  for (const source of sources) {
-    const value = getField(data, source.field);
-    const values = source.key === undefined ? [value] : Array.isArray(value) ? value : [];
-    for (const v of values) {
-      const raw =
-        source.key === undefined
-          ? v
-          : isPlainObject(v) && Object.hasOwn(v, source.key)
-            ? v[source.key]
-            : undefined;
-      const p = parseDay(raw);
-      if (p?.kind === "date") days.push(p.day);
-    }
-  }
-  return days;
-}
-
-/**
- * The latest date ("YYYY-MM-DD") held by any of the sources, ignoring dates after `today` (a day
- * number, see `todayNumber`) when given. A person's "last contact on record" is this over
- * `last_contact_date` and the touchpoints' `date`: computed when read, never stored.
- */
-export function latestDate(
-  data: Record<string, unknown>,
-  sources: readonly { field: string; key?: string }[],
-  today?: number,
-): string | undefined {
-  const days = sourceDates(data, sources).filter((d) => today === undefined || d <= today);
-  if (days.length === 0) return undefined;
-  return new Date(Math.max(...days) * DAY_MS).toISOString().slice(0, 10);
 }
 
 export interface OpenItem {
@@ -183,17 +145,17 @@ export interface OpenItem {
  */
 export function openItems(
   value: unknown,
-  keys: { label_key: string; date_key?: string; done_key?: string },
+  keys: { label_key: string; date_key: string; done_key: string },
   today: number,
 ): OpenItem[] {
   if (!Array.isArray(value)) return [];
   const out: OpenItem[] = [];
   value.forEach((item, index) => {
     if (!isPlainObject(item)) return;
-    if (keys.done_key !== undefined && item[keys.done_key] === true) return;
+    if (item[keys.done_key] === true) return;
     const label = item[keys.label_key];
     if (typeof label !== "string" || label.trim() === "") return;
-    const date = keys.date_key === undefined ? undefined : parseDay(item[keys.date_key]);
+    const date = parseDay(item[keys.date_key]);
     out.push({ index, label, ...(date?.kind === "date" ? { days: date.day - today } : {}) });
   });
   return out.sort((a, b) => {
@@ -204,183 +166,65 @@ export function openItems(
   });
 }
 
-type AnyRule = SignalRule | SignalContextRule;
+type Matched = Signal & { days?: number };
 
-interface Match {
-  text: string;
-  days?: number;
-}
-
-/** The fields a rule reads ("created_at" for `created_within`): the strip shows one line per field. */
-function ruleFields(rule: AnyRule): string[] {
-  if (rule.when === "created_within") return ["created_at"];
-  if (rule.when === "latest_date") return rule.sources.map((s) => s.field);
-  return [rule.field];
-}
-
-/** The rule's label, or its `labels_by` word for the record's value of that field ("Reading"). */
-function labelOf(rule: AnyRule, record: SignalRecord): string {
-  if (!rule.labels_by) return rule.label;
-  const value = getField(record.data, rule.labels_by.field);
-  return (
-    (typeof value === "string" && Object.hasOwn(rule.labels_by.labels, value)
-      ? rule.labels_by.labels[value]
-      : undefined) ?? rule.label
-  );
-}
-
-function matchOne(rule: AnyRule, record: SignalRecord, today: number, timeZone: string): Match | undefined {
+/** The rule's line for this record, or undefined when it does not match. */
+function match(rule: SignalRule, record: SignalRecord, today: number): Matched | undefined {
+  const value = getField(record.data, rule.field);
+  let days: number | undefined;
+  let item: string | undefined;
   switch (rule.when) {
-    case "created_within": {
-      if (record.createdAt === undefined) return undefined;
-      const created = new Date(record.createdAt);
-      if (Number.isNaN(created.getTime())) return undefined;
-      const days = zonedDayNumber(created, timeZone) - today;
-      if (-days > rule.days || days > 0) return undefined;
-      const text = fill(labelOf(rule, record), dateTokens(days, today));
-      return text === undefined ? undefined : { text, days };
-    }
-    case "upcoming": {
-      const days = daysUntil(getField(record.data, rule.field), today, rule.annual === true);
-      if (days === undefined || days < 0 || days > rule.within_days) return undefined;
-      const text = fill(labelOf(rule, record), dateTokens(days, today));
-      return text === undefined ? undefined : { text, days };
-    }
-    case "older_than": {
-      const days = daysUntil(getField(record.data, rule.field), today, false);
-      if (days === undefined || -days < rule.days) return undefined;
-      const text = fill(labelOf(rule, record), dateTokens(days, today));
-      return text === undefined ? undefined : { text, days };
-    }
-    case "latest_date": {
-      const iso = latestDate(record.data, rule.sources, today);
-      const days = iso === undefined ? undefined : daysUntil(iso, today, false);
-      if (days === undefined) return undefined;
-      if (rule.within_days !== undefined && -days > rule.within_days) return undefined;
-      if (rule.older_than_days !== undefined && -days < rule.older_than_days) return undefined;
-      const text = fill(labelOf(rule, record), dateTokens(days, today));
-      return text === undefined ? undefined : { text, days };
-    }
-    case "open_item": {
-      const due = rule.due ?? "any";
-      const items = openItems(getField(record.data, rule.field), rule, today).filter((item) => {
-        if (due === "undated") return item.days === undefined;
-        if (due === "overdue") return item.days !== undefined && item.days < 0;
-        if (due === "upcoming") {
-          return (
-            item.days !== undefined &&
-            item.days >= 0 &&
-            (rule.within_days === undefined || item.days <= rule.within_days)
-          );
-        }
-        return true;
-      });
-      const first = items[0];
-      if (!first) return undefined;
-      const label = items.length === 1 && rule.label_one ? rule.label_one : labelOf(rule, record);
-      const text = fill(label, {
-        value: first.label,
-        count: String(items.length),
-        ...(first.days === undefined ? {} : dateTokens(first.days, today)),
-      });
-      return text === undefined
-        ? undefined
-        : { text, ...(first.days === undefined ? {} : { days: first.days }) };
-    }
-    case "present": {
-      const value = getField(record.data, rule.field);
-      if (!isPresent(value)) return undefined;
-      const days = typeof value === "string" ? daysUntil(value, today, false) : undefined;
-      const text = fill(labelOf(rule, record), {
-        value: scalarText(value),
-        ...(days === undefined ? {} : dateTokens(days, today)),
-      });
-      return text === undefined ? undefined : { text };
-    }
-    case "equals": {
-      const value = getField(record.data, rule.field);
+    case "upcoming":
+      days = daysUntilNext(value, today);
+      if (days === undefined || days > rule.within_days) return undefined;
+      break;
+    case "equals":
       if (value !== rule.value) return undefined;
-      const text = fill(labelOf(rule, record), { value: scalarText(value) });
-      return text === undefined ? undefined : { text };
-    }
-    case "at_least": {
-      const value = getField(record.data, rule.field);
-      const n = toFiniteNumber(value);
-      if (n === undefined || n < rule.value) return undefined;
-      const text = fill(labelOf(rule, record), { value: scalarText(value) });
-      return text === undefined ? undefined : { text };
-    }
-    case "count_at_least": {
-      const value = getField(record.data, rule.field);
-      if (!Array.isArray(value)) return undefined;
-      const where = rule.where;
-      const count = where
-        ? value.filter(
-            (item) =>
-              isPlainObject(item) && Object.hasOwn(item, where.key) && item[where.key] === where.equals,
-          ).length
-        : value.length;
-      if (count < rule.min) return undefined;
-      const text = fill(count === 1 && rule.label_one ? rule.label_one : labelOf(rule, record), {
-        count: String(count),
+      break;
+    case "open_item": {
+      const within = rule.within_days ?? Number.POSITIVE_INFINITY;
+      const first = openItems(value, rule, today).find(({ days: d }) => {
+        if (rule.due === "undated") return d === undefined;
+        if (d === undefined) return false;
+        return rule.due === "overdue" ? d < 0 : d >= 0 && d <= within;
       });
-      return text === undefined ? undefined : { text };
+      if (!first) return undefined;
+      days = first.days;
+      item = first.label;
+      break;
     }
   }
-}
-
-/** A rule's line with its matching context appended ("Birthday Friday · 1 gift idea"), and the fields used. */
-function match(rule: SignalRule, record: SignalRecord, today: number, timeZone: string): Matched | undefined {
-  const m = matchOne(rule, record, today, timeZone);
-  if (!m) return undefined;
-  const fields = ruleFields(rule);
-  let text = m.text;
-  for (const extra of rule.context ?? []) {
-    const c = matchOne(extra, record, today, timeZone);
-    if (!c) continue;
-    text = `${text} · ${c.text}`;
-    fields.push(...ruleFields(extra));
-  }
+  const text = fill(rule.label, { value: item, ...(days === undefined ? {} : dateTokens(days, today)) });
+  if (text === undefined) return undefined;
   return {
     text,
     tone: rule.tone ?? "neutral",
     ...(rule.icon ? { icon: rule.icon } : {}),
-    ...(m.days === undefined ? {} : { days: m.days }),
-    fields,
+    ...(days === undefined ? {} : { days }),
   };
 }
 
-type Matched = Signal & { fields: string[]; days?: number };
-
-function signalOf({ fields: _fields, days: _days, ...signal }: Matched): Signal {
+function signalOf({ days: _days, ...signal }: Matched): Signal {
   return signal;
 }
 
-function zoneOf(clock: SignalClock): string {
-  return clock.timeZone ?? "UTC";
-}
-
-/** The first `max` (default 1) matching rules, in rule order: a card's signal line. */
-export function evaluateSignals(
+/** The first rule that matches: a card's signal line. */
+export function firstSignal(
   rules: readonly SignalRule[],
   record: SignalRecord,
   clock: SignalClock,
-  max = 1,
-): Signal[] {
+): Signal | undefined {
   const today = todayNumber(clock);
-  const out: Signal[] = [];
   for (const rule of rules) {
-    if (out.length >= max) break;
-    const m = match(rule, record, today, zoneOf(clock));
-    if (m) out.push(signalOf(m));
+    const m = match(rule, record, today);
+    if (m) return signalOf(m);
   }
-  return out;
+  return undefined;
 }
 
 /**
- * Every matching rule, but at most one per field (the first in rule order; a rule's context fields
- * count as used): the detail page's "why now" strip. Two rules on the same date never both show,
- * while facts about different fields stand side by side.
+ * Every matching rule, but at most one per field (the first in rule order): the page's "why now" strip.
+ * Two rules about the same tasks never both show, while different fields stand side by side.
  */
 export function evaluateSignalStrip(
   rules: readonly SignalRule[],
@@ -391,10 +235,10 @@ export function evaluateSignalStrip(
   const seen = new Set<string>();
   const out: Signal[] = [];
   for (const rule of rules) {
-    if (ruleFields(rule).some((f) => seen.has(f))) continue;
-    const m = match(rule, record, today, zoneOf(clock));
+    if (seen.has(rule.field)) continue;
+    const m = match(rule, record, today);
     if (!m) continue;
-    for (const f of m.fields) seen.add(f);
+    seen.add(rule.field);
     out.push(signalOf(m));
   }
   return out;
@@ -432,7 +276,7 @@ export function groupBySignals<T extends SignalRecord>(
     records.forEach((record, i) => {
       if (taken.has(record)) return;
       for (const rule of group.rules) {
-        const m = match(rule, record, today, zoneOf(clock));
+        const m = match(rule, record, today);
         if (!m) continue;
         taken.add(record);
         found.push({ record, signal: signalOf(m), days: m.days, i });
@@ -466,7 +310,7 @@ export function collectHighlights<R extends SignalRecord>(
     for (const record of records) {
       const kinds = new Set<string>();
       for (const rule of rules) {
-        const m = kinds.has(rule.when) ? null : match(rule, record, today, zoneOf(clock));
+        const m = kinds.has(rule.when) ? null : match(rule, record, today);
         if (!m) continue;
         kinds.add(rule.when);
         found.push({ record, signal: signalOf(m), days: m.days, i: found.length });

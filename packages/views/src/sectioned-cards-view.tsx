@@ -6,7 +6,7 @@ import { CardRenderer } from "./card-renderer.tsx";
 import { ElementRenderer } from "./elements.tsx";
 import { RecordMark } from "./record-mark.tsx";
 import type { CollectionProps, ViewRecord } from "./types.ts";
-import { capitalizesSubtitle, subtitleText } from "./utils/card.ts";
+import { subtitleText } from "./utils/card.ts";
 import { scalarText } from "./utils/format.ts";
 
 function titleOf(record: ViewRecord, config: CardSpec): string {
@@ -51,9 +51,9 @@ export function SectionedCardsView({
   timeZone,
 }: CollectionProps<CardSpec> & { sections: SectionsSpec }) {
   const id = useId();
-  const groups = groupBySignals(sections.groups, records, { now, timeZone })
-    .map((g, i) => ({ ...g, empty: sections.groups[i]?.empty }))
-    .filter((g) => g.items.length > 0 || g.empty !== undefined);
+  const groups = groupBySignals(sections.groups, records, { now, timeZone }).filter(
+    (g) => g.items.length > 0,
+  );
   // `rest.layout: "cards"`: only what no group holds, in the collection's own order.
   const grouped = new Set(groups.flatMap((g) => g.items.map((i) => i.record)));
   const restCards = sections.rest.layout === "cards" ? records.filter((r) => !grouped.has(r)) : undefined;
@@ -78,7 +78,6 @@ export function SectionedCardsView({
                   {group.items.length}
                 </span>
               </h2>
-              {group.items.length === 0 ? <p className="text-muted-foreground">{group.empty}</p> : null}
               <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-4">
                 {group.items.map(({ record }) => (
                   <CardRenderer
@@ -182,14 +181,7 @@ const IndexRow = memo(function IndexRow({
           {titleOf(record, config)}
         </a>
         {subtitle ? (
-          <p
-            className={cn(
-              "truncate text-muted-foreground text-sm",
-              capitalizesSubtitle(config.header.subtitle) && "first-letter:uppercase",
-            )}
-          >
-            {subtitle}
-          </p>
+          <p className="truncate text-muted-foreground text-sm first-letter:uppercase">{subtitle}</p>
         ) : facts ? (
           <div className="text-muted-foreground [&_ul]:text-sm">
             <ElementRenderer

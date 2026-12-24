@@ -2,7 +2,7 @@
 // Calendar dates ("YYYY-MM-DD") are treated as UTC days so they never shift with the viewer's zone.
 import { parseDay, relativeDays } from "@core/domain";
 
-export type DateStyle = "short" | "medium" | "long" | "relative";
+export type DateStyle = "medium" | "long" | "relative";
 
 export type ParsedDate =
   | { kind: "date"; date: Date } // calendar day, UTC midnight
@@ -37,7 +37,7 @@ function absolute(p: ParsedDate, style: Exclude<DateStyle, "relative">): string 
   if (p.kind === "month_day") {
     const d = new Date(Date.UTC(2000, p.month - 1, p.day));
     return new Intl.DateTimeFormat("en-US", {
-      month: style === "short" ? "numeric" : style === "long" ? "long" : "short",
+      month: style === "long" ? "long" : "short",
       day: "numeric",
       timeZone: "UTC",
     }).format(d);

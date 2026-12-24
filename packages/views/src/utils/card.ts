@@ -1,6 +1,6 @@
 // Pure helpers for the card design (covers, avatars, joined subtitles, summed facts).
 import type { CoverIcon, CoverSpec, SubtitleSpec } from "@core/domain";
-import { coverIcon, coverPhoto, getField, type PhotoValue } from "@core/domain";
+import { getField, type PhotoValue, readPhoto } from "@core/domain";
 import type { CSSProperties } from "react";
 import { scalarText, toFiniteNumber } from "./format.ts";
 
@@ -39,11 +39,6 @@ export function initialsOf(text: string): string {
   if (words.length === 0) return "";
   if (words.length === 1) return words[0] ?? "";
   return `${words[0]}${words.at(-1)}`;
-}
-
-/** Whether a subtitle's first letter is capitalised (the default; see `subtitleSchema`). */
-export function capitalizesSubtitle(spec: SubtitleSpec | undefined): boolean {
-  return typeof spec !== "object" || spec.capitalize !== false;
 }
 
 /** The subtitle's present parts, in order ("VP Engineering", "Acme"); empty when none is set. */
@@ -92,13 +87,12 @@ export function coverFace(cover: CoverSpec, data: Record<string, unknown>, title
   const label = cover.label_field ? scalarText(getField(data, cover.label_field)) : undefined;
   const tintSource = (cover.tint_field && scalarText(getField(data, cover.tint_field))) || title;
   const name = scalarText(getField(data, cover.field)) || title;
-  const photo = coverPhoto(cover, data);
-  const icon = coverIcon(cover, data);
+  const photo = cover.photo_field ? readPhoto(getField(data, cover.photo_field)) : undefined;
   return {
     style: tintStyle(tintSource),
     alt: photo?.alt ?? name,
     ...(label ? { label } : {}),
     ...(photo ? { photo } : {}),
-    ...(icon ? { icon } : {}),
+    ...(cover.icon ? { icon: cover.icon } : {}),
   };
 }
