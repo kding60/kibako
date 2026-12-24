@@ -7,6 +7,7 @@ import {
   setCheckbox,
   setNoteType,
   setTaskDone,
+  wordsAround,
 } from "../src/index.ts";
 import { typeOf } from "./helpers.ts";
 
@@ -272,4 +273,22 @@ it.each([
   ["# Only a title\n", ""],
 ])("firstLine skips what is not prose: %j", (text, line) => {
   expect(firstLine(text)).toBe(line);
+});
+
+it.each([
+  ["- [[Priya Raman]]: it's for her", "It's for her"],
+  ["- [ ] **[[Priya Raman]]** - bring the *blue* mug", "Bring the blue mug"],
+  ["- [[Priya Raman]]", ""],
+  ["## [[Priya Raman]]", ""],
+  ["> Dinner with [[Priya Raman]] and Tom. %%a surprise%%", "Dinner with Priya Raman and Tom."],
+  ["[[Priya Raman]] and Tom came round", "Priya Raman and Tom came round"],
+  ["| [[Priya Raman]] | vegetarian |", "Priya Raman, vegetarian"],
+  [
+    `${"A long day at the studio, glazing. ".repeat(6)}Then tea with [[Priya Raman]].`,
+    "Then tea with Priya Raman.",
+  ],
+  [`${"word ".repeat(60)}[[Priya Raman]]`, `…${"word ".repeat(17)}Priya Raman`],
+  ["The line moved since", ""],
+])("wordsAround says what a line says about its link: %j", (line, words) => {
+  expect(wordsAround(line, "[[Priya Raman]]")).toBe(words);
 });

@@ -36,18 +36,65 @@ function withoutComments(text: string): string {
   return out.join("\n");
 }
 
+/** A line's words without what it stands in (quote, bullet, checkbox) or its marks. */
+const wordsOf = (line: string): string =>
+  plain(
+    line
+      .replace(/^\s*(?:>\s?)+(?:\[![^\]]*\][-+]?)?/, "")
+      .replace(/^\s*(?:[-*+]|\d+[.)])(?:\s+|$)(?:\[.\](?:\s+|$))?/, "")
+      .replace(/==(?=\S)(.+?)(?<=\S)==/g, "$1"),
+  );
+
+/** Stands where the link was until the words around it are chosen; a character no font or keyboard has. */
+const HERE = "\uE0FF";
+/** How far into the words a link may be before they start nearer to it. */
+const NEAR = 90;
+const LONGEST = 300;
+
+/**
+ * What a line says about the note it links to; "" when the link is all there is. `link` is the link as
+ * written. "- [[Priya]]: it's for her" says "It's for her", and a long paragraph starts near the link.
+ */
+export function wordsAround(line: string, link: string): string {
+  const at = line.indexOf(link);
+  if (at < 0) return "";
+  const marked = withoutComments(line.slice(0, at) + HERE + line.slice(at));
+  const row = /^\s*\|/.test(marked);
+  const text = wordsOf(marked.replace(/^\s*#{1,6}\s/, ""));
+  const cells = row
+    ? text
+        .split("|")
+        .map((c) => c.trim())
+        .filter(Boolean)
+        .join(", ")
+    : text;
+  const name = plain(link);
+  const [before = "", rest = ""] = cells.split(HERE);
+  if (before.trim() === "") {
+    const after = rest.startsWith(name) ? rest.slice(name.length) : rest;
+    if (!/[\p{L}\p{N}]/u.test(after)) return "";
+    const said = /^\s*(?::|[-–—]\s)\s*(.+)$/u.exec(after)?.[1];
+    if (said) return (said.charAt(0).toUpperCase() + said.slice(1)).slice(0, LONGEST);
+  }
+  return (nearEnd(before) + rest).slice(0, LONGEST);
+}
+
+/** The end of the words before a link: all of them, or from the last sentence or word that is near enough. */
+function nearEnd(before: string): string {
+  if (before.length <= NEAR) return before;
+  const near = before.slice(-NEAR);
+  const sentence = /[.!?]\s+(?!.*[.!?]\s)/.exec(near);
+  if (sentence) return near.slice(sentence.index + sentence[0].length);
+  return `…${near.slice(near.indexOf(" ") + 1)}`;
+}
+
 /** The first words a note says, on one line: no properties, headings, pictures, comments or code. */
 export function firstLine(text: string): string {
   const { lines, bodyStart } = splitNote(text);
   const fenced = fenceTracker();
   for (const line of withoutComments(lines.slice(bodyStart).join("\n")).split("\n")) {
     if (fenced(line) || /^\s*(#{1,6}\s|#{1,6}$|([-*_]\s*){3,}$|!\[[^\n]*[\])]\s*$)/.test(line)) continue;
-    const words = plain(
-      line
-        .replace(/^\s*(?:>\s?)+(?:\[![^\]]*\][-+]?)?/, "")
-        .replace(/^\s*(?:[-*+]|\d+[.)])(?:\s+|$)(?:\[.\](?:\s+|$))?/, "")
-        .replace(/==(?=\S)(.+?)(?<=\S)==/g, "$1"),
-    );
+    const words = wordsOf(line);
     if (/[\p{L}\p{N}]/u.test(words)) return words;
   }
   return "";

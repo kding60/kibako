@@ -290,9 +290,12 @@ export function NotePage({
   host,
   note,
   edit,
+  children,
 }: {
   host: Host;
   note: LoadedNote;
+  /** What stands under the note. */
+  children?: ReactNode;
   /** Shows the note's markdown, at a line. */
   edit: (line?: number) => void;
 }) {
@@ -326,6 +329,7 @@ export function NotePage({
           </button>
         }
       />
+      {children}
     </div>
   );
 }

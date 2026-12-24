@@ -181,7 +181,7 @@ export function Section({
 }
 
 /** The note's photo, tint or initials; the type's icon when its cards have none. All one size. */
-function Mark({ host, record }: { host: Host; record: ViewRecord }) {
+export function Mark({ host, record }: { host: Host; record: ViewRecord }) {
   const type = host.store.types.get(record.type);
   const cards = type?.view.collection.cards;
   if (cards?.cover || cards?.header.left?.some((e) => e.type === "avatar"))
@@ -189,7 +189,7 @@ function Mark({ host, record }: { host: Host; record: ViewRecord }) {
   return <IconMark name={type?.icon ?? "file-text"} />;
 }
 
-function IconMark({ name }: { name: string }) {
+export function IconMark({ name }: { name: string }) {
   return (
     <span className="flex size-9 shrink-0 items-center justify-center rounded-md border border-rule bg-card text-muted-foreground">
       <Icon name={name} />

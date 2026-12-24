@@ -259,6 +259,11 @@
 .kibako a {
   font-weight: inherit;
 }
+
+/* The reset above takes away the room Obsidian leaves for its outward arrow. */
+.kibako a.external-link {
+  padding-inline-end: 1.1em;
+}
 /* Obsidian pops up every aria-label on hover: useful on a button, noise on a whole section. */
 .kibako {
   --no-tooltip: true;

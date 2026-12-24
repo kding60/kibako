@@ -75,6 +75,8 @@ photo: "[[pad thai.jpg]]"
 
 Every section type except text is one flat list: no sub-headings, nested bullets or paragraphs. Anything else in the note, under any other heading, is shown on its page as it is.
 
+When a note mentions someone or something that has a note of its own, link it and say why on the same line: `- [[Priya Raman]]: it's for her`. The link shows on Priya's page too, with those words. Use only names of notes that exist.
+
 ## Making a new type
 
 Only when the user asks. Copy the shape of an existing `_types/*.md`: a short description, when to save one, how to write it, then the yaml block. Name the file in lowercase, singular (`fragrance.md`). `name` (the collection) and `folder` are required, `noun` is one of them ("recipe"); start with a few fields and leave out `card` and `page`, because the defaults are good. Then run `node .claude/skills/kibako/check.mjs` and show the user one example note before you make more.
