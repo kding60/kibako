@@ -15,6 +15,7 @@ import {
   setNoteType,
   setProperty,
   setTaskDone,
+  setTaskDue,
   TYPE_PROPERTY,
   typeIdAt,
   type VaultNote,
@@ -306,15 +307,21 @@ export class Store {
     return result;
   }
 
-  /** The views' writes: one property, or (with `index`) one task of a list ticked or unticked. */
+  /**
+   * The views' writes: one property, or one task of a list. A task with `done` is ticked or unticked; one with
+   * only a date gets that date (null takes it away), and without `index` is a new one.
+   */
   async patch(record: ViewRecord, fieldRef: string, value: unknown, index?: number): Promise<EditResult> {
     const key = fieldRef.slice("data.".length);
     const type = this.types.get(record.type);
-    if (type && index !== undefined) {
-      const { what, done } = (value ?? {}) as { what?: unknown; done?: unknown };
-      if (typeof what === "string" && typeof done === "boolean")
+    const { what, done, due } = (value ?? {}) as { what?: unknown; done?: unknown; due?: unknown };
+    if (type && typeof what === "string") {
+      if (typeof done === "boolean" && index !== undefined)
         return this.edit(record.id, (text) => setTaskDone(type, text, key, index, what, done));
-    } else if (type) return this.edit(record.id, (text) => setProperty(type, text, key, value));
+      if (done === undefined && (due === null || typeof due === "string"))
+        return this.edit(record.id, (text) => setTaskDue(type, text, key, what, due, index));
+    } else if (type && index === undefined)
+      return this.edit(record.id, (text) => setProperty(type, text, key, value));
     return { ok: false, message: "That can only be changed in the note itself." };
   }
 }

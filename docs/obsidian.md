@@ -53,6 +53,8 @@ A type with a bookmark, such as "bookmarked" for recipes or "important" for thin
 
 For something you practise, such as problems or flash cards, a type can have a rating of how well you know it. The stars are on every row and at the top of the page: click one to set it, click it again to take it away. The first menu has **Not seen yet** for the notes without a rating and **Seen before** for the rest, and **Pick one at random** opens one of those shown. **Pick another** on its page goes on from there.
 
+**Review**, beside the stars on the page, sets a day to do it again: tomorrow, in 3 days, a week or a month, or any date. It suggests one from the stars: the less you know it, the sooner. It writes a task with that date under the note's Review heading, so the note stands under Review in its collection until you tick it, and on Home when the day is late or within a week. Press it again to move the day. A type has the button when it has both a practice rating and tasks with `remind: true`.
+
 The sidebars, the row of tabs and the status bar share one colour, and tables and notes in the editor have the same paper, ink and type as the pages. "Use my theme's colours" in Kibako's settings turns all of it off and keeps your Obsidian theme.
 
 ### Other notes
@@ -80,7 +82,7 @@ servings: 2
 1. Soak the noodles.
 ```
 
-Kibako notes open as pages; the pencil switches to markdown. Ticking a task or a bookmark, or setting a practice rating, changes that one line of the file. Everything else is edited as markdown. Ticking ingredients and cooking steps is only for the moment and is not saved.
+Kibako notes open as pages; the pencil switches to markdown. Ticking a task or a bookmark, or setting a practice rating or a review day, changes that one line of the file. Everything else is edited as markdown. Ticking ingredients and cooking steps is only for the moment and is not saved.
 
 **Linked from**, at the bottom of a page, lists the notes that link to it, ordinary ones included, with the words around each link. A `[[Priya Raman]]` in a recipe or a journal entry is enough; there is nothing to write on Priya's own note. Notes in your templates folder and in the folders you hide are left out.
 

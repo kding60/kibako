@@ -1,5 +1,5 @@
 import type { CollectionSpec } from "@core/vault/view";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { CollectionView, type CollectionViewProps } from "../src/collection-view.tsx";
 import { DetailPageRenderer } from "../src/detail-page-renderer.tsx";
@@ -97,6 +97,77 @@ describe("CollectionView", () => {
     );
     expect(listed()).toEqual(["Atoi"]);
     expect(screen.getByRole("slider")).toHaveFocus();
+  });
+});
+
+describe("the day to practise again", () => {
+  const review = { field: "data.review", label: "Review" };
+  const page = (data: Record<string, unknown>) => (
+    <DetailPageRenderer
+      data={record("Atoi", data)}
+      config={{ header: { title: "data.title" }, strip: [{ ...known, review }], main: [] }}
+      patchField={patchField}
+      now={new Date("2026-12-06T12:00:00Z")}
+      timeZone="UTC"
+    />
+  );
+  const choose = (value: string) =>
+    fireEvent.change(screen.getByRole("combobox", { name: /^Review/ }), { target: { value } });
+
+  it("is set in two presses, sooner the less it is known, and shown at once", async () => {
+    const { rerender } = render(page({ known: 2 }));
+    expect(screen.getByRole("option", { name: "In 3 days (suggested)" })).toBeInTheDocument();
+    choose("3");
+    expect(patchField).toHaveBeenLastCalledWith(
+      "data.review",
+      { what: "Do it again", due: "2026-12-09" },
+      undefined,
+    );
+    expect(screen.getByRole("combobox", { name: "Review: Wednesday" })).toBeInTheDocument();
+    // Before the note is read again a second choice would be a second task.
+    const calls = patchField.mock.calls.length;
+    choose("7");
+    expect(patchField.mock.calls).toHaveLength(calls);
+    await act(async () =>
+      rerender(page({ review: [{ what: "Do it again", done: false, due: "2026-12-09" }] })),
+    );
+    choose("7");
+    expect(patchField).toHaveBeenLastCalledWith("data.review", { what: "Do it again", due: "2026-12-13" }, 0);
+  });
+
+  it("says when it is late, and only takes away what it wrote itself", () => {
+    const { rerender } = render(
+      page({
+        review: [
+          { what: "Do it again", done: true },
+          { what: "By heart", done: false, due: "2026-12-03" },
+        ],
+      }),
+    );
+    expect(screen.getByRole("combobox", { name: "Review: was due 3 days ago" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /suggested|No review/ })).not.toBeInTheDocument();
+    rerender(page({ review: [{ what: "Do it again", done: false }] }));
+    expect(screen.getByRole("combobox", { name: "Review: no date" })).toBeInTheDocument();
+    choose("none");
+    expect(patchField).toHaveBeenLastCalledWith("data.review", { what: "Do it again", due: null }, 0);
+  });
+
+  it("any other day is picked in its place, and the focus stays with it", async () => {
+    render(page({}));
+    choose("pick");
+    const day = screen.getByLabelText("Review");
+    expect(day).toHaveFocus();
+    fireEvent.keyDown(day, { key: "Escape" });
+    expect(screen.getByRole("combobox", { name: "Review" })).toHaveFocus();
+    choose("pick");
+    fireEvent.change(screen.getByLabelText("Review"), { target: { value: "2026-12-20" } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Set" })));
+    expect(patchField).toHaveBeenLastCalledWith(
+      "data.review",
+      { what: "Do it again", due: "2026-12-20" },
+      undefined,
+    );
+    expect(screen.getByRole("combobox", { name: "Review: Dec 20" })).toHaveFocus();
   });
 });
 

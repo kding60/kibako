@@ -88,6 +88,15 @@ export function parseTaskItem(source: string): { item: TaskItem; boxed: boolean;
   return { item: { ...item, due: date }, boxed: m !== null };
 }
 
+/** The line of a task with this date in place of its own, or after it when it has none. */
+export function dueTask(line: string, due: string): string {
+  const old = DUE.exec(line);
+  const date = old?.[1] ?? old?.[2];
+  if (!old || date === undefined) return `${line.trimEnd()} (due ${due})`;
+  const at = old.index + old[0].lastIndexOf(date);
+  return line.slice(0, at) + due + line.slice(at + date.length);
+}
+
 /** Ways a log entry can have happened: a trailing "(call)" becomes the entry's icon and label. */
 export const LOG_KINDS = ["in person", "call", "video", "message", "email", "event"] as const;
 

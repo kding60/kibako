@@ -491,8 +491,11 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
   for (const s of sections) if (!sideSections.has(s.key)) main.push(sectionBlock(s));
   for (const f of fields) if (!placed.has(f.key) && f.type !== "image") addField(f, side);
 
+  const again = sections.find((s) => s.type === "tasks" && s.remind);
   const strip: StripBlock[] = [
-    ...(practice ? [practice] : []),
+    ...(practice
+      ? [{ ...practice, ...(again ? { review: { field: ref(again.key), label: again.heading } } : {}) }]
+      : []),
     ...(stats.length > 0
       ? [
           {
@@ -530,7 +533,7 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
       ? {
           groups: [
             {
-              title: sections.find((s) => s.type === "tasks" && s.remind)?.heading ?? "Coming up",
+              title: again?.heading ?? "Coming up",
               rules: signals.tasks.length > 0 ? signals.tasks : signals.all,
             },
           ],

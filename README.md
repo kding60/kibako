@@ -36,7 +36,7 @@ What you said you'd do, what you talked about, a birthday coming up, the book th
 
 ## Practise what you are learning
 
-Study keeps coding problems, the patterns behind them, and topics to be able to talk through. Rate how well you know each one, bookmark the important ones, filter by difficulty or category, or let it pick one at random. A date to see one again shows up on Home when it is near.
+Study keeps coding problems, the patterns behind them, and topics to be able to talk through. Rate how well you know each one, bookmark the important ones, filter by difficulty or category, or let it pick one at random. **Review** sets a day to do one again, which shows up on Home when it is near.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/study-dark.webp">
