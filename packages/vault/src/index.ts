@@ -20,6 +20,7 @@ export {
   setNoteType,
   setProperty,
   setTaskDone,
+  setTaskDue,
   TYPE_PROPERTY,
   type VaultNote,
 } from "./note.ts";

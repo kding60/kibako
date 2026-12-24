@@ -162,7 +162,8 @@ export type StripBlock =
    * two rules about the same tasks never both show.
    */
   | { type: "signals"; rules: SignalRule[] }
-  | ({ type: "practice" } & PracticeField);
+  /** `review`: the tasks where a day to practise it again is kept, set beside the rating. */
+  | ({ type: "practice"; review?: { field: FieldRef; label: string } } & PracticeField);
 
 export interface DetailSpec {
   header: { title: FieldRef; subtitle?: SubtitleSpec; badges?: FieldRef[] };

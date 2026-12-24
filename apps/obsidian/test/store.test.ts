@@ -129,6 +129,15 @@ describe("ticking a task", () => {
     expect(await tick(note, 0, true)).toEqual({ ok: false, message: "“Priya” could not be saved." });
   });
 
+  it("a day alone moves the task, or adds one, without ticking it", async () => {
+    const note = await open();
+    const field = "data.things_i_said_i_d_do";
+    await store.patch(note.record, field, { what: "Send the deck", due: "2027-01-04" }, 0);
+    await store.patch(note.record, field, { what: "Ring her", due: "2027-01-05" });
+    expect(texts.get(PRIYA)).toContain("- [ ] Send the deck (due 2027-01-04)\n");
+    expect(texts.get(PRIYA)).toContain("\n- [ ] Ring her (due 2027-01-05)\n");
+  });
+
   it("anything but a checkbox or a task is refused", async () => {
     const note = await open();
     expect(await store.patch(note.record, "data.name", "Someone else")).toMatchObject({ ok: false });

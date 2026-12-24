@@ -7,6 +7,7 @@ import {
   setNoteType,
   setProperty,
   setTaskDone,
+  setTaskDue,
   wordsAround,
 } from "../src/index.ts";
 import { typeFile, typeOf } from "./helpers.ts";
@@ -197,6 +198,75 @@ describe("writes change one line", () => {
   it("refuses when the line now holds another task", () => {
     expect(setTaskDone(person, SARAH, key, 1, "Send the training plan", true).ok).toBe(false);
     expect(setTaskDone(person, SARAH, key, 7, "Send the training plan", true).ok).toBe(false);
+  });
+});
+
+describe("setTaskDue", () => {
+  const problem = typeOf("problem");
+  const TOP = "---\nkibako: problem\n---\n";
+  const add = (text: string) => setTaskDue(problem, text, "review", "Do it again", "2026-12-27");
+  const AGAIN = "- [ ] Do it again (due 2026-12-27)";
+
+  it.each([
+    ["no sections yet", "", `## Review\n${AGAIN}\n`],
+    [
+      "before what the type has after it",
+      "## Slips\n- x\n\n## Attempts\n- 2026-12-01: ok\n",
+      `## Slips\n- x\n\n## Review\n${AGAIN}\n\n## Attempts\n- 2026-12-01: ok\n`,
+    ],
+    ["at the end, with no line after it", "## Slips\n- x", `## Slips\n- x\n\n## Review\n${AGAIN}`],
+    ["an empty heading", "## Review\n\n## Attempts\n", `## Review\n${AGAIN}\n\n## Attempts\n`],
+    [
+      "the empty box of a new note",
+      "## Review\n- [ ] \n\n## Attempts\n- \n",
+      `## Review\n${AGAIN}\n\n## Attempts\n- \n`,
+    ],
+    [
+      "after the ones that are there",
+      "## Review\n- [x] Do it again (due 2026-12-01)\n  slowly\n\nx".replace("\n\nx", "\n"),
+      `## Review\n- [x] Do it again (due 2026-12-01)\n  slowly\n${AGAIN}\n`,
+    ],
+  ])("adds a task: %s", (_what, before, after) => {
+    expect(add(TOP + before)).toEqual({ ok: true, text: TOP + after });
+    const windows = (text: string) => text.replaceAll("\n", "\r\n");
+    expect(add(windows(TOP + before))).toEqual({ ok: true, text: windows(TOP + after) });
+  });
+
+  it.each([
+    ["- [ ] Do it again (due 2026-12-01)", "- [ ] Do it again (due 2026-12-27)"],
+    ["- [ ] Do it again 📅 2026-12-01", "- [ ] Do it again 📅 2026-12-27"],
+    ["- [ ] Do it again", "- [ ] Do it again (due 2026-12-27)"],
+    ["- [ ] Do it again (due soon)", "- [ ] Do it again (due 2026-12-27)"],
+  ])("moves one: %s", (before, after) => {
+    const text = (line: string) => `${TOP}## Review\n- [x] First\n${line}\n\n## Attempts\n`;
+    expect(setTaskDue(problem, text(before), "review", "Do it again", "2026-12-27", 1)).toEqual({
+      ok: true,
+      text: text(after),
+    });
+  });
+
+  it("takes one away, and only its line", () => {
+    const text = `${TOP}## Review\n- [x] First\n${AGAIN}`;
+    expect(setTaskDue(problem, text, "review", "Do it again", null, 1)).toEqual({
+      ok: true,
+      text: `${TOP}## Review\n- [x] First`,
+    });
+  });
+
+  it.each([
+    ["words among the tasks", `${TOP}## Review\nSoon.\n`],
+    ["tasks under a task", `${TOP}## Review\n- [ ] A\n  - [ ] B\n`],
+    ["code nobody closed", `${TOP}## Approaches\n\`\`\`python\nx = 1\n`],
+  ])("refuses what it could not read back: %s", (_what, text) => {
+    expect(add(text).ok).toBe(false);
+  });
+
+  it("refuses another task, a day that is none, and a section of another kind", () => {
+    const text = `${TOP}## Review\n${AGAIN}\n`;
+    expect(setTaskDue(problem, text, "review", "Something else", "2026-12-28", 0).ok).toBe(false);
+    expect(setTaskDue(problem, text, "review", "Do it again", "2026-02-30", 0).ok).toBe(false);
+    expect(setTaskDue(problem, text, "review", "Do it again", null).ok).toBe(false);
+    expect(setTaskDue(problem, text, "slips", "Do it again", "2026-12-28").ok).toBe(false);
   });
 });
 

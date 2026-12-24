@@ -1,12 +1,20 @@
 // A note of a type: frontmatter + `## Section` lists → the record the renderers draw, and the two
-// small writes the views make (tick a task, flip a checkbox property). Writes touch one line; the
-// rest of the file stays byte for byte as the person wrote it.
+// small writes the views make (tick, date or add a task, set a property). Writes touch only the lines
+// that hold the value; the rest of the file stays byte for byte as the person wrote it.
 
 import { isMap, isScalar, LineCounter, parseDocument } from "yaml";
 import { checkValues } from "./check-values.ts";
 import { sameValue } from "./equal.ts";
-import { parseCheckItem, parseLogItem, parseMinutes, parseTaskItem } from "./items.ts";
-import { fenceTracker, type Problem, plain, slug, splitNote } from "./text.ts";
+import {
+  dueTask,
+  isIsoDate,
+  parseCheckItem,
+  parseLogItem,
+  parseMinutes,
+  parseTaskItem,
+  type TaskItem,
+} from "./items.ts";
+import { fenceTracker, type Problem, plain, slug, splice, splitNote } from "./text.ts";
 import type { FieldDef, SectionDef, VaultType } from "./type-file.ts";
 import type { DetailBlock, DetailSpec, JsonObject, PhotoValue } from "./view/index.ts";
 import { readProperties } from "./yaml.ts";
@@ -377,6 +385,81 @@ export function setTaskDone(
     const m = /^(\s*(?:[-*+]|\d+[.)])\s+)(\[.\]\s+)?(.*)$/.exec(line);
     return m ? `${m[1]}${box} ${m[3]}` : null;
   });
+}
+
+/**
+ * Give the task at `index` another date, or with null take its line away. Without an index, add one: under
+ * the section's heading, which is put where the type has it when the note has none yet.
+ */
+export function setTaskDue(
+  type: VaultType,
+  text: string,
+  sectionKey: string,
+  what: string,
+  due: string | null,
+  index?: number,
+): EditResult {
+  const order = type.sections.findIndex((s) => s.key === sectionKey && s.type === "tasks");
+  const def = type.sections[order];
+  if (!def || (due === null ? index === undefined : !isIsoDate(due)))
+    return { ok: false, message: "That can only be changed in the note itself." };
+  const { lines, bodyStart } = splitNote(text);
+  const sections = bodySections(lines, bodyStart);
+  const keyOf = (s: BodySection) => (s.heading === null ? undefined : sectionFor(type, s.heading)?.key);
+  const section = sections.find((s) => keyOf(s) === sectionKey);
+  const { items, stray } = section ? listItems(lines, section.from, section.to) : { items: [], stray: null };
+  const before = items.map((i) => parseTaskItem(i.text).item);
+  const raw = text.split(/\r?\n/);
+  const start = (line: number) => raw.slice(0, line).reduce((sum, l) => sum + l.length + 1, 0);
+
+  let next: string;
+  let wanted: TaskItem[];
+  if (index !== undefined) {
+    const item = items[index];
+    if (!item || before[index]?.what !== what) return { ok: false, message: CHANGED };
+    const line = raw[item.line] ?? "";
+    if (due === null) {
+      const last = item.line === raw.length - 1;
+      next = splice(text, start(item.line) - (last ? 1 : 0), line.length + 1, "");
+      wanted = before.filter((_, i) => i !== index);
+    } else {
+      next = splice(text, start(item.line), line.length, dueTask(line, due));
+      wanted = before.map((task, i) => (i === index ? { ...task, due } : task));
+    }
+  } else {
+    const task = `- [ ] ${what} (due ${due})`;
+    /** Puts whole lines before the line at `at`, or after the last one. */
+    const insert = (at: number, added: string[]) =>
+      at < raw.length
+        ? splice(text, start(at), 0, `${added.join("\n")}\n`)
+        : splice(text, start(at) - 1, 0, `\n${added.join("\n")}`);
+    wanted = [...before, { what, done: false, ...(due === null ? {} : { due }) }];
+    if (section) {
+      let at = section.to;
+      while (at > section.from && (lines[at - 1] ?? "").trim() === "") at -= 1;
+      // The box a new note has, still empty, is the one to fill.
+      const blank = /^[-*+]\s+\[ \]\s*$/.test(lines[at - 1] ?? "");
+      next = blank ? splice(text, start(at - 1), (raw[at - 1] ?? "").length, task) : insert(at, [task]);
+    } else {
+      const after = sections.find((s) => type.sections.findIndex(({ key }) => key === keyOf(s)) > order);
+      const at = after?.line ?? (lines.at(-1) === "" ? lines.length - 1 : lines.length);
+      const apart = at > bodyStart && (lines[at - 1] ?? "").trim() !== "";
+      next = insert(at, [...(apart ? [""] : []), `## ${def.heading}`, task, ...(after ? [""] : [])]);
+    }
+  }
+  // A section that is not one plain list, or a block nobody closed: the line would not be read as a task.
+  const read = splitNote(next);
+  const now = bodySections(read.lines, read.bodyStart).find((s) => keyOf(s) === sectionKey);
+  const { items: after, stray: left } = now
+    ? listItems(read.lines, now.from, now.to)
+    : { items: [], stray: null };
+  const same = sameValue(
+    after.map((i) => parseTaskItem(i.text).item),
+    wanted,
+  );
+  return stray === null && left === null && same
+    ? { ok: true, text: next }
+    : { ok: false, message: `Change “${def.heading}” in the note itself: it is written in an unusual way.` };
 }
 
 /** What the views may set in one press: a checkbox, or the rating the person practises with (null: none yet). */

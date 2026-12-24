@@ -8,10 +8,11 @@ import { StatRowBlock } from "./blocks/stat-row.tsx";
 import { CoverBand } from "./cover-band.tsx";
 import { BadgeField } from "./fields/badge.tsx";
 import { PracticeStars } from "./fields/practice.tsx";
+import { ReviewDay } from "./fields/review.tsx";
 import { FollowAlongScope, FollowAlongToggle } from "./follow-along.tsx";
 import type { PatchFieldFn, ViewRecord } from "./types.ts";
 import { type CoverFace, subtitleText } from "./utils/card.ts";
-import { scalarText } from "./utils/format.ts";
+import { scalarText, toFiniteNumber } from "./utils/format.ts";
 
 export interface DetailPageRendererProps {
   data: ViewRecord;
@@ -146,6 +147,16 @@ export function DetailPageRenderer({
                   save={patchField && ((value) => patchField(block.field, value))}
                   size="page"
                 />
+                {block.review ? (
+                  <ReviewDay
+                    spec={block.review}
+                    rating={(toFiniteNumber(getField(data, block.field)) ?? 0) / block.max}
+                    data={data}
+                    save={patchField && ((task, index) => patchField(block.review?.field ?? "", task, index))}
+                    now={now}
+                    timeZone={timeZone}
+                  />
+                ) : null}
               </div>
             ) : (
               <SignalsBlock block={block} data={data} now={now} timeZone={timeZone} />
