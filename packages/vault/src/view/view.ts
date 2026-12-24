@@ -1,4 +1,4 @@
-// ViewConfig: how a type's cards and page look, as data. Made only from a type file (@core/vault), so
+// ViewConfig: how a type's cards and page look, as data. Made only from a type file (../type-file.ts), so
 // it says no more than a type file can.
 
 /** Where a value is in a record: `data.` and the field's key, e.g. "data.cook_time". */

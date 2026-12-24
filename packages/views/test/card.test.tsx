@@ -1,4 +1,4 @@
-import type { CardSpec } from "@core/domain";
+import type { CardSpec } from "@core/vault/view";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";

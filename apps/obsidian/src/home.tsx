@@ -1,4 +1,4 @@
-import type { Highlight } from "@core/domain";
+import type { Highlight } from "@core/vault/view";
 import {
   buttonClass,
   EmptyState,

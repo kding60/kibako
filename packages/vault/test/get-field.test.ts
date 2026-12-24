@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getField } from "../src/index.ts";
+import { getField } from "../src/view/index.ts";
 
 describe("getField", () => {
   const data = { title: "Soup", macros: { calories: 0 }, tags: ["a"], nil: null };

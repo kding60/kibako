@@ -1,4 +1,4 @@
-import { dayPhrase, getField, relativeDays, todayNumber } from "@core/domain";
+import { dayPhrase, getField, relativeDays, todayNumber } from "@core/vault/view";
 import { cn } from "cn";
 import { CheckIcon } from "lucide-react";
 import { useContext, useId, useState, useTransition } from "react";

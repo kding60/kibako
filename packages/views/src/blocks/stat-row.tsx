@@ -1,5 +1,5 @@
-import type { StripBlock } from "@core/domain";
-import { getField } from "@core/domain";
+import type { StripBlock } from "@core/vault/view";
+import { getField } from "@core/vault/view";
 import { cn } from "cn";
 import { RatingField } from "../fields/rating.tsx";
 import { formatNumber, toFiniteNumber } from "../utils/format.ts";

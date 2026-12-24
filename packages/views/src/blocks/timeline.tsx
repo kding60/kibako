@@ -1,4 +1,4 @@
-import { getField, isPlainObject } from "@core/domain";
+import { getField, isPlainObject } from "@core/vault/view";
 import { cn } from "cn";
 import { DateField } from "../fields/date.tsx";
 import { ViewIcon } from "../icons.tsx";

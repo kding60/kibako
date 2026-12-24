@@ -1,5 +1,5 @@
-import type { DetailBlock, SignalClock, StripBlock } from "@core/domain";
-import { evaluateSignalStrip, getField } from "@core/domain";
+import type { DetailBlock, SignalClock, StripBlock } from "@core/vault/view";
+import { evaluateSignalStrip, getField } from "@core/vault/view";
 import type { PatchFieldFn } from "../types.ts";
 import { normalizeChecklist } from "../utils/checklist.ts";
 import { isPresent, toFiniteNumber, toStringList } from "../utils/format.ts";

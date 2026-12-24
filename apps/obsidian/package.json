@@ -10,7 +10,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@core/domain": "workspace:*",
     "@core/vault": "workspace:*",
     "@core/views": "workspace:*",
     "cn": "^0.5.2",

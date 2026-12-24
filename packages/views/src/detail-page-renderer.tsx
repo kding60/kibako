@@ -1,5 +1,5 @@
-import type { DetailBlock, DetailSpec } from "@core/domain";
-import { getField } from "@core/domain";
+import type { DetailBlock, DetailSpec } from "@core/vault/view";
+import { getField } from "@core/vault/view";
 import { cn } from "cn";
 import { useId } from "react";
 import { BlockRenderer, blockHasContent, stripHasContent } from "./blocks/index.tsx";

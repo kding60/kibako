@@ -1,4 +1,4 @@
-import { getField } from "@core/domain";
+import { getField } from "@core/vault/view";
 import { BlockFrame } from "./block-frame.tsx";
 
 export interface ListBlockProps {

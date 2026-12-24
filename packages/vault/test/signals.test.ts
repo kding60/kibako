@@ -9,7 +9,7 @@ import {
   relativeDays,
   type SignalRule,
   todayNumber,
-} from "../src/index.ts";
+} from "../src/view/index.ts";
 
 // Monday 2026-12-07, 10:00 UTC.
 const now = new Date("2026-12-07T10:00:00Z");

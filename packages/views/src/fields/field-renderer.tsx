@@ -1,4 +1,4 @@
-import type { Renderer } from "@core/domain";
+import type { Renderer } from "@core/vault/view";
 import { DateField } from "./date.tsx";
 import { DurationField } from "./duration.tsx";
 import { LinkField } from "./link.tsx";

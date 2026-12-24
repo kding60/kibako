@@ -5,14 +5,14 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./disk": "./cli/disk.ts"
+    "./disk": "./cli/disk.ts",
+    "./view": "./src/view/index.ts"
   },
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@core/domain": "workspace:*",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
   },

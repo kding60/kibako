@@ -1,4 +1,4 @@
-// Dependency direction: domain ← vault, views ← the plugin and the assistant server.
+// Dependency direction: vault/view ← vault, views ← the plugin and the assistant server.
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -9,25 +9,19 @@ type Rule = { dir: string; allow: (pkg: string, spec: string) => boolean; why: s
 const node = (pkg: string) => pkg.startsWith("node:");
 
 const rules: Record<string, Rule> = {
-  "@core/domain": {
-    dir: "packages/domain/src",
-    allow: () => false,
-    why: "domain depends on nothing",
-  },
   "@core/vault": {
     dir: "packages/vault/src",
-    allow: (pkg) => ["@core/domain", "zod", "yaml"].includes(pkg),
+    allow: (pkg) => ["zod", "yaml"].includes(pkg),
     why: "vault turns text into records: no files, Obsidian or UI (cli/ reads the disk)",
   },
   "@core/views": {
     dir: "packages/views/src",
-    allow: (pkg) => ["@core/domain", "react", "cn", "lucide-react"].includes(pkg),
-    why: "the views get plain data and a ViewHost: never the vault, Obsidian or the page around them",
+    allow: (pkg, spec) => spec === "@core/vault/view" || ["react", "cn", "lucide-react"].includes(pkg),
+    why: "the views get plain data and a ViewHost: never the notes, Obsidian or the page around them",
   },
   "@app/obsidian": {
     dir: "apps/obsidian/src",
-    allow: (pkg) =>
-      ["@core/domain", "@core/vault", "@core/views", "obsidian", "react", "react-dom", "cn"].includes(pkg),
+    allow: (pkg) => ["@core/vault", "@core/views", "obsidian", "react", "react-dom", "cn"].includes(pkg),
     why: "the plugin runs on phones too: no node modules, and files only through Obsidian",
   },
   "@app/vault-server": {
@@ -45,6 +39,18 @@ describe.each(Object.entries(rules))("%s imports", (_name, rule) => {
         .map((spec) => `${file} → ${spec}`),
     );
     expect(violations).toEqual([]);
+  });
+});
+
+describe("@core/vault/view", () => {
+  it("imports nothing from outside its folder: the views draw without the code that reads notes", () => {
+    const dir = "packages/vault/src/view";
+    const outside = walk(dir).flatMap((file) =>
+      [...importsOf(file), ...relativeImportsOf(file).filter((target) => !target.startsWith(`${dir}/`))].map(
+        (target) => `${file} → ${target}`,
+      ),
+    );
+    expect(outside).toEqual([]);
   });
 });
 

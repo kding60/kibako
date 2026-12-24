@@ -1,4 +1,4 @@
-import { getField } from "@core/domain";
+import { getField } from "@core/vault/view";
 import { cn } from "cn";
 import { PencilLineIcon } from "lucide-react";
 import { useContext } from "react";

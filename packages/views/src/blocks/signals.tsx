@@ -1,5 +1,5 @@
-import type { SignalRule } from "@core/domain";
-import { evaluateSignalStrip, type Signal } from "@core/domain";
+import type { SignalRule } from "@core/vault/view";
+import { evaluateSignalStrip, type Signal } from "@core/vault/view";
 import { cn } from "cn";
 import { ViewIcon } from "../icons.tsx";
 import { BlockFrame } from "./block-frame.tsx";

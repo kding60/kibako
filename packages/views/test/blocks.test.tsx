@@ -1,4 +1,4 @@
-import type { DetailBlock, SignalRule } from "@core/domain";
+import type { DetailBlock, SignalRule } from "@core/vault/view";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ChecklistBlock } from "../src/blocks/checklist.tsx";

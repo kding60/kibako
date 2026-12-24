@@ -1,5 +1,5 @@
-import type { CardSpec } from "@core/domain";
-import { getField } from "@core/domain";
+import type { CardSpec } from "@core/vault/view";
+import { getField } from "@core/vault/view";
 import { cn } from "cn";
 import { memo } from "react";
 import { CoverBand } from "./cover-band.tsx";

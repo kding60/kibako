@@ -2,7 +2,7 @@
 
 A second brain in an Obsidian vault: typed markdown notes, drawn as cards and pages for people, written by AI assistants through a skill or an MCP server. The notes are the only copy; there is no database or account.
 
-`packages/domain` (pure TS: what a view may say, signals) · `packages/vault` (types, notes, suggestions, every rule on assistant writes; starter types and the skill) · `packages/views` (React cards and pages, `css/views.css`) · `apps/obsidian` (plugin) · `apps/vault-server` (MCP, local and hosted) · `tooling/repo-checks` (architecture/convention checks).
+`packages/vault` (types, notes, suggestions, every rule on assistant writes; `src/view`: what a view may say; starter types and the skill) · `packages/views` (React cards and pages, `css/views.css`) · `apps/obsidian` (plugin) · `apps/vault-server` (MCP, local and hosted) · `tooling/repo-checks` (architecture/convention checks).
 
 `docs/obsidian.md` says how it all behaves for the person. The web app and its database were retired; they are at `git show faf8434:<path>`.
 

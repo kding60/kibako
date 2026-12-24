@@ -1,5 +1,5 @@
-import type { ViewElement } from "@core/domain";
-import { firstSignal, getField } from "@core/domain";
+import type { ViewElement } from "@core/vault/view";
+import { firstSignal, getField } from "@core/vault/view";
 import { cn } from "cn";
 import { useContext, useState } from "react";
 import { BadgeField } from "./fields/badge.tsx";

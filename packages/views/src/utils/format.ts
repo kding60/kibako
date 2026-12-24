@@ -1,5 +1,5 @@
 // Pure formatting helpers shared by field renderers and blocks. No React, no DOM.
-export { formatNumber, isPresent, scalarText, toFiniteNumber, toStringList } from "@core/domain";
+export { formatNumber, isPresent, scalarText, toFiniteNumber, toStringList } from "@core/vault/view";
 
 /** "in_person" → "in person". Display only; never used to write data. */
 export function humanize(value: string): string {

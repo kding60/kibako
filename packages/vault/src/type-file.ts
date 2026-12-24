@@ -1,6 +1,10 @@
 // A type file (`_types/recipe.md`): prose for people and assistants, plus one ```yaml block that says
 // which fields and sections a note of this type has and how its card and page look. The block is turned
 // into a Zod schema that notes are checked against and a ViewConfig that the shared views draw.
+
+import { isMap, LineCounter, parseDocument } from "yaml";
+import * as z from "zod";
+import { firstParagraph, labelOf, type Problem, plain, slug, splitNote } from "./text.ts";
 import {
   type CardSpec,
   COVER_ICONS,
@@ -13,10 +17,7 @@ import {
   type StripBlock,
   type ViewConfig,
   type ViewElement,
-} from "@core/domain";
-import { isMap, LineCounter, parseDocument } from "yaml";
-import * as z from "zod";
-import { firstParagraph, labelOf, type Problem, plain, slug, splitNote } from "./text.ts";
+} from "./view/index.ts";
 
 /** The vault folder that holds the type files. */
 export const TYPES_FOLDER = "_types";

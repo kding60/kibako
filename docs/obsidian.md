@@ -129,5 +129,5 @@ Each write is one commit. Obsidian has to pull to show it and push for the assis
 ## Code
 
 - `packages/vault` turns text into records and holds every rule about what an assistant may write. It has no file or Obsidian access (its `cli/` reads the disk).
-- `packages/views` draws records as cards and pages, for the plugin. `packages/domain` says what a view may contain.
+- `packages/views` draws records as cards and pages, for the plugin. What a view may contain is in `packages/vault/src/view`, the only part of the vault they use.
 - `apps/obsidian` is the plugin, `apps/vault-server` the two assistant servers.

@@ -1,13 +1,14 @@
 // A note of a type: frontmatter + `## Section` lists → the record the renderers draw, and the two
 // small writes the views make (tick a task, flip a checkbox property). Writes touch one line; the
 // rest of the file stays byte for byte as the person wrote it.
-import type { DetailBlock, DetailSpec, JsonObject, PhotoValue } from "@core/domain";
+
 import { isMap, isScalar, LineCounter, parseDocument } from "yaml";
 import { checkValues } from "./check-values.ts";
 import { sameValue } from "./equal.ts";
 import { parseCheckItem, parseLogItem, parseMinutes, parseTaskItem } from "./items.ts";
 import { fenceTracker, type Problem, plain, slug, splitNote } from "./text.ts";
 import type { FieldDef, SectionDef, VaultType } from "./type-file.ts";
+import type { DetailBlock, DetailSpec, JsonObject, PhotoValue } from "./view/index.ts";
 import { readProperties } from "./yaml.ts";
 
 /** The property that makes a note a Kibako note: `kibako: recipe`. */

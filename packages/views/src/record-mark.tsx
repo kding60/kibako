@@ -1,4 +1,4 @@
-import type { CardSpec } from "@core/domain";
+import type { CardSpec } from "@core/vault/view";
 import { cn } from "cn";
 import { CoverIconGlyph } from "./cover-icons.tsx";
 import { Avatar } from "./elements.tsx";
