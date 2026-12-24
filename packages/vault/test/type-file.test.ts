@@ -25,8 +25,6 @@ describe("starter types", () => {
     const { view } = typeOf("person");
     expect(view.collection.sections?.groups[0]?.title).toBe("Things I said I'd do");
     expect(view.collection.sections?.rest).toEqual({ title: "Everyone", letters: true });
-    // A memory aid, not a CRM: no rule anywhere talks about the last time you spoke.
-    expect(JSON.stringify(view)).not.toMatch(/latest_date|older_than/);
   });
 
   it("person puts what is late, due this week or a near birthday on Home, and leaves undated promises off", () => {
@@ -39,6 +37,16 @@ describe("starter types", () => {
   it("says what its notes are in one sentence", () => {
     expect(typeOf("recipe").about).toBe("Dishes you cook or want to try.");
     expect(typeOf("idea", "# Ideas\n\n```yaml\nname: Ideas\nfolder: ideas\n```\n").about).toBe("");
+  });
+});
+
+describe("every starter type", () => {
+  it.each(["article", "memory", "person", "recipe", "shelf"])("%s draws only what its notes hold", (id) => {
+    const type = typeOf(id);
+    const held = new Set(["title", ...type.fields.map((f) => f.key), ...type.sections.map((s) => s.key)]);
+    const drawn = [...JSON.stringify(type.view).matchAll(/"data\.([^"]+)"/g)].map((m) => m[1] ?? "");
+    expect(drawn.length).toBeGreaterThan(0);
+    expect(drawn.filter((key) => !held.has(key))).toEqual([]);
   });
 });
 
@@ -68,14 +76,10 @@ sections:
     expect(typeOf("idea", typeFile("name: Ideas\nfolder: ideas")).view.detail.main).toEqual([]);
   });
 
-  it("merges advanced settings over the generated view", () => {
-    const { view } = typeOf(
-      "thing",
-      typeFile(
-        "name: Things\nfolder: x\nfields:\n  a: text\nadvanced:\n  detail:\n    header: { subtitle: data.a }",
-      ),
-    );
-    expect(view.detail.header.subtitle).toBe("data.a");
+  it("refuses the old `advanced` setting by name", () => {
+    expect(problems("name: T\nfolder: t\nadvanced:\n  detail: {}")).toEqual([
+      '6: type: unknown setting "advanced"',
+    ]);
   });
 });
 
@@ -99,9 +103,14 @@ describe("problems name the line and what to do", () => {
       '9: sections.Notes: "Notes" clashes with the field "notes"',
     ],
     [
-      "bad advanced ref",
-      "name: T\nfolder: t\nadvanced:\n  detail:\n    header: { subtitle: data.zzz }",
-      '"data.zzz" is not one of',
+      "a name that means something to JavaScript",
+      "name: T\nfolder: t\nfields:\n  constructor: text",
+      '7: fields.constructor: "constructor" is reserved',
+    ],
+    [
+      "icon with a capital",
+      "name: T\nfolder: t\nfields:\n  a: { type: number, icon: Map Pin }",
+      "Icon names are lowercase",
     ],
     ["yaml syntax", "name: T\nfolder: [t", "YAML:"],
   ])("%s", (_name, yaml, expected) => {

@@ -11,8 +11,8 @@ const node = (pkg: string) => pkg.startsWith("node:");
 const rules: Record<string, Rule> = {
   "@core/domain": {
     dir: "packages/domain/src",
-    allow: (pkg) => pkg === "zod",
-    why: "domain depends only on zod",
+    allow: () => false,
+    why: "domain depends on nothing",
   },
   "@core/vault": {
     dir: "packages/vault/src",

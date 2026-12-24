@@ -14,8 +14,8 @@ export interface TimelineBlockProps {
     field: string;
     date_key: string;
     title_key: string;
-    body_key?: string;
-    icons?: Record<string, string>;
+    body_key: string;
+    icons: Record<string, string>;
   };
   data: Record<string, unknown>;
 }
@@ -33,7 +33,7 @@ export function timelineEntries(value: unknown, keys: TimelineBlockProps["block"
     if (!isPlainObject(item)) return [];
     const title = item[keys.title_key];
     if (typeof title !== "string" || title.trim() === "") return [];
-    const body = keys.body_key ? item[keys.body_key] : undefined;
+    const body = item[keys.body_key];
     return [
       {
         date: item[keys.date_key],
@@ -62,7 +62,7 @@ export function TimelineBlock({ block, data, level }: TimelineBlockProps) {
       <ol className="relative">
         {entries.map((entry, i) => {
           const last = i === entries.length - 1;
-          const icon = entry.body ? block.icons?.[entry.body] : undefined;
+          const icon = entry.body ? block.icons[entry.body] : undefined;
           return (
             <li
               // biome-ignore lint/suspicious/noArrayIndexKey: the same thing can happen twice in a day
@@ -87,11 +87,7 @@ export function TimelineBlock({ block, data, level }: TimelineBlockProps) {
               </span>
               <div className="min-w-0 pt-1">
                 <p className="flex flex-wrap items-baseline gap-x-2.5 text-sm">
-                  <DateField
-                    value={entry.date}
-                    display={{ format: { dateStyle: "medium" } }}
-                    className="font-semibold"
-                  />
+                  <DateField value={entry.date} className="font-semibold" />
                   {entry.body ? (
                     <span className="text-muted-foreground first-letter:uppercase">
                       {humanize(entry.body)}

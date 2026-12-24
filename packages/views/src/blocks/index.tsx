@@ -1,16 +1,13 @@
-import type { DetailBlock } from "@core/domain";
-import { getField } from "@core/domain";
+import type { DetailBlock, SignalClock, StripBlock } from "@core/domain";
+import { evaluateSignalStrip, getField } from "@core/domain";
 import type { PatchFieldFn } from "../types.ts";
 import { normalizeChecklist } from "../utils/checklist.ts";
 import { isPresent, toFiniteNumber, toStringList } from "../utils/format.ts";
 import { ChecklistBlock } from "./checklist.tsx";
 import { KeyValueBlock } from "./key-value.tsx";
-import { LinksBlock, linkItems } from "./links.tsx";
 import { ListBlock, listItems } from "./list.tsx";
 import { MarkdownBlock } from "./markdown.tsx";
 import { NumberedStepsBlock } from "./numbered-steps.tsx";
-import { SignalsBlock, signalsFor } from "./signals.tsx";
-import { StatRowBlock } from "./stat-row.tsx";
 import { TagListBlock } from "./tag-list.tsx";
 import { TimelineBlock, timelineEntries } from "./timeline.tsx";
 
@@ -18,29 +15,19 @@ import { TimelineBlock, timelineEntries } from "./timeline.tsx";
  * Whether a block has anything to show for this record (the same test each block uses to render
  * nothing). The detail page uses it to collapse a column whose blocks are all empty.
  */
-export function blockHasContent(
-  block: DetailBlock,
-  data: Record<string, unknown>,
-  context: { createdAt?: Date | string; now: Date; timeZone: string },
-): boolean {
+export function blockHasContent(block: DetailBlock, data: Record<string, unknown>): boolean {
   switch (block.type) {
     case "key_value":
       return block.fields.some((f) => isPresent(getField(data, f.field)));
-    case "stat_row":
-      return block.stats.some((s) => toFiniteNumber(getField(data, s.field)) !== undefined);
     case "tag_list":
     case "numbered_steps":
       return toStringList(getField(data, block.field)).length > 0;
     case "list":
-      return listItems(getField(data, block.field), block).length > 0;
+      return listItems(getField(data, block.field)).length > 0;
     case "checklist":
       return normalizeChecklist(getField(data, block.field), block).length > 0;
     case "timeline":
       return timelineEntries(getField(data, block.field), block).length > 0;
-    case "signals":
-      return signalsFor(block, data, context.createdAt, context.now, context.timeZone).length > 0;
-    case "links":
-      return linkItems(block, data).length > 0;
     case "markdown": {
       const value = getField(data, block.field);
       return typeof value === "string" && value.trim() !== "";
@@ -48,35 +35,32 @@ export function blockHasContent(
   }
 }
 
+/** The same for the band under the title. */
+export function stripHasContent(
+  block: StripBlock,
+  data: Record<string, unknown>,
+  clock: SignalClock,
+): boolean {
+  return block.type === "stat_row"
+    ? block.stats.some((s) => toFiniteNumber(getField(data, s.field)) !== undefined)
+    : evaluateSignalStrip(block.rules, { data }, clock).length > 0;
+}
+
 export interface BlockRendererProps {
   block: DetailBlock;
   data: Record<string, unknown>;
   patchField?: PatchFieldFn;
   now: Date;
-  /** The viewer's IANA zone ("today" for signals, due dates and the timeline). */
+  /** The viewer's IANA zone ("today" for due dates). */
   timeZone: string;
-  createdAt?: Date | string;
   /** Heading level for the block's title (3 under a titled sidebar). */
   level?: 2 | 3;
-  /** A stat row laid out for the detail page's strip (compact, inline). */
-  inStrip?: boolean;
 }
 
-export function BlockRenderer({
-  block,
-  data,
-  patchField,
-  now,
-  timeZone,
-  createdAt,
-  level,
-  inStrip,
-}: BlockRendererProps) {
+export function BlockRenderer({ block, data, patchField, now, timeZone, level }: BlockRendererProps) {
   switch (block.type) {
     case "key_value":
-      return <KeyValueBlock block={block} data={data} level={level} now={now} />;
-    case "stat_row":
-      return <StatRowBlock block={block} data={data} level={level} variant={inStrip ? "strip" : undefined} />;
+      return <KeyValueBlock block={block} data={data} level={level} />;
     case "tag_list":
       return <TagListBlock block={block} data={data} level={level} />;
     case "checklist":
@@ -98,18 +82,5 @@ export function BlockRenderer({
       return <TimelineBlock block={block} data={data} level={level} />;
     case "markdown":
       return <MarkdownBlock block={block} data={data} level={level} />;
-    case "signals":
-      return (
-        <SignalsBlock
-          block={block}
-          data={data}
-          level={level}
-          createdAt={createdAt}
-          now={now}
-          timeZone={timeZone}
-        />
-      );
-    case "links":
-      return <LinksBlock block={block} data={data} level={level} />;
   }
 }

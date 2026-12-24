@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from "vitest";
 import { ChecklistBlock } from "../src/blocks/checklist.tsx";
 import { BlockRenderer, blockHasContent } from "../src/blocks/index.tsx";
 import { KeyValueBlock } from "../src/blocks/key-value.tsx";
-import { linkItems } from "../src/blocks/links.tsx";
 import { ListBlock } from "../src/blocks/list.tsx";
 import { MarkdownBlock } from "../src/blocks/markdown.tsx";
 import { NumberedStepsBlock } from "../src/blocks/numbered-steps.tsx";
@@ -17,46 +16,13 @@ import { ViewHostContext } from "../src/host.ts";
 const now = new Date("2026-12-06T12:00:00Z");
 const today = { now, timeZone: "UTC" };
 
-describe("links", () => {
-  const items = [
-    { field: "data.mail", kind: "email" },
-    { field: "data.phone", kind: "phone" },
-    { field: "data.links", kind: "url", url_key: "url", label_key: "label" },
-  ] as const;
-  const of = (data: Record<string, unknown>) => linkItems({ items }, data).map((l) => [l.href, l.text]);
-
-  it("an address, a number as dialled, and a web link by its label", () => {
-    expect(
-      of({
-        mail: "a@b.example",
-        phone: "+44 (0)20 7946-0000",
-        links: [{ url: "https://www.c.example/x", label: "Her page" }],
-      }),
-    ).toEqual([
-      ["mailto:a@b.example", "a@b.example"],
-      ["tel:+4402079460000", "+44 (0)20 7946-0000"],
-      ["https://www.c.example/x", "Her page"],
-    ]);
-  });
-
-  it("leaves out anything that would do more than it says", () => {
-    expect(
-      of({
-        mail: ["a@b.example?bcc=x@y.example", "a@b.example,c@d.example?body=x"],
-        phone: "ask me",
-        links: [{ url: "javascript:alert(1)" }, { url: "mailto:a@b.example" }, "https://c.example"],
-      }),
-    ).toEqual([]);
-  });
-});
-
 describe("key_value", () => {
   const block = {
     title: "Details",
     fields: [
       { field: "data.company", label: "Company" },
       { field: "data.birthday", label: "Birthday", renderer: "date" as const },
-      { field: "data.missing_thing" },
+      { field: "data.missing_thing", label: "Missing thing" },
     ],
   };
   it("renders label/value pairs with renderers and leaves out fields the record does not hold", () => {
@@ -72,21 +38,6 @@ describe("key_value", () => {
     );
     expect(container).toBeEmptyDOMElement();
   });
-  it("labels a row by another field's value when the view says so", () => {
-    const withWhom = {
-      fields: [
-        {
-          field: "data.with",
-          label: "With",
-          labels_by: { field: "data.kind", labels: { book: "Read with", game: "Played with" } },
-        },
-      ],
-    };
-    const { rerender } = render(<KeyValueBlock block={withWhom} data={{ kind: "game", with: ["Lukas"] }} />);
-    expect(screen.getByText("Played with").nextSibling).toHaveTextContent("Lukas");
-    rerender(<KeyValueBlock block={withWhom} data={{ kind: "film", with: ["Lukas"] }} />);
-    expect(screen.getByText("With")).toBeInTheDocument();
-  });
 });
 
 describe("stat_row", () => {
@@ -94,7 +45,6 @@ describe("stat_row", () => {
     render(
       <StatRowBlock
         block={{
-          title: "Per serving",
           stats: [
             { label: "Calories", field: "data.macros.calories", unit: "kcal" },
             { label: "Fat", field: "data.macros.fat_g", unit: "g" },
@@ -111,7 +61,6 @@ describe("stat_row", () => {
       <StatRowBlock
         block={{ stats: [{ label: "Your rating", field: "data.rating", renderer: "rating" }] }}
         data={{ rating: 4 }}
-        variant="strip"
       />,
     );
     expect(screen.getByRole("img", { name: "4 out of 5" })).toBeInTheDocument();
@@ -167,29 +116,22 @@ describe("list", () => {
     expect(region).toHaveTextContent("Ship less often.");
   });
 
-  it("sets quotes as blockquotes with their note as a caption", () => {
+  it("sets quotes as blockquotes", () => {
     const { container } = render(
       <ListBlock
-        block={{ title: "Quotes", field: "data.quotes", label_key: "text", note_key: "note", style: "quote" }}
-        data={{
-          quotes: [
-            { text: "A changelog nobody reads is a diary.", note: "Ha." },
-            { text: "Plain." },
-            { note: "x" },
-          ],
-        }}
+        block={{ title: "Quotes", field: "data.quotes", style: "quote" }}
+        data={{ quotes: ["A changelog nobody reads is a diary.", "Plain."] }}
       />,
     );
     expect(container.querySelectorAll("blockquote")).toHaveLength(2);
-    expect(container.querySelector("figcaption")).toHaveTextContent("Ha.");
   });
 
   it("renders nothing, and counts as empty, when no item has text", () => {
     const block = { type: "list" as const, field: "data.points" };
     const { container } = render(<ListBlock block={block} data={{ points: [] }} />);
     expect(container).toBeEmptyDOMElement();
-    expect(blockHasContent(block, { points: [""] }, today)).toBe(false);
-    expect(blockHasContent(block, { points: ["One"] }, today)).toBe(true);
+    expect(blockHasContent(block, { points: [""] })).toBe(false);
+    expect(blockHasContent(block, { points: ["One"] })).toBe(true);
   });
 
   it("renders only the items' text (no stray source text)", () => {
@@ -207,6 +149,7 @@ describe("timeline", () => {
     date_key: "date",
     title_key: "summary",
     body_key: "channel",
+    icons: { call: "phone" },
   };
   it("sorts entries newest first; undated last; skips untitled", () => {
     const entries = timelineEntries(
@@ -238,7 +181,7 @@ describe("timeline", () => {
   it("shows the channel's icon from the block's icon map, and nothing for unmapped values", () => {
     const { container } = render(
       <TimelineBlock
-        block={{ ...block, icons: { call: "phone" } }}
+        block={block}
         data={{
           touchpoints: [
             { date: "2026-11-20", summary: "Called", channel: "call" },
@@ -252,36 +195,29 @@ describe("timeline", () => {
 });
 
 describe("signals block (detail strip)", () => {
+  const birthday = { when: "upcoming", field: "data.birthday", label: "Birthday {relative}" } as const;
+  const task = {
+    when: "open_item",
+    field: "data.todo",
+    label_key: "what",
+    date_key: "due",
+    done_key: "done",
+  } as const;
   const rules: SignalRule[] = [
-    {
-      when: "upcoming",
-      field: "data.birthday",
-      within_days: 30,
-      annual: true,
-      label: "Birthday {relative}",
-      tone: "accent",
-    },
-    {
-      when: "upcoming",
-      field: "data.birthday",
-      within_days: 366,
-      annual: true,
-      label: "Birthday {relative}",
-    },
-    { when: "older_than", field: "data.last", days: 60, label: "Last spoke {relative}", tone: "warn" },
-    { when: "present", field: "data.last", label: "Last spoke {relative}" },
-    { when: "count_at_least", field: "data.gifts", min: 1, label: "{count} gift ideas" },
+    { ...task, due: "overdue", label: "{value} · was due {relative}", tone: "warn" },
+    { ...task, due: "undated", label: "{value}" },
+    { ...birthday, within_days: 30 },
   ];
   it("shows every matching fact, at most one per field (the first rule in order)", () => {
     render(
       <SignalsBlock
         block={{ rules }}
-        data={{ birthday: "--12-16", last: "2026-07-01", gifts: ["a", "b"] }}
+        data={{ birthday: "--12-16", todo: [{ what: "Call", due: "2026-12-04" }, { what: "Write" }] }}
         {...today}
       />,
     );
     const items = screen.getAllByRole("listitem").map((li) => li.textContent);
-    expect(items).toEqual(["Birthday in 10 days", "Last spoke 5 months ago", "2 gift ideas"]);
+    expect(items).toEqual(["Call · was due 2 days ago", "Birthday in 10 days"]);
   });
   it("renders nothing when no rule matches", () => {
     const { container } = render(<SignalsBlock block={{ rules }} data={{}} {...today} />);
@@ -338,7 +274,7 @@ describe("checklist", () => {
     render(
       <ChecklistBlock
         {...today}
-        block={{ field: "data.items" }}
+        block={{ field: "data.items", label_key: "item" }}
         data={{ items: ["one", "two"] }}
         patchField={patch}
       />,
@@ -433,7 +369,7 @@ describe("checklist", () => {
     );
     expect(screen.getAllByRole("checkbox")).toHaveLength(1);
     const { container } = render(
-      <ChecklistBlock {...today} block={{ field: "data.g" }} data={{ g: "nope" }} />,
+      <ChecklistBlock {...today} block={{ field: "data.g", label_key: "item" }} data={{ g: "nope" }} />,
     );
     expect(container).toBeEmptyDOMElement();
   });
@@ -441,8 +377,7 @@ describe("checklist", () => {
 
 describe("BlockRenderer missing-field resilience", () => {
   const blocks: DetailBlock[] = [
-    { type: "key_value", fields: [{ field: "data.a" }] },
-    { type: "stat_row", stats: [{ label: "A", field: "data.a" }] },
+    { type: "key_value", fields: [{ field: "data.a", label: "A" }] },
     { type: "tag_list", field: "data.a" },
     {
       type: "checklist",
@@ -453,7 +388,7 @@ describe("BlockRenderer missing-field resilience", () => {
       quantity_key: "q",
     },
     { type: "numbered_steps", field: "data.a" },
-    { type: "timeline", field: "data.a", date_key: "d", title_key: "t" },
+    { type: "timeline", field: "data.a", date_key: "d", title_key: "t", body_key: "b", icons: {} },
     { type: "markdown", field: "data.a" },
   ];
   const datas: Record<string, unknown>[] = [
@@ -468,19 +403,13 @@ describe("BlockRenderer missing-field resilience", () => {
     for (const data of datas)
       expect(() => render(<BlockRenderer {...today} block={block} data={data} />)).not.toThrow();
   });
-  it("unknown block types render nothing", () => {
+  it("key_value with no data renders nothing, like the other blocks", () => {
     const { container } = render(
       <BlockRenderer
         {...today}
-        block={{ type: "nope" } as unknown as Parameters<typeof BlockRenderer>[0]["block"]}
+        block={{ type: "key_value", fields: [{ field: "data.a", label: "A" }] }}
         data={{}}
       />,
-    );
-    expect(container).toBeEmptyDOMElement();
-  });
-  it("key_value with no data renders nothing, like the other blocks", () => {
-    const { container } = render(
-      <BlockRenderer {...today} block={{ type: "key_value", fields: [{ field: "data.a" }] }} data={{}} />,
     );
     expect(container).toBeEmptyDOMElement();
   });

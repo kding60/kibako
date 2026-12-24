@@ -5,7 +5,7 @@ import { memo } from "react";
 import { CoverBand } from "./cover-band.tsx";
 import { ElementList, ElementRenderer } from "./elements.tsx";
 import type { ViewActions, ViewRecord } from "./types.ts";
-import { capitalizesSubtitle, coverFace, subtitleParts } from "./utils/card.ts";
+import { coverFace, subtitleParts } from "./utils/card.ts";
 import { scalarText } from "./utils/format.ts";
 
 export interface CardRendererProps {
@@ -39,7 +39,6 @@ export const CardRenderer = memo(function CardRenderer({
   const cover = config.cover;
   const href = actions.detailHref(record);
   const shared = { record, actions, now, timeZone };
-  const hasFooter = (config.footer?.left?.length ?? 0) + (config.footer?.right?.length ?? 0) > 0;
 
   return (
     <article
@@ -93,12 +92,7 @@ export const CardRenderer = memo(function CardRenderer({
               {/* The separator's leading space ends the first span (a line-end space takes no width), so
                       the text still reads "VP Engineering at Acme" while a truncated part's ellipsis is not
                       followed by a doubled gap; the padding stands in for that space. */}
-              <span
-                className={cn(
-                  "min-w-0 truncate",
-                  capitalizesSubtitle(config.header.subtitle) && "first-letter:uppercase",
-                )}
-              >
+              <span className="min-w-0 truncate first-letter:uppercase">
                 {subtitle.length > 1
                   ? `${subtitle.slice(0, -1).join(separator)}${leadingSpace(separator)}`
                   : subtitle[0]}
@@ -137,25 +131,6 @@ export const CardRenderer = memo(function CardRenderer({
       ) : (
         <div className="pb-3.5" />
       )}
-      {hasFooter ? (
-        <footer className="mt-auto flex items-center justify-between gap-2 border-border border-t border-dashed px-4 py-1.5">
-          <ElementList
-            elements={config.footer?.left}
-            record={record}
-            actions={actions}
-            now={now}
-            timeZone={timeZone}
-          />
-          <ElementList
-            elements={config.footer?.right}
-            record={record}
-            actions={actions}
-            now={now}
-            timeZone={timeZone}
-            className="-mr-2 ml-auto"
-          />
-        </footer>
-      ) : null}
     </article>
   );
 });

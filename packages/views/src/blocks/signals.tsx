@@ -5,42 +5,27 @@ import { ViewIcon } from "../icons.tsx";
 import { BlockFrame } from "./block-frame.tsx";
 
 export interface SignalsBlockProps {
-  /** Heading level of the block title: 3 inside a titled sidebar. */
-  level?: 2 | 3;
-  block: { title?: string; rules: readonly SignalRule[] };
+  block: { rules: readonly SignalRule[] };
   data: Record<string, unknown>;
-  createdAt?: Date | string;
   now: Date;
   timeZone: string;
 }
 
 const TONE: Record<Signal["tone"], { text: string; disc: string }> = {
-  accent: { text: "text-primary", disc: "bg-primary/12 text-primary" },
-  // Amber: an overdue follow-up is something waiting on the person.
+  // Amber: an overdue task is something waiting on the person.
   warn: { text: "text-pending-foreground", disc: "bg-pending-surface text-pending-foreground" },
   neutral: { text: "text-foreground", disc: "bg-foreground/7 text-muted-foreground" },
 };
 
-export function signalsFor(
-  block: SignalsBlockProps["block"],
-  data: Record<string, unknown>,
-  createdAt: Date | string | undefined,
-  now: Date,
-  timeZone: string,
-) {
-  return evaluateSignalStrip(block.rules, { data, createdAt }, { now, timeZone });
-}
-
 /**
- * "Why now" lines: a follow-up due, a birthday coming up, the last contact
- * on record, gifts to buy.
+ * "Why now" lines: a promise due, a birthday coming up.
  * Every icon is paired with its sentence; colour adds emphasis, never meaning on its own.
  */
-export function SignalsBlock({ block, data, level, createdAt, now, timeZone }: SignalsBlockProps) {
-  const signals = signalsFor(block, data, createdAt, now, timeZone);
+export function SignalsBlock({ block, data, now, timeZone }: SignalsBlockProps) {
+  const signals = evaluateSignalStrip(block.rules, { data }, { now, timeZone });
   if (signals.length === 0) return null;
   return (
-    <BlockFrame level={level} title={block.title}>
+    <BlockFrame>
       <ul className="flex flex-wrap gap-x-9 gap-y-3">
         {signals.map((s) => (
           <li

@@ -13,4 +13,3 @@ export { RecordMark } from "./record-mark.tsx";
 export { SectionedCardsView } from "./sectioned-cards-view.tsx";
 export type { PatchFieldFn, PatchResult, ViewActions, ViewRecord } from "./types.ts";
 export { coverFace } from "./utils/card.ts";
-export { SAFE_LINK_REL, safeHref } from "./utils/links.ts";

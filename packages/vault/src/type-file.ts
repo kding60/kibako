@@ -3,13 +3,14 @@
 // into a Zod schema that notes are checked against and a ViewConfig that the shared views draw.
 import {
   type CardSpec,
+  COVER_ICONS,
   type DetailBlock,
+  type Fact,
   type FieldDisplay,
-  lintView,
   parseDay,
-  resolveViewConfig,
   type SectionsSpec,
   type SignalRule,
+  type StripBlock,
   type ViewConfig,
   type ViewElement,
 } from "@core/domain";
@@ -28,6 +29,7 @@ export function typeIdAt(path: string): string | null {
 const KEY = /^[a-z][a-z0-9_]*$/;
 const keySchema = z.string().regex(KEY, "Use lowercase letters, numbers and underscores, e.g. cook_time");
 const labelSchema = z.string().trim().min(1).max(60);
+const iconSchema = z.string().regex(/^[a-z][a-z0-9-]*$/, 'Icon names are lowercase, e.g. "map-pin"');
 
 export const FIELD_KINDS = [
   "text",
@@ -49,7 +51,7 @@ const fieldObject = z.strictObject({
   type: z.enum(FIELD_KINDS),
   label: labelSchema.optional(),
   /** Icon on the card's fact row, e.g. "map-pin". */
-  icon: z.string().optional(),
+  icon: iconSchema.optional(),
   /** Shown after a number, e.g. "kcal". */
   unit: z.string().min(1).max(20).optional(),
   /** Highest rating (default 5). */
@@ -83,10 +85,8 @@ const sectionObject = z.strictObject({
 
 const showSchema = z.union([
   keySchema,
-  z.strictObject({ sum: z.array(keySchema).min(2).max(4), label: labelSchema, icon: z.string().optional() }),
+  z.strictObject({ sum: z.array(keySchema).min(2).max(4), label: labelSchema, icon: iconSchema.optional() }),
 ]);
-
-const COVER_ICONS = ["noodles", "bowl", "salad", "cake", "wrap", "pan", "fish", "dish"] as const;
 
 export const typeFileSchema = z.strictObject({
   /** The collection, e.g. "Recipes". */
@@ -140,8 +140,6 @@ export const typeFileSchema = z.strictObject({
       title: labelSchema.optional(),
     })
     .default({ style: "cards" }),
-  /** Any part of the full view config, merged over the generated one. */
-  advanced: z.record(z.string(), z.unknown()).optional(),
 });
 
 export type FieldDef = z.infer<typeof fieldObject> & { key: string; label: string };
@@ -160,15 +158,15 @@ export interface VaultType {
   sections: SectionDef[];
   /** What a note's values must be. */
   schema: z.ZodObject;
-  /** The generated view with `advanced` merged in. */
+  /** How its cards and pages look. */
   view: ViewConfig;
 }
 
 export type TypeResult = { type: VaultType | null; problems: Problem[] };
 
 const ref = (key: string) => `data.${key}`;
-/** Keys the note format itself uses. */
-const RESERVED = new Set(["title", "kibako"]);
+/** Keys the note format itself uses, and two that reach Object.prototype. */
+const RESERVED = new Set(["title", "kibako", "constructor", "prototype"]);
 
 export const isoOrYearly = z
   .string()
@@ -232,7 +230,7 @@ function display(f: FieldDef): FieldDisplay {
   const base = { field: ref(f.key), label: f.label };
   switch (f.type) {
     case "rating":
-      return { ...base, renderer: "rating", format: { max: f.max ?? 5 } };
+      return { ...base, renderer: "rating", max: f.max ?? 5 };
     case "minutes":
       return { ...base, renderer: "duration" };
     case "date":
@@ -319,7 +317,6 @@ function signalRules(
         when: "upcoming",
         field: ref(f.key),
         within_days: 14,
-        annual: true,
         label: `${f.label} {day}`,
         icon: f.icon ?? "cake",
       }),
@@ -363,7 +360,7 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
       )
       .slice(0, 4)
       .map((f) => f.key);
-  const facts: Extract<ViewElement, { type: "facts" }>["items"] = [];
+  const facts: Fact[] = [];
   const badgeLists: ViewElement[] = [];
   for (const item of show) {
     if (typeof item === "object") {
@@ -383,19 +380,10 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
       continue;
     }
     const icon = f.icon ?? (f.type === "minutes" ? "clock" : f.type === "date" ? "calendar" : undefined);
-    const { field: _field, label, renderer, ...rest } = display(f);
-    facts.push({
-      label: label ?? f.label,
-      field: ref(f.key),
-      ...(icon ? { icon } : {}),
-      // Plain numbers and text use the fact row's own formatting.
-      ...(renderer && renderer !== "number" ? { renderer } : {}),
-      ...rest,
-    });
+    facts.push({ ...display(f), ...(icon ? { icon } : {}) });
   }
 
   const cards: CardSpec = {
-    type: "card",
     ...(coverSpec
       ? {
           cover: {
@@ -403,7 +391,7 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
             ...(coverSpec.tint ? { tint_field: ref(coverSpec.tint) } : {}),
             ...(coverSpec.label ? { label_field: ref(coverSpec.label) } : {}),
             ...(coverSpec.image ? { photo_field: ref(coverSpec.image) } : {}),
-            ...(coverSpec.icon ? { icon: { fallback: coverSpec.icon } } : {}),
+            ...(coverSpec.icon ? { icon: coverSpec.icon } : {}),
           },
         }
       : {}),
@@ -415,10 +403,10 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
         ? {
             right: [
               {
-                type: "button",
-                icon: byKey.get(card.bookmark)?.pin ? "pin" : "bookmark",
+                type: "toggle",
+                field: ref(card.bookmark),
                 label: byKey.get(card.bookmark)?.label ?? "Bookmark",
-                action: { type: "patch_field", field: ref(card.bookmark), toggle: true },
+                icon: byKey.get(card.bookmark)?.pin ? "pin" : "bookmark",
               } as const,
             ],
           }
@@ -426,9 +414,9 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
     },
     body: [
       ...(facts.length > 0 ? [{ type: "facts", items: facts } as const] : []),
-      ...(card.excerpt ? [{ type: "excerpt", field: ref(slug(card.excerpt)), lines: 3 } as const] : []),
+      ...(card.excerpt ? [{ type: "excerpt", field: ref(slug(card.excerpt)) } as const] : []),
       ...badgeLists,
-      ...(signals.all.length > 0 ? [{ type: "signal", rules: signals.all.slice(0, 12) } as const] : []),
+      ...(signals.all.length > 0 ? [{ type: "signal", rules: signals.all } as const] : []),
     ],
   };
 
@@ -476,7 +464,7 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
   for (const s of sections) if (!sideSections.has(s.key)) main.push(sectionBlock(s));
   for (const f of fields) if (!placed.has(f.key) && f.type !== "image") addField(f, side);
 
-  const strip = [
+  const strip: StripBlock[] = [
     ...(stats.length > 0
       ? [
           {
@@ -494,7 +482,7 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
           },
         ]
       : []),
-    ...(signals.all.length > 0 ? [{ type: "signals" as const, rules: signals.all.slice(0, 12) }] : []),
+    ...(signals.all.length > 0 ? [{ type: "signals" as const, rules: signals.all }] : []),
   ];
 
   const twoColumn = side.length > 0 && main.length > 0;
@@ -514,7 +502,7 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
           groups: [
             {
               title: sections.find((s) => s.type === "tasks" && s.remind)?.heading ?? "Coming up",
-              rules: signals.tasks.length > 0 ? signals.tasks.slice(0, 6) : signals.all.slice(0, 6),
+              rules: signals.tasks.length > 0 ? signals.tasks : signals.all,
             },
           ],
           rest: { title: collection.title ?? `All ${file.name.toLowerCase()}`, letters: true },
@@ -526,7 +514,7 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
       cards,
       // Groups need at least one rule; a type with nothing to remind about is a plain A to Z list.
       ...(sectionsSpec?.groups[0]?.rules.length ? { sections: sectionsSpec } : {}),
-      ...(signals.soon.length > 0 ? { highlights: { rules: signals.soon.slice(0, 12) } } : {}),
+      ...(signals.soon.length > 0 ? { highlights: { rules: signals.soon } } : {}),
     },
     detail: {
       header: {
@@ -535,7 +523,6 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
         ...(badges.length > 0 ? { badges: badges.map(ref) } : {}),
       },
       ...(strip.length > 0 ? { strip } : {}),
-      layout: twoColumn ? "two_column" : "one_column",
       main: twoColumn ? main : [...main, ...side],
       ...(twoColumn ? { sidebar: side } : {}),
       ...(twoColumn && page.side_first ? { sidebar_position: "start" as const } : {}),
@@ -710,29 +697,6 @@ export function parseTypeFile(id: string, text: string): TypeResult {
   for (const f of fields) shape[f.key] = f.required ? fieldSchema(f) : fieldSchema(f).optional();
   for (const s of sections) shape[s.key] = s.required ? sectionSchema(s) : sectionSchema(s).optional();
 
-  const { view, errors } = resolveViewConfig(buildView(file, fields, sections), file.advanced);
-  if (errors.length > 0) {
-    return {
-      type: null,
-      problems: errors.map((e) => ({
-        line: lineAt(["advanced", ...e.path.split("/").slice(1)]),
-        message: `advanced${e.path.replaceAll("/", ".")}: ${e.message}`,
-        severity: "error" as const,
-      })),
-    };
-  }
-  const schema = z.strictObject(shape);
-  const unfit = lintView(schema, view);
-  if (unfit.length > 0) {
-    return {
-      type: null,
-      problems: unfit.map((i) => ({
-        line: lineAt(["advanced"]),
-        message: `${i.path}: ${i.message}`,
-        severity: "error" as const,
-      })),
-    };
-  }
   return {
     type: {
       id,
@@ -743,8 +707,8 @@ export function parseTypeFile(id: string, text: string): TypeResult {
       icon: file.icon ?? "file-text",
       fields,
       sections,
-      schema,
-      view,
+      schema: z.strictObject(shape),
+      view: buildView(file, fields, sections),
     },
     problems: [],
   };

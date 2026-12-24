@@ -2,12 +2,14 @@ import type { DetailBlock, DetailSpec } from "@core/domain";
 import { getField } from "@core/domain";
 import { cn } from "cn";
 import { useId } from "react";
-import { BlockRenderer, blockHasContent } from "./blocks/index.tsx";
+import { BlockRenderer, blockHasContent, stripHasContent } from "./blocks/index.tsx";
+import { SignalsBlock } from "./blocks/signals.tsx";
+import { StatRowBlock } from "./blocks/stat-row.tsx";
 import { CoverBand } from "./cover-band.tsx";
 import { BadgeField } from "./fields/badge.tsx";
 import { FollowAlongScope, FollowAlongToggle } from "./follow-along.tsx";
 import type { PatchFieldFn, ViewRecord } from "./types.ts";
-import { type CoverFace, capitalizesSubtitle, subtitleText } from "./utils/card.ts";
+import { type CoverFace, subtitleText } from "./utils/card.ts";
 import { scalarText } from "./utils/format.ts";
 
 export interface DetailPageRendererProps {
@@ -55,17 +57,15 @@ export function DetailPageRenderer({
   const data = record.data;
   const title = scalarText(getField(data, config.header.title)) ?? record.title ?? "Untitled";
   const subtitle = subtitleText(data, config.header.subtitle);
-  const capitalize = capitalizesSubtitle(config.header.subtitle);
   const badges = (config.header.badges ?? []).map((ref) => ({ ref, value: getField(data, ref) }));
   const hasBadges = badges.some((b) => b.value !== undefined);
-  const context = { createdAt: record.createdAt, now, timeZone };
   // Blocks with nothing to show for this record are dropped up front, so a column that would be
   // empty collapses instead of leaving a blank half (or a lone divider) on the page.
   const keep = (list: readonly DetailBlock[] | undefined) =>
-    (list ?? []).filter((b) => blockHasContent(b, data, context));
-  const strip = keep(config.strip);
+    (list ?? []).filter((b) => blockHasContent(b, data));
+  const strip = (config.strip ?? []).filter((b) => stripHasContent(b, data, { now, timeZone }));
   const main = keep(config.main);
-  const sidebar = config.layout === "two_column" ? keep(config.sidebar) : [];
+  const sidebar = keep(config.sidebar);
   const twoColumn = main.length > 0 && sidebar.length > 0;
   const leads = config.sidebar_position === "start";
   // A main column of prose only (markdown, ruled lists) is capped at the reading measure (62ch of
@@ -79,7 +79,7 @@ export function DetailPageRenderer({
   const mainNotes = main.filter(isNote);
   const mainRest = main.filter((b) => !isNote(b));
   const notesInMargin = twoColumn && leads && mainNotes.length > 0 && mainRest.length > 0;
-  const blocks = (list: readonly DetailBlock[], level?: 2 | 3, inStrip?: boolean) =>
+  const blocks = (list: readonly DetailBlock[], level?: 2 | 3) =>
     list.map((block, i) => (
       <BlockRenderer
         // biome-ignore lint/suspicious/noArrayIndexKey: blocks are positional config
@@ -89,9 +89,7 @@ export function DetailPageRenderer({
         patchField={patchField}
         now={now}
         timeZone={timeZone}
-        createdAt={record.createdAt}
         level={level}
-        inStrip={inStrip}
       />
     ));
 
@@ -137,7 +135,11 @@ export function DetailPageRenderer({
                 "@min-[40rem]:border-rule @min-[40rem]:border-l @min-[40rem]:pl-10",
             )}
           >
-            {blocks([block], undefined, true)}
+            {block.type === "stat_row" ? (
+              <StatRowBlock block={block} data={data} />
+            ) : (
+              <SignalsBlock block={block} data={data} now={now} timeZone={timeZone} />
+            )}
           </div>
         ))}
         {followLabel ? (
@@ -150,7 +152,7 @@ export function DetailPageRenderer({
 
   const coverSubtitle =
     cover && subtitle && subtitle.toLowerCase() !== cover.label?.toLowerCase() ? (
-      <p className={cn("t-lead mt-2", capitalize && "first-letter:uppercase")}>{subtitle}</p>
+      <p className="t-lead mt-2 first-letter:uppercase">{subtitle}</p>
     ) : null;
   const face = cover ? (
     // From md the 3:2 photo sits beside the title and chips, like a cookbook spread. The numbers strip
@@ -180,9 +182,7 @@ export function DetailPageRenderer({
       {leading ? <div className="shrink-0">{leading}</div> : null}
       <div className="min-w-0 flex-1">
         <h1 className="t-page break-words">{title}</h1>
-        {subtitle ? (
-          <p className={cn("t-lead mt-1.5", capitalize && "first-letter:uppercase")}>{subtitle}</p>
-        ) : null}
+        {subtitle ? <p className="t-lead mt-1.5 first-letter:uppercase">{subtitle}</p> : null}
         {chips}
       </div>
     </header>

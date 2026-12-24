@@ -29,7 +29,7 @@ export function RatingField({
 }: FieldProps & { starClassName?: string }) {
   const n = toFiniteNumber(value);
   if (n === undefined) return null;
-  const max = Math.min(display?.format?.max ?? 5, 10);
+  const max = Math.min(display?.max ?? 5, 10);
   const filled = Math.max(0, Math.min(max, Math.round(n)));
   return (
     <span

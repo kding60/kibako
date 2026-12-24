@@ -6,7 +6,6 @@ export interface ViewRecord {
   type: string;
   title?: string;
   data: Record<string, unknown>;
-  createdAt?: Date | string;
 }
 
 export type PatchResult = { ok: true } | { ok: false; message: string };

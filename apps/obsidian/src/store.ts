@@ -220,7 +220,6 @@ export class Store {
         type: id,
         title: parsed.title,
         data: parsed.data,
-        createdAt: new Date(file.stat.ctime),
       },
     };
     this.cache.set(file.path, { mtime, note });
