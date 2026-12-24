@@ -43,6 +43,8 @@ it("checks only the notes it is given, and says when one is not a Kibako note", 
   expect(checkVault(vault, ["cooking/Good.md"]).errors).toBe(0);
   expect(checkVault(vault, ["Good.md"], join(vault, "cooking")).errors).toBe(0);
   expect(checkVault(vault, ["daily/2026-12-23.md"]).lines[0]).toContain('add "kibako: <type>"');
+  // On a disk that takes any case for the same file, the note is checked; elsewhere there is no such file.
+  expect(checkVault(vault, ["cooking/bad.md"]).errors).toBe(1);
   expect(checkVault(vault, ["nope.md"]).lines[0]).toBe("nope.md:1  There is no such file in the vault");
   expect(checkVault(vault, ["../../etc/hosts"]).errors).toBe(1);
 });
@@ -66,4 +68,28 @@ it("reports a broken type once, and points its notes at it", () => {
 
 it("finds the vault from a folder inside it", () => {
   expect(findVault(join(vault, "daily"))).toBe(vault);
+});
+
+it("finds a photo by its name, by its folder and name, or beside the note, as the site and servers do", () => {
+  write("attachments/pies/Apple.jpg", "");
+  for (const photo of [
+    "apple.jpg",
+    "pies/apple.jpg",
+    "attachments/pies/Apple.jpg",
+    "https://a.example/x.jpg",
+  ]) {
+    write("cooking/Pie.md", recipe(`photo: "[[${photo}]]"\n`));
+    expect([photo, checkVault(vault).errors]).toEqual([photo, 0]);
+  }
+  write("cooking/Pie.md", recipe('photo: "[[ies/apple.jpg]]"\n'));
+  expect(checkVault(vault).errors).toBe(1);
+});
+
+it("says when a date is not a real day, and when a note is not UTF-8", () => {
+  write("_types/person.md", starter("person"));
+  write("people/Al.md", "---\nkibako: person\nbirthday: 2026-02-31\n---\n");
+  write("people/Bo.md", "---\nkibako: person\nbirthday: --02-29\n---\n");
+  expect(checkVault(vault).lines[0]).toMatch(/^people\/Al\.md:3 {2}birthday: Use a real date/);
+  writeFileSync(join(vault, "people/Bo.md"), Buffer.from("---\nkibako: person\n---\nBj\xf8rn", "latin1"));
+  expect(checkVault(vault, ["people/Bo.md"]).lines[0]).toContain("Is not saved as UTF-8");
 });

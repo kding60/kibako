@@ -2,7 +2,7 @@
 // `_suggestions/`, so it syncs with the vault and can be read anywhere. The person approves or rejects
 // it in Obsidian. Approving looks for the same lines again, so an old suggestion never undoes newer work.
 import type { EditResult } from "./note.ts";
-import { slug, splitNote } from "./text.ts";
+import { slug, splice, splitNote } from "./text.ts";
 import { readProperties } from "./yaml.ts";
 
 export const SUGGESTIONS_FOLDER = "_suggestions";
@@ -18,6 +18,20 @@ export interface Suggestion {
   why?: string;
   /** Whole lines of the note and what they should become; absent when the note should be deleted. */
   change?: { before: string; after: string };
+  /** For a deletion: `versionOf` the note as the assistant saw it. */
+  version?: string;
+}
+
+/** A short mark of a text (FNV-1a, two ways), to tell later whether it is still the same one. */
+export function versionOf(text: string): string {
+  let a = 0x811c9dc5;
+  let b = 0x1b873593;
+  for (const ch of text.replaceAll("\r\n", "\n")) {
+    const code = ch.codePointAt(0) ?? 0;
+    a = Math.imul(a ^ code, 0x01000193) >>> 0;
+    b = Math.imul(b ^ code, 0x85ebca6b) >>> 0;
+  }
+  return a.toString(16).padStart(8, "0") + b.toString(16).padStart(8, "0");
 }
 
 function fenced(text: string): string {
@@ -36,6 +50,7 @@ export function suggestionText(s: Suggestion): string {
     `from: ${JSON.stringify(oneLine(s.from))}`,
     `made: ${JSON.stringify(s.made)}`,
     ...(s.why ? [`why: ${JSON.stringify(oneLine(s.why))}`] : []),
+    ...(s.version ? [`version: ${JSON.stringify(s.version)}`] : []),
     "---",
   ];
   const body = s.change
@@ -78,7 +93,8 @@ export function parseSuggestion(text: string): Suggestion | null {
     made: typeof p.made === "string" ? p.made : "",
     ...(typeof p.why === "string" ? { why: p.why } : {}),
   };
-  if (p.suggestion === "delete") return base;
+  if (p.suggestion === "delete")
+    return { ...base, ...(typeof p.version === "string" ? { version: p.version } : {}) };
   const body = lines.slice(bodyStart);
   const before = blockAfter(body, "## Now");
   const after = before === null ? null : blockAfter(body.slice(afterBlock(body)), "## Suggested");
@@ -114,17 +130,25 @@ function onlyLines(text: string, part: string): number {
 
 /** The note with the suggested lines in place; refused when the lines it was about have changed since. */
 export function applyChange(text: string, change: { before: string; after: string }): EditResult {
-  const crlf = text.includes("\r\n");
-  const plain = text.replaceAll("\r\n", "\n");
-  const at = onlyLines(plain, change.before);
+  const at = onlyLines(text.replaceAll("\r\n", "\n"), change.before);
   if (at < 0)
     return {
       ok: false,
       message:
         "These lines have changed since this was suggested, so it no longer fits. Reject it, or edit the note yourself.",
     };
-  const next = plain.slice(0, at) + change.after + plain.slice(at + change.before.length);
-  return { ok: true, text: crlf ? next.replaceAll("\n", "\r\n") : next };
+  return { ok: true, text: splice(text, at, change.before.length, change.after) };
+}
+
+/** Whether the note a deletion is about is still the one the assistant saw. */
+export function canDelete(text: string, suggestion: Suggestion): EditResult {
+  return suggestion.version === undefined || suggestion.version === versionOf(text)
+    ? { ok: true, text }
+    : {
+        ok: false,
+        message:
+          "This note has changed since its deletion was suggested. Reject it, or delete the note yourself.",
+      };
 }
 
 /** The smallest run of whole lines that turns `before` into `after`, and that `before` holds only once. */
@@ -138,7 +162,9 @@ export function changedLines(before: string, after: string): { before: string; a
   for (;;) {
     const part = a.slice(start, a.length - end).join("\n");
     const whole = start === 0 && end === 0;
-    if (whole || (part.trim() !== "" && onlyLines(a.join("\n"), part) >= 0))
+    // Lines that only go away need one that stays, or an empty line would be left in their place.
+    const stays = start < b.length - end;
+    if (whole || (stays && part.trim() !== "" && onlyLines(a.join("\n"), part) >= 0))
       return { before: part, after: b.slice(start, b.length - end).join("\n") };
     // Take in a neighbouring line: more context to find the place again by.
     if (start > 0) start -= 1;

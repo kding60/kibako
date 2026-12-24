@@ -11,10 +11,14 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import sharp from "sharp";
 import { afterAll, describe, expect, it } from "vitest";
 import { documentOf, generate } from "../scripts/generate.ts";
+import { resizePhoto } from "../scripts/photos.ts";
 import { addressOf, collectSite } from "../src/collect.ts";
+import { Markdown } from "../src/markdown.tsx";
 
 const starters = resolve(fileURLToPath(import.meta.url), "../../../../packages/vault/types");
 const starter = (id: string) =>
@@ -96,6 +100,32 @@ describe("collectSite", () => {
     expect(collect(web).notes.join()).toMatch(/photo from the web is not copied/);
   });
 
+  it("copies only a photo the page shows, and never guesses between two of one name", () => {
+    const type = `# T\n\n\`\`\`yaml\nname: Pies\nfolder: pies\nfields:\n  photo: image\n  receipt: image\n\`\`\`\n`;
+    const pie = (photo: string) => ({
+      "_types/pie.md": type,
+      "pies/A.md": `---\nkibako: pie\npublish: true\nphoto: "[[${photo}]]"\nreceipt: "[[r.jpg]]"\ntitle: Apple\n---\n`,
+    });
+    const others = ["aaa/one.jpg", "pies/one.jpg", "aaa/two.jpg", "bbb/two.jpg", "r.jpg"];
+    const near = collect(pie("one.jpg"), others);
+    expect([...near.photos.values()]).toEqual(["pies/one.jpg"]);
+    expect(JSON.stringify(near.pages)).toContain('"alt":"Apple"');
+    expect(near.notes.join("\n")).toMatch(/no place for "receipt"/);
+    const unsure = collect(pie("two.jpg"), others);
+    expect(unsure.photos.size).toBe(0);
+    expect(unsure.notes.join("\n")).toMatch(/2 photos are called "two.jpg"/);
+  });
+
+  it("the site's own note never shows its other properties, or comments in its title", () => {
+    const { pages } = collect({
+      ...NOTES,
+      "_site.md":
+        "\uFEFF---\ntitle: Mine %%HIDDEN-a%%\ndescription: See [[people/HIDDEN-b|her]]\nkey: HIDDEN-c\n---\nHi",
+    });
+    expect(pages[0]).toMatchObject({ title: "Mine", description: "See her", page: { intro: "Hi" } });
+    expect(JSON.stringify(pages[0])).not.toContain("HIDDEN-");
+  });
+
   it("reads the title and first words from _site.md, and has defaults without it", () => {
     expect(site.pages[0]).toMatchObject({ title: "My kitchen", page: { kind: "home", intro: "Hello." } });
     const { "_site.md": _, ...rest } = NOTES;
@@ -128,6 +158,49 @@ describe("documentOf", () => {
   });
 });
 
+describe("resizePhoto", () => {
+  const sizes = async (bytes: Uint8Array) =>
+    Promise.all(
+      ((await resizePhoto(bytes)) ?? []).map(async (p) => {
+        const { width, height } = await sharp(p.bytes).metadata();
+        return [p.size, width, height];
+      }),
+    );
+  const plain = (width: number, height: number) =>
+    sharp({ create: { width, height, channels: 3, background: "#884422" } });
+
+  it("turns a phone's sideways photo upright, and never enlarges", async () => {
+    const sideways = await plain(900, 600).withMetadata({ orientation: 6 }).jpeg().toBuffer();
+    expect(await sizes(sideways)).toEqual([
+      ["s", 480, 720],
+      ["m", 600, 900],
+      ["l", 600, 900],
+    ]);
+  });
+
+  it("reads only photos, told by their first bytes", async () => {
+    const drawing = new TextEncoder().encode(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>',
+    );
+    expect(await resizePhoto(drawing)).toBeNull();
+    expect(await resizePhoto(await plain(9, 9).gif().toBuffer())).toBeNull();
+    expect(await resizePhoto(new Uint8Array([0xff, 0xd8, 0xff, 0]))).toBeNull();
+    expect(await resizePhoto(await plain(9, 9).png().toBuffer())).toHaveLength(3);
+  });
+});
+
+describe("prose", () => {
+  const html = (value: string) => renderToStaticMarkup(createElement(Markdown, { value }));
+
+  it("keeps links between notes, and drops HTML, pictures and links that do more than open a page", () => {
+    expect(html("[pie](/k/pie/)")).toContain('<a href="/k/pie/">pie</a>');
+    expect(html("[web](https://a.example)")).toContain('rel="noopener noreferrer nofollow"');
+    for (const bad of ["[x](javascript:alert(1))", "[x](//evil.example)", "[x](data:text/html,1)"])
+      expect(html(bad)).toBe('<div class="prose-note"><p><span>x</span></p></div>');
+    expect(html("a <b onclick=x>b</b> ![a pie](https://a.example/p.jpg)")).not.toMatch(/<b|<img|onclick/);
+  });
+});
+
 describe("generate", () => {
   const dir = mkdtempSync(join(tmpdir(), "vault-site-"));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -156,6 +229,16 @@ describe("generate", () => {
     const html = readFileSync(join(out, "recipes/pad-thai/index.html"), "utf8");
     expect(html).toContain("noodles");
     expect(html).not.toMatch(/<script>|<script (?!src=|type="application\/json")/);
+    // Only this site's own files may run or load, and nothing can be sent anywhere.
+    const policy = /Content-Security-Policy" content="([^"]+)"/.exec(html)?.[1];
+    expect(policy).toBe(
+      "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'",
+    );
+    // What a reader downloads: the views and React, without the checks (zod) or a markdown parser.
+    const js = readFileSync(join(out, "assets/site.js"), "utf8");
+    expect(js.length).toBeLessThan(400_000);
+    expect(js).not.toMatch(/invalid_type|mdast/);
+    expect(readFileSync(join(out, "assets/site.css")).length).toBeLessThan(100_000);
 
     const mine = join(dir, "mine");
     mkdirSync(mine);

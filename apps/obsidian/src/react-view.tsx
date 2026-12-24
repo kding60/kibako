@@ -1,12 +1,13 @@
 import { ItemView, type WorkspaceLeaf } from "obsidian";
 import type { ReactNode } from "react";
 import { createRoot, type Root as ReactRoot } from "react-dom/client";
+import { Redraw } from "./redraw.ts";
 import { type Host, Root } from "./ui.tsx";
 
 /** A pane of the plugin's own that is not about one file. */
 export abstract class ReactView extends ItemView {
   private root: ReactRoot | null = null;
-  private latest = 0;
+  readonly redraw = new Redraw();
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -24,17 +25,17 @@ export abstract class ReactView extends ItemView {
   }
 
   protected override async onClose(): Promise<void> {
+    this.redraw.stop();
     this.root?.unmount();
     this.root = null;
   }
 
   async refresh(): Promise<void> {
-    this.latest += 1;
-    const run = this.latest;
     const host = this.host();
+    const newest = host.store.ready ? this.redraw.start(this.contentEl) : null;
+    if (!newest) return;
     const content = await this.draw(host);
-    // A newer state is already being drawn.
-    if (run !== this.latest) return;
+    if (!newest()) return;
     this.root?.render(
       <Root host={host} path="">
         {content}

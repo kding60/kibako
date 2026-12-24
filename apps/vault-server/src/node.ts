@@ -1,13 +1,15 @@
 // The hosted server on Node: `node server.mjs` listens on PORT, and Vercel calls the default export.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
-import { z } from "zod";
+import * as z from "zod";
 import { gitHubFiles } from "./github.ts";
 import { createHttpServer } from "./http.ts";
 import { MIN_KEY } from "./oauth.ts";
 
 const MAX_BODY = 1_000_000;
+const METHODS = new Set(["GET", "HEAD", "POST", "DELETE", "OPTIONS"]);
 
 const envSchema = z.object({
   /** This server's public address. */
@@ -56,8 +58,12 @@ async function bodyOf(req: IncomingMessage): Promise<Buffer | null> {
 }
 
 export function toNode(handle: (request: Request) => Promise<Response>) {
-  return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+  const answer = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const method = req.method ?? "GET";
+    if (!METHODS.has(method)) {
+      res.writeHead(405).end();
+      return;
+    }
     const body = method === "GET" || method === "HEAD" ? undefined : await bodyOf(req);
     if (body === null) {
       res.writeHead(413).end();
@@ -75,9 +81,17 @@ export function toNode(handle: (request: Request) => Promise<Response>) {
       }),
     );
     res.writeHead(response.status, Object.fromEntries(response.headers));
-    if (response.body) Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]).pipe(res);
+    if (response.body)
+      await pipeline(Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]), res);
     else res.end();
   };
+  // A caller that hangs up, or sends something that is not a request, costs that request alone.
+  return (req: IncomingMessage, res: ServerResponse): Promise<void> =>
+    answer(req, res).catch((error: unknown) => {
+      if (!req.destroyed && !res.destroyed) console.error("[vault]", error);
+      if (res.headersSent || res.destroyed) res.destroy();
+      else res.writeHead(400).end();
+    });
 }
 
 let serve: ReturnType<typeof toNode> | undefined;

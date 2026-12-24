@@ -1,6 +1,5 @@
+import { EmptyState, PageHeader } from "@core/views";
 import type { ReactNode } from "react";
-import { EmptyState } from "@/components/app/empty-state";
-import { PageHeader } from "@/components/app/page-header";
 import { ReactView } from "./react-view.tsx";
 import { Suggestions } from "./suggestions.tsx";
 import type { Host } from "./ui.tsx";
@@ -31,13 +30,16 @@ export class SuggestionsView extends ReactView {
           title="Suggestions"
           description="Changes your assistants want to make to what is already there. Nothing happens until you say so."
         />
-        {items.length === 0 ? (
-          <EmptyState title="Nothing is waiting" illustration="caught-up">
-            When an assistant wants to change or delete something in a note, it asks here first.
-          </EmptyState>
-        ) : (
-          <Suggestions host={host} items={items} named />
-        )}
+        <Suggestions
+          host={host}
+          items={items}
+          named
+          empty={
+            <EmptyState title="Nothing is waiting" illustration="caught-up">
+              When an assistant wants to change or delete something in a note, it asks here first.
+            </EmptyState>
+          }
+        />
       </div>
     );
   }

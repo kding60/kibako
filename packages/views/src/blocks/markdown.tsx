@@ -1,0 +1,46 @@
+import { getField } from "@core/domain/client";
+import { PencilLineIcon } from "lucide-react";
+import { useContext } from "react";
+import { ViewHostContext } from "../host.ts";
+import { BlockFrame } from "./block-frame.tsx";
+
+export interface MarkdownBlockProps {
+  /** Heading level of the block title: 3 inside a titled sidebar. */
+  level?: 2 | 3;
+  block: { title?: string; field: string; style?: "note" };
+  data: Record<string, unknown>;
+}
+
+/**
+ * Markdown text. `style: "note"` sets it as the person's own note: a quiet box of the page's own
+ * paper, a shade deeper (like "Things to remember"), under a serif italic title with a pencil, so
+ * their words read as theirs beside what was gathered for them.
+ */
+export function MarkdownBlock({ block, data, level }: MarkdownBlockProps) {
+  const { Markdown } = useContext(ViewHostContext);
+  const value = getField(data, block.field);
+  if (typeof value !== "string" || value.trim() === "") return null;
+  if (block.style === "note") {
+    const Heading = level === 3 ? "h3" : "h2";
+    return (
+      <section
+        aria-label={block.title}
+        data-style="note"
+        className="min-w-0 rounded-xl bg-foreground/[0.035] px-5 py-4 sm:px-6"
+      >
+        {block.title ? (
+          <Heading className="mb-2 flex items-center gap-2 font-heading text-[1.1875rem] text-muted-foreground italic">
+            <PencilLineIcon aria-hidden className="size-4 shrink-0" />
+            {block.title}
+          </Heading>
+        ) : null}
+        <Markdown value={value} className="max-w-[62ch] text-base leading-7" />
+      </section>
+    );
+  }
+  return (
+    <BlockFrame level={level} title={block.title}>
+      <Markdown value={value} className="max-w-[62ch] text-base" />
+    </BlockFrame>
+  );
+}

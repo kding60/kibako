@@ -260,6 +260,49 @@ describe("equals: a field holding one value", () => {
   });
 });
 
+describe("each kind of rule, at its edges", () => {
+  const birthday: SignalRule = {
+    when: "upcoming",
+    field: "data.born",
+    annual: true,
+    within_days: 30,
+    label: "Birthday {relative}",
+  };
+  const old: SignalRule = { when: "older_than", field: "data.at", days: 60, label: "From {relative}" };
+  const top: SignalRule = { when: "at_least", field: "data.stars", value: 4, label: "{value} stars" };
+  const some: SignalRule = {
+    when: "count_at_least",
+    field: "data.ideas",
+    min: 1,
+    where: { key: "bought", equals: false },
+    label: "{count} ideas",
+    label_one: "1 idea",
+  };
+  const fresh: SignalRule = { when: "created_within", days: 7, label: "Added {relative}" };
+  it.each<[string, SignalRule, Record<string, unknown>, string | undefined]>([
+    ["today", birthday, { born: "1990-12-07" }, "Birthday today"],
+    ["this year's has gone, next year's is near", birthday, { born: "1990-01-02" }, "Birthday in 4 weeks"],
+    ["no year known", birthday, { born: "--01-02" }, "Birthday in 4 weeks"],
+    ["yesterday is a year away", birthday, { born: "1990-12-06" }, undefined],
+    ["no such day", birthday, { born: "1990-02-31" }, undefined],
+    ["old enough", old, { at: "2026-10-08" }, "From 2 months ago"],
+    ["a day short", old, { at: "2026-10-09" }, undefined],
+    ["enough", top, { stars: 4 }, "4 stars"],
+    ["not enough", top, { stars: 3 }, undefined],
+    ["one", some, { ideas: [{ bought: false }, { bought: true }] }, "1 idea"],
+    ["several", some, { ideas: [{ bought: false }, { bought: false }] }, "2 ideas"],
+    ["none left", some, { ideas: [{ bought: true }] }, undefined],
+  ])("%s", (_name, rule, data, text) => {
+    expect(evaluateSignals([rule], rec(data), utc)[0]?.text).toBe(text);
+  });
+
+  it("created_within reads when the note was made", () => {
+    const text = (at: string) => evaluateSignals([fresh], rec({}, at), utc)[0]?.text;
+    expect(text("2026-11-30T23:00:00Z")).toBe("Added 7 days ago");
+    expect(text("2026-11-29T23:00:00Z")).toBeUndefined();
+  });
+});
+
 describe("groupBySignals and collectHighlights over every record", () => {
   const people: { id: string; data: Record<string, unknown> }[] = Array.from({ length: 250 }, (_, i) => ({
     id: `p${i}`,
@@ -284,7 +327,7 @@ describe("groupBySignals and collectHighlights over every record", () => {
     expect(group?.items.map((i) => i.record.id)).toEqual(["p7", "p180", "p3", "p240"]);
   });
 
-  it("highlights: overdue first, then the soonest, across packs; neither the 100th record nor undated ones are lost", () => {
+  it("highlights: overdue first, then the soonest, across types; neither the 100th record nor undated ones are lost", () => {
     const birthday: SignalRule = {
       when: "upcoming",
       field: "data.birthday",
@@ -306,6 +349,8 @@ describe("groupBySignals and collectHighlights over every record", () => {
       ["p180", "Follow up: Due soon · due Wednesday"],
       ["p205", "Birthday Thursday"],
     ]);
+    const first = collectHighlights([{ rules: [overdue, soon, birthday], records: people }], utc, 1);
+    expect(first.map((h) => h.record.id)).toEqual(["p7"]);
   });
 });
 
@@ -325,7 +370,6 @@ describe("view schema: new rule kinds, checklist due_key, links block, highlight
   it("accepts highlights, a checklist due_key and a links block", () => {
     const view = {
       collection: {
-        default_layout: "cards",
         cards: { type: "card", header: { title: "data.name" }, body: [] },
         highlights: { rules: [overdue] },
       },
@@ -355,7 +399,6 @@ describe("view schema: new rule kinds, checklist due_key, links block, highlight
 describe("projectForCollection", () => {
   it("keeps only the fields a collection reads; arrays read through item keys keep only those keys", () => {
     const collection = {
-      default_layout: "cards" as const,
       cards: {
         type: "card" as const,
         header: { title: "data.name" },
@@ -375,9 +418,6 @@ describe("projectForCollection", () => {
       touchpoints: [{ date: "2026-11-20" }, "odd"],
       follow_ups: [{ what: "Send", due: "2026-12-01", done: false }],
     });
-    // A plain use of the same field keeps it whole.
-    const withTable = { ...collection, table: { columns: [{ field: "data.touchpoints" }] } };
-    expect(projectForCollection(data, withTable).touchpoints).toEqual(data.touchpoints);
     // The projection evaluates exactly like the full record.
     expect(
       evaluateSignals([overdue, lastNoted], { data: projectForCollection(data, collection) }, utc),

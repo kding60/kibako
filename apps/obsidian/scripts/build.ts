@@ -3,7 +3,7 @@
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildCss, sharedViews, WEB } from "@tooling/view-bundle";
+import { buildCss, STYLES } from "@core/views/css";
 import { build } from "esbuild";
 
 const APP = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -11,19 +11,29 @@ const VAULT = join(APP, "../../packages/vault");
 const SERVER = join(APP, "../vault-server");
 export const DIST = join(APP, "dist");
 
-/** Obsidian's own sidebar sits outside the scoped sheet, so the few colours it needs are named again. */
-function railTokens(): string {
-  const web = readFileSync(join(WEB, "app/globals.css"), "utf8");
+/** Obsidian's own sidebar and editor sit outside the scoped sheet, so the colours and faces they need are named again. */
+function outsideTokens(): string {
   const token = (name: string) => {
-    const value = new RegExp(`^\\s*--${name}:\\s*(light-dark\\(.+\\));$`, "m").exec(web)?.[1];
-    if (!value) throw new Error(`globals.css: --${name} is not where the build expects it`);
+    const value = new RegExp(`^\\s*--${name}:\\s*((?:light-dark\\(|")[^;]+);$`, "m").exec(STYLES)?.[1];
+    if (!value) throw new Error(`views.css: --${name} is not where the build expects it`);
     return value;
   };
   const names = {
     "rail-surface": "sidebar",
     "rail-line": "sidebar-border",
+    "rail-current": "sidebar-accent",
+    "rail-muted": "rail-muted",
     paper: "background",
     ink: "foreground",
+    "ink-muted": "muted-foreground",
+    card: "card",
+    wash: "muted",
+    rule: "rule",
+    edge: "border",
+    accent: "primary",
+    "on-accent": "primary-foreground",
+    sans: "font-sans",
+    serif: "font-serif",
   };
   const colours = Object.entries(names).map(([ours, theirs]) => `--kibako-${ours}:${token(theirs)}`);
   return `body{${colours.join(";")}}`;
@@ -44,15 +54,7 @@ export async function buildAll(): Promise<void> {
       jsx: "automatic",
       minify: true,
       external: ["obsidian", "electron", "@codemirror/*"],
-      alias: { "@": WEB },
       define: { "process.env.NODE_ENV": '"production"' },
-      plugins: [
-        sharedViews({
-          toasts: join(APP, "src/shims/sonner.ts"),
-          mediaUrls: join(APP, "src/shims/media-urls.ts"),
-          markdown: join(APP, "src/shims/markdown.tsx"),
-        }),
-      ],
       logLevel: "warning",
     }),
     ...[
@@ -73,15 +75,8 @@ export async function buildAll(): Promise<void> {
       }),
     ),
     buildCss({
-      sources: [
-        join(APP, "src"),
-        // The web app's page pieces that Home and the sidebar use.
-        ...["brand-mark", "empty-state", "page-header", "relative-time", "spot-illustration"].map((name) =>
-          join(WEB, `components/app/${name}.tsx`),
-        ),
-        join(WEB, "components/ui/button.tsx"),
-      ],
-      extra: `${railTokens()}\n${readFileSync(join(APP, "src/styles.css"), "utf8")}`,
+      source: join(APP, "src"),
+      extra: `${outsideTokens()}\n${readFileSync(join(APP, "src/styles.css"), "utf8")}`,
     }).then((css) => writeFileSync(join(DIST, "plugin/styles.css"), css)),
   ]);
   cpSync(join(APP, "manifest.json"), join(DIST, "plugin/manifest.json"));

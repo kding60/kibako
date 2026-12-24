@@ -52,19 +52,59 @@ export function plain(text: string): string {
     .trim();
 }
 
-/** True inside ``` or ~~~ fences; call once per line, in order. */
+/** What a line stands in: `> `, `- ` or `1. `, any number deep. */
+const CONTAINERS = String.raw`(?:\s*(?:>|(?:[-*+]|\d{1,9}[.)])(?=\s)))*\s*`;
+const OPENS = new RegExp(`^(${CONTAINERS})(\`{3,}(?=[^\`]*$)|~{3,})`);
+const LIST_ITEM = new RegExp(`^${CONTAINERS}(?:[-*+]|\\d{1,9}[.)])\\s`);
+const indentOf = (line: string) => line.length - line.trimStart().length;
+
+/**
+ * True on the lines of a ``` or ~~~ block, its fences included; call once per line, in order. A block
+ * opened inside a list or quote also ends where that does. When unsure it says false: what is private
+ * is taken out of anything that is not certainly code.
+ */
 export function fenceTracker(): (line: string) => boolean {
-  let fence: string | null = null;
+  let fence: { mark: string; quoted: boolean; inside: number } | null = null;
+  let inList = false;
   return (line) => {
-    const mark = /^\s{0,3}(`{3,}|~{3,})/.exec(line)?.[1];
-    if (fence === null) {
-      if (!mark) return false;
-      fence = mark;
-      return true;
+    if (fence) {
+      const left = line.trim() !== "" && (fence.quoted ? !/^\s*>/.test(line) : indentOf(line) < fence.inside);
+      if (!left) {
+        const end = /^[\s>]*(`{3,}|~{3,})\s*$/.exec(line)?.[1];
+        if (end && end[0] === fence.mark[0] && end.length >= fence.mark.length) fence = null;
+        return true;
+      }
+      fence = null;
     }
-    if (mark && mark[0] === fence[0] && mark.length >= fence.length) fence = null;
+    const [, before = "", mark] = OPENS.exec(line) ?? [];
+    // Four spaces in, outside a list, is a block of its own and not a fence.
+    const opens = mark !== undefined && (inList || before.trim() !== "" || before.length < 4);
+    if (LIST_ITEM.test(line)) inList = true;
+    else if (/^\S/.test(line)) inList = false;
+    if (!mark || !opens) return false;
+    const inItem = /[-*+.)]\s*$/.test(before.trimEnd()) || (inList && before.length > 0);
+    fence = { mark, quoted: before.includes(">"), inside: inItem ? Math.min(before.length, 2) : 0 };
     return true;
   };
+}
+
+/**
+ * `text` with the `length` characters at `at` replaced, both counted as if every line ended in "\n".
+ * Everything around them stays byte for byte; new lines end the way the lines there do.
+ */
+export function splice(text: string, at: number, length: number, words: string): string {
+  const real = (index: number): number => {
+    let seen = 0;
+    let i = 0;
+    for (; seen < index; i++) if (!(text[i] === "\r" && text[i + 1] === "\n")) seen += 1;
+    return i;
+  };
+  const from = real(at);
+  const to = real(at + length);
+  const next = text.indexOf("\n", from);
+  const near = next >= 0 ? next : text.lastIndexOf("\n");
+  const eol = near > 0 && text[near - 1] === "\r" ? "\r\n" : "\n";
+  return text.slice(0, from) + words.replaceAll("\n", eol) + text.slice(to);
 }
 
 /** The first paragraph that is not a heading, on one line. */

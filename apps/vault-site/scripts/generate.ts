@@ -2,6 +2,7 @@
 // Writes the notes that say `publish: true` as a site of plain files, for any static host.
 import { createHash } from "node:crypto";
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -15,34 +16,16 @@ import { tmpdir } from "node:os";
 import { dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { MEDIA_SIZES, MEDIA_WIDTHS, sniffImageType } from "@core/domain";
-import { SharpImageProcessor } from "@core/media";
-import type { VaultSnapshot } from "@core/vault";
-import { buildCss, sharedViews, WEB } from "@tooling/view-bundle";
+import { readVault } from "@core/vault/disk";
+import { buildCss, FONTS } from "@core/views/css";
 import { type BuildOptions, build } from "esbuild";
 import { collectSite, type Site } from "../src/collect.ts";
 import type { SitePage } from "../src/model.ts";
+import { resizePhoto } from "./photos.ts";
 
 const APP = join(dirname(fileURLToPath(import.meta.url)), "..");
 /** Marks a folder this command made, so it never empties one it didn't. */
 const MARKER = ".kibako-site";
-
-function filesOf(root: string, dir = ""): string[] {
-  return readdirSync(join(root, dir), { withFileTypes: true }).flatMap((entry) => {
-    if (entry.name.startsWith(".") || entry.name === "node_modules") return [];
-    const path = dir ? `${dir}/${entry.name}` : entry.name;
-    if (entry.isDirectory()) return filesOf(root, path);
-    return entry.isFile() ? [path] : [];
-  });
-}
-
-export function readVault(root: string): VaultSnapshot {
-  const all = filesOf(root);
-  return {
-    notes: new Map(all.filter((p) => p.endsWith(".md")).map((p) => [p, readFileSync(join(root, p), "utf8")])),
-    others: all.filter((p) => !p.endsWith(".md")),
-  };
-}
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -54,10 +37,15 @@ export function documentOf(entry: Site["pages"][number], body: string, version: 
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
 <title>${escapeHtml(entry.title)}</title>
 ${entry.description ? `<meta name="description" content="${escapeHtml(entry.description)}">\n` : ""}<script src="${asset("theme.js")}"></script>
-<link rel="stylesheet" href="${asset("site.css")}">
+${FONTS.filter((f) => f.first)
+  .map(
+    (f) =>
+      `<link rel="preload" as="font" type="font/woff2" crossorigin href="${escapeHtml(`${base}assets/${f.name}`)}">\n`,
+  )
+  .join("")}<link rel="stylesheet" href="${asset("site.css")}">
 </head>
 <body>
 <div id="root">${body}</div>
@@ -73,15 +61,7 @@ async function bundle(assets: string): Promise<(page: SitePage) => Promise<strin
     bundle: true,
     jsx: "automatic",
     minify: true,
-    alias: { "@": WEB },
     define: { "process.env.NODE_ENV": '"production"' },
-    plugins: [
-      sharedViews({
-        toasts: join(APP, "src/shims/sonner.ts"),
-        mediaUrls: join(APP, "src/shims/media-urls.ts"),
-        markdown: join(APP, "src/shims/markdown.tsx"),
-      }),
-    ],
     logLevel: "warning",
   };
   const work = mkdtempSync(join(tmpdir(), "kibako-site-"));
@@ -104,11 +84,14 @@ async function bundle(assets: string): Promise<(page: SitePage) => Promise<strin
         banner: { js: 'import{createRequire as __cr}from"node:module";const require=__cr(import.meta.url);' },
       }),
       buildCss({
-        sources: [join(APP, "src")],
+        source: join(APP, "src"),
+        // Files of their own, so that the words are on screen before the fonts have come.
+        font: (f) => f.name,
         extra: ".kibako{container:kibako/inline-size;min-height:100vh}body{margin:0}",
       }),
     ]);
     writeFileSync(join(assets, "site.css"), css);
+    for (const f of FONTS) cpSync(f.file, join(assets, f.name));
     writeFileSync(join(assets, "theme.js"), readFileSync(join(APP, "src/theme.js")));
     const server = (await import(pathToFileURL(join(work, "server.mjs")).href)) as {
       render: (page: SitePage) => Promise<string>;
@@ -134,36 +117,22 @@ export async function generate(options: { vault: string; out: string; base: stri
   const site = collectSite(readVault(vault), {
     base: options.base,
     built: new Date().toISOString(),
-    photoId: (path) => {
-      const h = createHash("sha256")
+    photoId: (path) =>
+      createHash("sha256")
         .update(readFileSync(join(vault, path)))
-        .digest("hex");
-      return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
-    },
+        .digest("hex")
+        .slice(0, 16),
   });
   mkdirSync(join(out, "assets"), { recursive: true });
   mkdirSync(join(out, "media"));
   writeFileSync(join(out, MARKER), "Made by pnpm vault:site. The whole folder is replaced on each run.\n");
   const render = await bundle(join(out, "assets"));
 
-  // Re-encoding also drops where and when a photo was taken.
-  const processor = new SharpImageProcessor();
   for (const [id, path] of site.photos) {
-    const bytes = new Uint8Array(readFileSync(join(vault, path)));
-    const sniffed = sniffImageType(bytes);
-    const result = sniffed
-      ? await processor.process(bytes, {
-          sniffed,
-          widths: MEDIA_SIZES.map((s) => MEDIA_WIDTHS[s]),
-          maxInputPixels: 100_000_000,
-          minEdge: 1,
-        })
-      : null;
-    if (!result?.ok)
+    const sizes = await resizePhoto(readFileSync(join(vault, path)));
+    if (!sizes)
       throw new Error(`${path} can't be read as a JPEG, PNG or WebP photo. Convert it and try again.`);
-    result.value.variants.forEach((v, i) => {
-      writeFileSync(join(out, "media", `${id}-${MEDIA_SIZES[i]}.webp`), v.bytes);
-    });
+    for (const { size, bytes } of sizes) writeFileSync(join(out, "media", `${id}-${size}.webp`), bytes);
   }
 
   const version = createHash("sha256")
@@ -184,6 +153,7 @@ const MIME: Record<string, string> = {
   ".js": "text/javascript",
   ".css": "text/css",
   ".webp": "image/webp",
+  ".woff2": "font/woff2",
 };
 
 /** A look at the result on this computer only. */

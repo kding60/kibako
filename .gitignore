@@ -1,14 +1,8 @@
 node_modules
-.next*
-.data
 dist
-coverage
-out
+.vercel
 *.tsbuildinfo
-next-env.d.ts
 .DS_Store
 .env*
-!.env.example
-test-results
-playwright-report
-.vercel
+# The retired web app's local database and photos
+.data

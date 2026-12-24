@@ -6,7 +6,7 @@ const problems = (yaml: string) =>
   parseTypeFile("thing", typeFile(yaml)).problems.map((p) => `${p.line}: ${p.message}`);
 
 describe("starter types", () => {
-  it("recipe becomes a pack with cooking mode and scalable ingredients leading the page", () => {
+  it("recipe has cooking mode and scalable ingredients leading the page", () => {
     const { view, folder, noun } = typeOf("recipe");
     expect({ folder, noun }).toEqual({ folder: "cooking", noun: "recipe" });
     expect(view.detail.follow_along).toEqual({ label: "Cooking mode" });
@@ -99,7 +99,7 @@ describe("problems name the line and what to do", () => {
     [
       "bad advanced ref",
       "name: T\nfolder: t\nadvanced:\n  detail:\n    header: { subtitle: data.zzz }",
-      '"data.zzz" does not exist',
+      '"data.zzz" is not one of',
     ],
     ["yaml syntax", "name: T\nfolder: [t", "YAML:"],
   ])("%s", (_name, yaml, expected) => {

@@ -2,6 +2,7 @@
 // through the same checks as everything else. Storage comes in through `VaultFiles` (a folder, a GitHub
 // repository). Notes without a type are never listed, returned or changed.
 import { judge } from "./access.ts";
+import { imageFinder } from "./images.ts";
 import { noteTypeOf, parseNote, type VaultNote } from "./note.ts";
 import {
   changedLines,
@@ -11,9 +12,10 @@ import {
   type Suggestion,
   suggestionPath,
   suggestionText,
+  versionOf,
 } from "./suggestions.ts";
-import { firstParagraph, type Problem } from "./text.ts";
-import { parseTypeFile, type VaultType } from "./type-file.ts";
+import { firstParagraph, type Problem, splice } from "./text.ts";
+import { parseTypeFile, typeIdAt, type VaultType } from "./type-file.ts";
 
 export interface VaultSnapshot {
   /** Markdown files outside hidden folders, by vault path. */
@@ -68,38 +70,57 @@ const MAX_PINNED = 50;
 const MAX_PINNED_DETAILS = 300;
 
 export class VaultLibrary {
-  constructor(
-    private files: VaultFiles,
-    private options: { now?: () => Date; folder?: string } = {},
-  ) {}
+  private files: VaultFiles;
+  private options: { now?: () => Date };
+  /** What was read last, by path: a server is asked again and again about notes that rarely change. */
+  private kept = new Map<string, Entry>();
+  private readTypes = new Map<string, { text: string; type: VaultType }>();
+  private images = { of: [] as readonly string[], find: imageFinder([]) };
+
+  constructor(files: VaultFiles, options: { now?: () => Date } = {}) {
+    this.files = files;
+    this.options = options;
+  }
 
   private async load() {
     const { notes, others } = await this.files.read();
     const types = new Map<string, VaultType>();
     const guides = new Map<string, string>();
-    const folder = this.options.folder ?? "_types";
     for (const [path, text] of notes) {
-      const id = fileTitle(path);
-      if (path !== `${folder}/${id}.md`) continue;
-      const { type } = parseTypeFile(id, text);
+      const id = typeIdAt(path);
+      if (id === null) continue;
+      const known = this.readTypes.get(id);
+      const type = known?.text === text ? known.type : parseTypeFile(id, text).type;
       if (!type) continue;
+      this.readTypes.set(id, { text, type });
       types.set(id, type);
       guides.set(id, text);
     }
-    const images = new Set(others.flatMap((p) => [p.toLowerCase(), baseName(p).toLowerCase()]));
+    const { of } = this.images;
+    if (of.length !== others.length || others.some((p, i) => p !== of[i])) {
+      this.images = { of: others, find: imageFinder(others) };
+      this.kept.clear();
+    }
+    const { find } = this.images;
     const parse = (type: VaultType, path: string, text: string) =>
       parseNote(type, text, {
         fileName: fileTitle(path),
+        // Only whether it is there matters here: nothing is drawn.
         resolveImage: (target) =>
-          /^https?:\/\//i.test(target) || images.has(target.replace(/^\.?\//, "").toLowerCase())
-            ? { src: "/media/00000000-0000-4000-8000-000000000000" }
-            : null,
+          /^https?:\/\//i.test(target) || find(target, path).length > 0 ? { src: target } : null,
       });
     const entries: Entry[] = [];
     for (const [path, text] of notes) {
       const type = isNotePath(path) ? types.get(noteTypeOf(text) ?? "") : undefined;
-      if (type) entries.push({ path, text, type, note: parse(type, path, text) });
+      if (!type) continue;
+      const known = this.kept.get(path);
+      entries.push(
+        known?.text === text && known.type === type
+          ? known
+          : { path, text, type, note: parse(type, path, text) },
+      );
     }
+    this.kept = new Map(entries.map((e) => [e.path, e]));
     return { notes, types, guides, entries, parse };
   }
 
@@ -219,7 +240,6 @@ export class VaultLibrary {
     const entry = entries.find((e) => e.path === input.path);
     if (!entry) return no(`There is no note at "${input.path}". Use search_notes to find its path.`);
     const { text, type } = entry;
-    const crlf = text.includes("\r\n");
     const now = text.replaceAll("\r\n", "\n");
     const old = input.oldText.replaceAll("\r\n", "\n");
     const pieces = old === "" ? 0 : now.split(old).length - 1;
@@ -230,7 +250,8 @@ export class VaultLibrary {
           : `old_text is in the note ${pieces} times. Include more of the lines around it.`,
       );
     const at = now.indexOf(old);
-    const next = now.slice(0, at) + input.newText.replaceAll("\r\n", "\n") + now.slice(at + old.length);
+    const words = input.newText.replaceAll("\r\n", "\n");
+    const next = now.slice(0, at) + words + now.slice(at + old.length);
     if (next === now) return no("Nothing would change.");
     if (next.length > MAX_NOTE) return no("The note would be too long.");
     const verdict = judge(type, now, next);
@@ -248,7 +269,7 @@ export class VaultLibrary {
     return this.store(
       {
         path: input.path,
-        text: crlf ? next.replaceAll("\n", "\r\n") : next,
+        text: splice(text, at, old.length, words),
         previous: text,
         message: `Add to ${input.path} (${input.from})`,
       },
@@ -259,14 +280,15 @@ export class VaultLibrary {
   /** Deleting is always the person's to approve. */
   async remove(input: { path: string; from: string; why?: string }): Promise<Outcome<Saved>> {
     const { entries, notes } = await this.load();
-    if (!entries.some((e) => e.path === input.path))
-      return no(`There is no note at "${input.path}". Use search_notes to find its path.`);
-    return this.suggest(notes, { note: input.path }, input, "it deletes a note");
+    const entry = entries.find((e) => e.path === input.path);
+    if (!entry) return no(`There is no note at "${input.path}". Use search_notes to find its path.`);
+    const what = { note: input.path, version: versionOf(entry.text) };
+    return this.suggest(notes, what, input, "it deletes a note");
   }
 
   private async suggest(
     notes: ReadonlyMap<string, string>,
-    what: Pick<Suggestion, "note" | "change">,
+    what: Pick<Suggestion, "note" | "change" | "version">,
     by: { from: string; why?: string },
     because: string,
   ): Promise<Outcome<Saved>> {
@@ -276,6 +298,7 @@ export class VaultLibrary {
     const twin = waiting.find(
       ({ suggestion: s }) =>
         s.note === what.note &&
+        s.version === what.version &&
         s.change?.before === what.change?.before &&
         s.change?.after === what.change?.after,
     );

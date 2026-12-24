@@ -2,17 +2,20 @@
 // beside the skill, so a vault needs Node and nothing else.
 //   node check.mjs                    every Kibako note and type file in the vault
 //   node check.mjs "cooking/Pie.md"   only these (paths from the vault or the current folder)
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  imageFinder,
   noteTypeOf,
   type Problem,
   parseNote,
   parseTypeFile,
   TYPES_FOLDER,
+  typeIdAt,
   type VaultType,
 } from "../src/index.ts";
+import { filesOf, textOf } from "./disk.ts";
 
 export interface Report {
   lines: string[];
@@ -22,19 +25,9 @@ export interface Report {
 const posix = (path: string) => path.split(sep).join("/");
 const list = (names: Iterable<string>) => [...names].sort().join(", ") || "none yet";
 
-/** Vault-relative paths of every file, without hidden folders and node_modules. */
-function filesOf(vault: string, dir = ""): string[] {
-  return readdirSync(join(vault, dir), { withFileTypes: true }).flatMap((entry) => {
-    if (entry.name.startsWith(".") || entry.name === "node_modules") return [];
-    const path = dir ? `${dir}/${entry.name}` : entry.name;
-    if (entry.isDirectory()) return filesOf(vault, path);
-    return entry.isFile() ? [path] : [];
-  });
-}
-
 export function checkVault(vault: string, only: readonly string[] = [], cwd = vault): Report {
   const all = filesOf(vault);
-  const read = (path: string) => readFileSync(join(vault, path), "utf8");
+  const read = (path: string) => textOf(join(vault, path));
   const lines: string[] = [];
   let errors = 0;
   const say = (path: string, problems: readonly Problem[]) => {
@@ -50,8 +43,9 @@ export function checkVault(vault: string, only: readonly string[] = [], cwd = va
   for (const arg of only) {
     const candidates = isAbsolute(arg) ? [arg] : [join(vault, arg), resolve(cwd, arg)];
     const found = candidates.find((c) => existsSync(c) && statSync(c).isFile());
-    const path = found && posix(relative(realpathSync(vault), realpathSync(found)));
-    if (!path || path.startsWith("../")) fail(arg, "There is no such file in the vault");
+    // The name as the disk spells it: a Mac also answers to "pie.md" for Pie.md.
+    const path = found && posix(relative(realpathSync.native(vault), realpathSync.native(found)));
+    if (!path || !all.includes(path)) fail(arg, "There is no such file in the vault");
     else wanted.add(path);
   }
   const include = (path: string) => only.length === 0 || wanted.has(path);
@@ -59,27 +53,26 @@ export function checkVault(vault: string, only: readonly string[] = [], cwd = va
   // ---- Types ----
   const types = new Map<string, VaultType>();
   const broken = new Set<string>();
-  for (const path of all.filter((p) => dirname(p) === TYPES_FOLDER && p.endsWith(".md"))) {
-    const id = basename(path, ".md");
-    const { type, problems } = parseTypeFile(id, read(path));
+  for (const path of all) {
+    const id = typeIdAt(path);
+    if (id === null) continue;
+    const { type, problems } = parseTypeFile(id, read(path) ?? "");
     if (type) types.set(id, type);
     else broken.add(id);
     if (include(path)) say(path, problems);
   }
 
   // ---- Notes ----
-  const images = new Set(
-    all.filter((p) => !p.endsWith(".md")).flatMap((p) => [p.toLowerCase(), basename(p).toLowerCase()]),
-  );
-  const resolveImage = (target: string) =>
-    /^https?:\/\//i.test(target) || images.has(target.replace(/^\.?\//, "").toLowerCase())
-      ? { src: "/media/00000000-0000-4000-8000-000000000000" }
-      : null;
+  const find = imageFinder(all.filter((p) => !p.endsWith(".md")));
   let checked = 0;
   const byTitle = new Map<string, string[]>();
   for (const path of all) {
     if (!path.endsWith(".md") || path.startsWith(`${TYPES_FOLDER}/`)) continue;
     const text = read(path);
+    if (text === null) {
+      if (include(path)) fail(path, "Is not saved as UTF-8, so its letters can't be read. Save it as UTF-8");
+      continue;
+    }
     const id = noteTypeOf(text);
     if (id === null) {
       if (wanted.has(path))
@@ -101,7 +94,11 @@ export function checkVault(vault: string, only: readonly string[] = [], cwd = va
       );
       continue;
     }
-    const note = parseNote(type, text, { fileName: basename(path, ".md"), resolveImage });
+    const note = parseNote(type, text, {
+      fileName: basename(path, ".md"),
+      resolveImage: (target) =>
+        /^https?:\/\//i.test(target) || find(target, path).length > 0 ? { src: target } : null,
+    });
     const key = `${id}\n${note.title.trim().toLowerCase()}`;
     byTitle.set(key, [...(byTitle.get(key) ?? []), path]);
     if (!include(path)) continue;

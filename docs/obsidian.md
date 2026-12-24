@@ -33,6 +33,16 @@ The left sidebar has a **Kibako | Folders** switch at the top. Kibako lists Home
 
 Home and the sidebar are built from your types, so a new file in `_types/` appears there by itself. The line under a collection's title is the first sentence of its type file.
 
+The left sidebar keeps one colour in both, and notes in the editor have the same paper, ink and type as the pages. "Use my theme's colours" in Kibako's settings turns all of it off and keeps your Obsidian theme.
+
+### Other notes
+
+Ordinary notes, the ones without a `kibako` property, have their own heading in the sidebar, **Other notes**, with your folders and loose notes under it. The heading opens a page of all of them, by folder, with their first line and when they changed; a folder opens a page of its own. A note opens in the editor as always, and they appear in Home's "Recently changed". Your templates folder is left out, and so is any folder you name under "Folders to hide" in Kibako's settings.
+
+**Turn into…** makes one a recipe, a person or any other type. It is on the note's row, in the note's menu and in the command palette. It adds the `kibako` property and changes nothing else, and the note stays in its folder. If its headings don't fit the type, the note's page says which lines to fix. To undo it, delete the property.
+
+Listing a note here shows it to nobody else: assistants connected through a Kibako server see only notes that have a type. Once you turn a note into one, they can see it.
+
 ## Notes
 
 A note belongs to a type through its `kibako` property. Short values are properties; lists are `##` sections:
@@ -54,7 +64,7 @@ Kibako notes open as pages; the pencil switches to markdown. Ticking a task or a
 
 ## Types
 
-Each `_types/<id>.md` holds one yaml block naming the fields and sections, plus prose about how to write that kind of note. They are `.md` rather than `.yaml` because Obsidian does not show yaml files. The starter types and [the skill](../packages/vault/skill/SKILL.md) list everything a type can say.
+Each `_types/<id>.md` holds one yaml block naming the fields and sections, plus prose about how to write that kind of note. They are `.md` rather than `.yaml` because Obsidian does not show yaml files. [The skill](../packages/vault/skill/SKILL.md) lists everything a type can say, and the starter types show it in use. For what it can't say, `advanced:` changes the finished card or page directly; its words are in `packages/domain/src/views/schema.ts`.
 
 ## Assistants
 
@@ -64,7 +74,7 @@ Each `_types/<id>.md` holds one yaml block naming the fields and sections, plus 
 node .claude/skills/kibako/check.mjs
 ```
 
-It lists every line it could not read, and exits with an error if there are any. The same problems appear at the top of the note's page.
+It lists every line it could not read, dates that don't exist and photos that aren't there, and exits with an error if there are any. The same problems appear at the top of the note's page.
 
 **Desktop apps** (Claude Desktop and similar) start a small server on your computer. Add this to the app's MCP settings, with your vault's path in both places:
 
@@ -81,11 +91,11 @@ It lists every line it could not read, and exits with an error if there are any.
 
 **Phone and web apps** (claude.ai, ChatGPT) need a server they can reach. It reads and writes the vault's private GitHub repo; see [Hosting the server](#hosting-the-server).
 
-Through either server an assistant sees only notes that have a type. It is told your ticked `always_know` memories at the start of each conversation. New notes and additions are saved at once. Changes and deletions wait for you. It can never set `publish` or `always_know`.
+Through either server an assistant sees only notes that have a type and are saved as UTF-8. It is told your ticked `always_know` memories at the start of each conversation. New notes and additions are saved at once. Changes and deletions wait for you. It can never set `publish` or `always_know`.
 
 ## Suggestions
 
-A change or deletion that waits is a file in `_suggestions/`. Obsidian's status bar shows how many there are; click it, or run "Kibako: Review suggestions", to approve or reject each one. If the note has changed since, the suggestion can't be approved, so newer words are never overwritten.
+A change or deletion that waits is a file in `_suggestions/`. Obsidian's status bar shows how many there are; click it, or run "Kibako: Review suggestions", to approve or reject each one. If the note has changed since, the suggestion can't be approved, so newer words are never overwritten or deleted.
 
 ## Hosting the server
 
@@ -118,24 +128,28 @@ This writes plain files you can put on any static host, and shows them on this c
 
 - Only typed notes that say `publish: true` are included. A type with `private: true` (People and Memory) never is, whatever its notes say.
 - Comments (`%% … %%`) are left out. A link to a note that isn't published keeps its words and loses the link.
-- Photos are re-encoded, which removes where and when they were taken.
+- Only the photo on a note's card is copied. It is re-encoded, which removes where and when it was taken. If two photos have the same name, write the folder too.
 - `_site.md` holds the site's `title` and `description` as properties, and the words for its first page.
 
 The site changes only when you run the command again and upload the result.
 
 ## Moving from the Kibako web app
 
+The web app and its export are no longer in this branch. Run the export from the last commit that has them, in a folder of its own:
+
 ```bash
+git worktree add ../kibako-web da803a9
+cd ../kibako-web && pnpm install
+set -a; . /path/to/the/.env.local; set +a    # the database and photo settings of the copy to export
 pnpm vault:export /path/to/vault --email you@example.com
 ```
 
-Writes each active record as a note, with its photo in `attachments/`. It only reads the database, and never overwrites a file, so it is safe to run again. Try an empty folder first.
+It writes each active record as a note, with its photo in `attachments/`. It only reads the database, and never overwrites a file, so it is safe to run again. Try an empty folder first.
 
 Links between records become a **Related** section, and anything the starter type has no field for goes under **Also saved**. Left out: archived records, changes still waiting for review (it says how many of each), revision history, book and film covers, dashboard layout, and the date each promise was made.
 
 ## Code
 
 - `packages/vault` turns text into records and holds every rule about what an assistant may write. It has no file or Obsidian access (its `cli/` reads the disk).
+- `packages/views` draws records as cards and pages, for the plugin and the site alike. `packages/domain` says what a view may contain.
 - `apps/obsidian` is the plugin, `apps/vault-server` the two assistant servers, `apps/vault-site` the site.
-- `tooling/view-bundle` bundles the views and stylesheet from `apps/web` for the plugin and the site.
-- `packages/db/scripts/vault-export` is the export.

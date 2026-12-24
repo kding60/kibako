@@ -1,76 +1,28 @@
-// Cover photo + icon (spec 01 "Change (2026-12-07): recipe photos"): schema, lint, evaluation, and
-// the form's hidden fields.
 import { describe, expect, it } from "vitest";
+import * as z from "zod";
 import {
   type CoverSpec,
   coverIcon,
   coverPhoto,
-  lintPack,
-  PHOTO_SRC_PATTERN,
-  photoValueSchema,
+  lintView,
   projectForCollection,
-  readPhoto,
   resolveViewConfig,
-  type ViewConfig,
   viewConfigSchema,
 } from "../src/index.ts";
-import { samplePack, sampleSchema, sampleView } from "./fixtures/sample-pack.ts";
+import { sampleSchema, sampleType, sampleView } from "./fixtures/sample-type.ts";
 
-const photoSchema = sampleSchema.extend({ photo: photoValueSchema.optional() });
-const withCover = (cover: CoverSpec, form?: ViewConfig["form"]) => {
-  const view = structuredClone(sampleView);
-  if (!view.collection.cards) throw new Error("sample view has cards");
-  view.collection.cards.cover = cover;
-  if (form) view.form = form;
-  return samplePack({ schema: photoSchema, view });
-};
-const lint = (cover: CoverSpec, form?: ViewConfig["form"]) =>
-  lintPack(withCover(cover, form)).map((i) => [i.rule, i.path, i.message]);
-
-const MEDIA_ID = "0a1b2c3d-0000-4000-8000-00000000abcd";
-const photo = { src: `/media/${MEDIA_ID}`, alt: "Pad thai" };
-const legacyPhoto = { src: "/recipe-photos/pad-thai.jpg", alt: "Pad thai" };
-
-describe("photo values", () => {
-  it("allow an uploaded /media/<uuid> and, inert, a legacy /recipe-photos/ path; nothing else", () => {
-    expect(PHOTO_SRC_PATTERN.test(`/media/${MEDIA_ID}`)).toBe(true);
-    expect(PHOTO_SRC_PATTERN.test("/recipe-photos/pad-thai.jpg")).toBe(true);
-    expect(PHOTO_SRC_PATTERN.test("/recipe-photos/a.webp")).toBe(true);
-    for (const bad of [
-      "https://x.test/a.jpg",
-      "//x.test/a.jpg",
-      "/recipe-photos/../a.jpg",
-      "/recipe-photos/a/b.jpg",
-      "/recipe-photos/a.jpg#x",
-      "/recipe-photos/a-.jpg",
-      "/recipe-photos/a.gif",
-      " /recipe-photos/a.jpg",
-      `/media/${MEDIA_ID.toUpperCase()}`,
-      `/media/${MEDIA_ID}?size=l`,
-      `/media/${MEDIA_ID}/x`,
-      "/media/../etc/passwd",
-      `https://x.test/media/${MEDIA_ID}`,
-      "/media/not-a-uuid",
-    ]) {
-      expect(PHOTO_SRC_PATTERN.test(bad), bad).toBe(false);
-    }
-  });
-
-  it("readPhoto never throws and returns only a parsed value", () => {
-    expect(readPhoto(photo)).toEqual(photo);
-    for (const bad of [
-      undefined,
-      null,
-      "x",
-      3,
-      [],
-      { src: "/recipe-photos/a.jpg" },
-      { ...photo, extra: 1 },
-    ]) {
-      expect(readPhoto(bad)).toBeUndefined();
-    }
-  });
+const photoSchema = sampleSchema.extend({
+  photo: z.strictObject({ src: z.string(), alt: z.string() }).optional(),
 });
+const withCover = (cover: CoverSpec) => {
+  const view = structuredClone(sampleView);
+  view.collection.cards.cover = cover;
+  return sampleType({ schema: photoSchema, view });
+};
+const lint = (cover: CoverSpec) =>
+  lintView(photoSchema, withCover(cover).view).map((i) => [i.rule, i.path, i.message]);
+
+const photo = { src: "app://vault/pad-thai.jpg", alt: "Pad thai" };
 
 describe("cover photo_field and icon", () => {
   it("a cover with a photo field and icon rules lints clean", () => {
@@ -89,7 +41,7 @@ describe("cover photo_field and icon", () => {
       [
         "field_type",
         "view/collection/cards/cover/photo_field",
-        '"data.notes" must be a photo object ({ src, alt }) for this view element',
+        '"data.notes" must be an image for this view element',
       ],
     ]);
     expect(lint({ field: "data.title", photo_field: "data.macros" })[0]?.[0]).toBe("field_type");
@@ -152,28 +104,26 @@ describe("cover photo_field and icon", () => {
   it("coverPhoto reads only a valid photo from the configured field", () => {
     const cover: CoverSpec = { field: "data.title", photo_field: "data.photo" };
     expect(coverPhoto(cover, { photo })).toEqual(photo);
-    // Legacy bundled paths still parse as stored values but are no longer rendered (spec 07 D9).
-    expect(readPhoto(legacyPhoto)).toEqual(legacyPhoto);
-    expect(coverPhoto(cover, { photo: legacyPhoto })).toBeUndefined();
-    expect(coverPhoto(cover, { photo: { src: "https://x.test/a.jpg", alt: "x" } })).toBeUndefined();
+    expect(coverPhoto(cover, { photo: "pie.jpg" })).toBeUndefined();
+    expect(coverPhoto(cover, { photo: { src: "pie.jpg" } })).toBeUndefined();
     expect(coverPhoto({ field: "data.title" }, { photo })).toBeUndefined();
   });
 
   it("a collection page keeps the photo and the icon rule fields (projectForCollection)", () => {
-    const pack = withCover({
+    const type = withCover({
       field: "data.title",
       photo_field: "data.photo",
       icon: { rules: [{ field: "data.notes", any_of: ["x"], icon: "bowl" }], fallback: "dish" },
     });
     const projected = projectForCollection(
-      { title: "T", photo, notes: "x", url: "https://x.test" },
-      pack.view.collection,
+      { title: "T", photo, notes: "x", events: [{ date: "2026-12-01" }] },
+      type.view.collection,
     );
     expect(projected).toMatchObject({ photo, notes: "x" });
-    expect(projected).not.toHaveProperty("url");
+    expect(projected).not.toHaveProperty("events");
   });
 
-  it("a user override can drop the photo or the icon (null deletes)", () => {
+  it("advanced settings can drop the photo or the icon (null deletes)", () => {
     const base = withCover({
       field: "data.title",
       photo_field: "data.photo",
@@ -184,35 +134,5 @@ describe("cover photo_field and icon", () => {
     });
     expect(errors).toEqual([]);
     expect(view.collection.cards?.cover).toEqual({ field: "data.title" });
-  });
-});
-
-describe("form.hidden", () => {
-  const sections = [{ title: "Basics", fields: ["data.title"], essential: true }];
-
-  it("hides optional top-level fields; refs resolve", () => {
-    expect(lint({ field: "data.title" }, { sections, hidden: ["data.photo"] })).toEqual([]);
-    expect(lint({ field: "data.title" }, { sections, hidden: ["data.nope"] })).toEqual([
-      ["field_ref", "view/form/hidden/0", '"data.nope" does not exist in the pack schema'],
-    ]);
-  });
-
-  it("a required field cannot be hidden; a field is either in a section or hidden; top-level only", () => {
-    expect(
-      lint(
-        { field: "data.title" },
-        { sections: [{ title: "A", fields: ["data.notes"] }], hidden: ["data.title"] },
-      ),
-    ).toEqual([["form", "view/form/hidden/0", 'required field "title" cannot be hidden from the forms']]);
-    expect(lint({ field: "data.title" }, { sections, hidden: ["data.title"] })).toContainEqual([
-      "view_schema",
-      "view/form/hidden/0",
-      '"data.title" is both in a form section and hidden',
-    ]);
-    expect(lint({ field: "data.title" }, { sections, hidden: ["data.macros.calories"] })).toContainEqual([
-      "view_schema",
-      "view/form/hidden/0",
-      'hidden form fields are top-level keys ("data.x"), got "data.macros.calories"',
-    ]);
   });
 });

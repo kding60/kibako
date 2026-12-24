@@ -1,24 +1,29 @@
 // A type file (`_types/recipe.md`): prose for people and assistants, plus one ```yaml block that says
 // which fields and sections a note of this type has and how its card and page look. The block is turned
-// into an ordinary pack (Zod schema + ViewConfig), so the existing renderers and the Validation Gate
-// work on it unchanged.
+// into a Zod schema that notes are checked against and a ViewConfig that the shared views draw.
 import {
   type CardSpec,
   type DetailBlock,
-  definePack,
   type FieldDisplay,
-  type PackDefinition,
-  PackLintError,
-  photoValueSchema,
+  lintView,
   resolveViewConfig,
   type SectionsSpec,
   type SignalRule,
   type ViewConfig,
   type ViewElement,
 } from "@core/domain";
+import { parseDay } from "@core/domain/client";
 import { isMap, LineCounter, parseDocument } from "yaml";
-import { z } from "zod";
+import * as z from "zod";
 import { firstParagraph, labelOf, type Problem, plain, slug, splitNote } from "./text.ts";
+
+/** The vault folder that holds the type files. */
+export const TYPES_FOLDER = "_types";
+
+/** "_types/recipe.md" → "recipe"; null for any other file, one in a folder inside `_types` too. */
+export function typeIdAt(path: string): string | null {
+  return /^_types\/([^/]+)\.md$/.exec(path)?.[1] ?? null;
+}
 
 const KEY = /^[a-z][a-z0-9_]*$/;
 const keySchema = z.string().regex(KEY, "Use lowercase letters, numbers and underscores, e.g. cook_time");
@@ -39,7 +44,6 @@ export const FIELD_KINDS = [
 export type FieldKind = (typeof FIELD_KINDS)[number];
 
 export const SECTION_KINDS = ["checklist", "tasks", "steps", "list", "log", "text"] as const;
-export type SectionKind = (typeof SECTION_KINDS)[number];
 
 const fieldObject = z.strictObject({
   type: z.enum(FIELD_KINDS),
@@ -157,8 +161,9 @@ export interface VaultType {
   private: boolean;
   fields: FieldDef[];
   sections: SectionDef[];
-  pack: PackDefinition;
-  /** Accent signals etc. come from the pack's view; this is that view after `advanced`. */
+  /** What a note's values must be. */
+  schema: z.ZodObject;
+  /** The generated view with `advanced` merged in. */
   view: ViewConfig;
 }
 
@@ -166,11 +171,14 @@ export type TypeResult = { type: VaultType | null; problems: Problem[] };
 
 const ref = (key: string) => `data.${key}`;
 /** Keys the note format itself uses. */
-const RESERVED = new Set(["title", "kibako", "related", "record_id", "intro", "publish"]);
+const RESERVED = new Set(["title", "kibako", "publish"]);
 
 export const isoOrYearly = z
   .string()
-  .regex(/^(\d{4}|-)-\d{2}-\d{2}$/, "Use YYYY-MM-DD (or --MM-DD when the year is unknown)");
+  .refine(
+    (text) => parseDay(text) !== undefined,
+    "Use a real date: YYYY-MM-DD (or --MM-DD when the year is unknown)",
+  );
 
 function fieldSchema(f: FieldDef): z.ZodType {
   switch (f.type) {
@@ -196,7 +204,12 @@ function fieldSchema(f: FieldDef): z.ZodType {
     case "link":
       return z.url({ protocol: /^https?$/, error: "Use a web link starting with http:// or https://" });
     case "image":
-      return photoValueSchema;
+      return z.strictObject({
+        src: z.string(),
+        alt: z.string(),
+        srcSet: z.string().optional(),
+        thumb: z.string().optional(),
+      });
   }
 }
 
@@ -279,7 +292,6 @@ function sectionBlock(s: SectionDef): DetailBlock {
           email: "mail",
           event: "calendar",
         },
-        cadence: false,
       };
     case "text":
       return { type: "markdown", ...base, ...(s.style === "note" ? { style: "note" as const } : {}) };
@@ -512,7 +524,6 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
 
   return {
     collection: {
-      default_layout: "cards",
       cards,
       // Groups need at least one rule; a type with nothing to remind about is a plain A to Z list.
       ...(sectionsSpec?.groups[0]?.rules.length ? { sections: sectionsSpec } : {}),
@@ -711,48 +722,34 @@ export function parseTypeFile(id: string, text: string): TypeResult {
       })),
     };
   }
-  const noun = file.noun ?? id.replace(/_/g, " ");
-  try {
-    const pack = definePack({
-      type: id,
-      version: 1,
-      displayName: file.name,
-      description: `Notes of type ${id}.`,
-      icon: file.icon ?? "file-text",
-      captureMode: "auto",
-      schema: z.strictObject(shape),
-      identityFields: ["title"],
-      titleField: "title",
-      skill: `# ${file.name}`,
-      view,
-    });
-    return {
-      type: {
-        id,
-        name: file.name,
-        noun,
-        about: aboutOf(text),
-        folder: file.folder.replace(/^\/+|\/+$/g, ""),
-        icon: file.icon ?? "file-text",
-        private: file.private ?? false,
-        fields,
-        sections,
-        pack,
-        view,
-      },
-      problems: [],
-    };
-  } catch (error) {
-    if (!(error instanceof PackLintError)) throw error;
+  const schema = z.strictObject(shape);
+  const unfit = lintView(schema, view);
+  if (unfit.length > 0) {
     return {
       type: null,
-      problems: error.issues.map((i) => ({
+      problems: unfit.map((i) => ({
         line: lineAt(["advanced"]),
         message: `${i.path}: ${i.message}`,
         severity: "error" as const,
       })),
     };
   }
+  return {
+    type: {
+      id,
+      name: file.name,
+      noun: file.noun ?? id.replace(/_/g, " "),
+      about: aboutOf(text),
+      folder: file.folder.replace(/^\/+|\/+$/g, ""),
+      icon: file.icon ?? "file-text",
+      private: file.private ?? false,
+      fields,
+      sections,
+      schema,
+      view,
+    },
+    problems: [],
+  };
 }
 
 function describeIssue(issue: z.core.$ZodIssue): string {

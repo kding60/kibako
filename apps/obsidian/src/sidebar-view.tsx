@@ -1,13 +1,22 @@
+import { BrandMark } from "@core/views";
+import { cn } from "cn";
 import type { ReactNode } from "react";
-import { BrandMark } from "@/components/app/brand-mark";
-import { cn } from "@/lib/utils";
 import { Icon, KIBAKO_ICON } from "./icon.tsx";
+import { topLevel } from "./other-notes.ts";
 import { ReactView } from "./react-view.tsx";
-import { collectionHref, HOME_HREF, type Host, SUGGESTIONS_HREF } from "./ui.tsx";
+import {
+  collectionHref,
+  fileHref,
+  folderHref,
+  HOME_HREF,
+  type Host,
+  OTHER_HREF,
+  SUGGESTIONS_HREF,
+} from "./ui.tsx";
 
 export const SIDEBAR_VIEW = "kibako-sidebar";
 
-/** The web app's rail in Obsidian's left sidebar, in place of the folders. */
+/** Home, Suggestions and the collections in Obsidian's left sidebar, in place of the folders. */
 export class SidebarView extends ReactView {
   override navigation = false;
 
@@ -28,8 +37,10 @@ export class SidebarView extends ReactView {
   }
 }
 
+/** Loose notes listed by name; the rest are a click away on the page. */
+const LOOSE = 12;
 const ITEM =
-  "kibako-rail-item flex h-9 w-full items-center gap-3 rounded-md px-2.5 text-left text-sidebar-foreground/85 text-sm outline-none transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring";
+  "kibako-rail-item flex h-9 w-full items-center gap-3 rounded-md px-2.5 text-left text-sidebar-foreground/85 text-sm outline-none transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-ring";
 
 function Item({
   href,
@@ -60,6 +71,8 @@ function Item({
 function Sidebar({ host }: { host: Host }) {
   const { store, current } = host;
   const waiting = store.suggestions.length;
+  const others = store.otherNotes();
+  const { folders, loose } = topLevel(others);
   return (
     <nav aria-label="Kibako" className="flex min-h-full flex-col px-3 pt-3 pb-3 text-sidebar-foreground">
       <div className="px-2.5 pb-5">
@@ -94,7 +107,7 @@ function Sidebar({ host }: { host: Host }) {
               type="button"
               aria-label={`New ${type.noun}`}
               onClick={() => host.newNoteOf(type)}
-              className="kibako-rail-add absolute top-1 right-1 flex size-7 items-center justify-center rounded-md text-rail-muted opacity-0 outline-none hover:bg-foreground/8 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-sidebar-ring group-hover/type:opacity-100"
+              className="kibako-rail-add absolute top-1 right-1 flex size-7 items-center justify-center rounded-md text-rail-muted opacity-0 outline-none hover:bg-foreground/8 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-hover/type:opacity-100"
             >
               <Icon name="plus" />
             </button>
@@ -103,6 +116,48 @@ function Sidebar({ host }: { host: Host }) {
       </ul>
       {store.types.size === 0 ? (
         <p className="px-2.5 text-rail-muted text-sm">No types yet. Add one to the _types folder.</p>
+      ) : null}
+      {others.length > 0 ? (
+        <>
+          <h2 className="mt-5 text-xs">
+            <a
+              href={OTHER_HREF}
+              aria-current={current === "other" ? "page" : undefined}
+              className={cn(
+                "flex items-center gap-3 rounded-md px-2.5 py-1.5 font-medium text-rail-muted outline-none transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-ring",
+                current === "other" &&
+                  "bg-sidebar-accent text-sidebar-accent-foreground shadow-(--shadow-card)",
+              )}
+            >
+              <span className="flex-1">Other notes</span>
+              <span className="tabular font-normal">{others.length}</span>
+            </a>
+          </h2>
+          <ul className="flex flex-col gap-px">
+            {folders.map(({ name, count }) => (
+              <li key={name}>
+                <Item href={folderHref(name)} icon="folder" current={current === `folder:${name}`}>
+                  <span className="min-w-0 flex-1 truncate">{name}</span>
+                  <span className="tabular text-rail-muted text-xs">{count}</span>
+                </Item>
+              </li>
+            ))}
+            {loose.slice(0, LOOSE).map((file) => (
+              <li key={file.path}>
+                <Item href={fileHref(file)} icon="file-text" current={current === `note:${file.path}`}>
+                  <span className="min-w-0 flex-1 truncate">{file.basename}</span>
+                </Item>
+              </li>
+            ))}
+            {loose.length > LOOSE ? (
+              <li>
+                <Item href={OTHER_HREF} icon="ellipsis" current={false}>
+                  {loose.length - LOOSE} more
+                </Item>
+              </li>
+            ) : null}
+          </ul>
+        </>
       ) : null}
       <div className="mt-auto flex flex-col gap-px pt-6">
         <button type="button" onClick={host.newNote} className={ITEM}>

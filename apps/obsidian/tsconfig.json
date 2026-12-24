@@ -1,13 +1,11 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    "erasableSyntaxOnly": false,
     "target": "ES2022",
     "lib": ["dom", "dom.iterable", "ES2023"],
     "jsx": "react-jsx",
-    "types": ["node"],
-    "paths": {
-      "@/*": ["../web/*"]
-    }
+    "types": ["node"]
   },
   "include": ["src", "scripts", "test", "*.ts"]
 }

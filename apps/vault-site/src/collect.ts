@@ -1,17 +1,19 @@
 // Which notes go on the site, and exactly what of them. Pure: files in, pages out.
-import type { DetailSpec, JsonObject } from "@core/domain";
+import { type JsonObject, type PhotoValue, projectForCollection } from "@core/domain";
 import {
+  imageFinder,
   noteTypeOf,
   parseNote,
   parseTypeFile,
   publicLinks,
-  TYPES_FOLDER,
+  splitNote,
+  typeIdAt,
   type VaultSnapshot,
   type VaultType,
   withoutComments,
 } from "@core/vault";
 import { parse as parseYaml } from "yaml";
-import type { SiteCollection, SiteFrame, SitePage, SiteRecord } from "./model.ts";
+import { PHOTO_SIZES, type SiteCollection, type SiteFrame, type SitePage, type SiteRecord } from "./model.ts";
 
 /** The site's own note: its title and the words on its first page. */
 export const SITE_NOTE = "_site.md";
@@ -70,8 +72,8 @@ export function collectSite(
   const notes: string[] = [];
   const types = new Map<string, VaultType>();
   for (const [path, text] of vault.notes) {
-    const id = fileTitle(path);
-    if (path !== `${TYPES_FOLDER}/${id}.md`) continue;
+    const id = typeIdAt(path);
+    if (id === null) continue;
     const { type } = parseTypeFile(id, text);
     if (type) types.set(id, type);
     else notes.push(`${path} has a problem, so none of its notes are on the site`);
@@ -120,38 +122,55 @@ export function collectSite(
     return found.length === 1 ? (found[0]?.href ?? null) : null;
   };
   const photos = new Map<string, string>();
-  const photoOf = (from: string) => (target: string) => {
-    if (/^https?:\/\//i.test(target)) {
-      notes.push(`${from}: a photo from the web is not copied; save it in the vault to show it`);
-      return null;
-    }
-    const wanted = target.replace(/^\.?\//, "").toLowerCase();
-    const path =
-      vault.others.find((p) => p.toLowerCase() === wanted) ??
-      vault.others.find((p) => p.toLowerCase().endsWith(`/${wanted}`));
-    if (!path) {
-      notes.push(`${from}: the photo "${target}" is not in the vault`);
-      return null;
-    }
-    const id = options.photoId(path);
-    photos.set(id, path);
-    return { src: `/media/${id}` };
-  };
+  const find = imageFinder(vault.others);
+  const photoOf =
+    (from: string, shown: string | undefined) =>
+    (target: string, field: string): Omit<PhotoValue, "alt"> | null => {
+      // Only the cover's photo is drawn anywhere; another one would be public without being seen.
+      if (`data.${field}` !== shown) {
+        notes.push(`${from}: the page has no place for "${field}", so that photo is not copied`);
+        return null;
+      }
+      if (/^https?:\/\//i.test(target)) {
+        notes.push(`${from}: a photo from the web is not copied; save it in the vault to show it`);
+        return null;
+      }
+      const found = find(target, from);
+      const [path] = found;
+      if (path === undefined || found.length > 1) {
+        notes.push(
+          path === undefined
+            ? `${from}: the photo "${target}" is not in the vault`
+            : `${from}: ${found.length} photos are called "${target}"; write its folder too`,
+        );
+        return null;
+      }
+      const id = options.photoId(path);
+      photos.set(id, path);
+      const file = (size: keyof typeof PHOTO_SIZES) => `${base}media/${id}-${size}.webp`;
+      return {
+        src: file("m"),
+        thumb: file("s"),
+        srcSet: Object.entries(PHOTO_SIZES)
+          .map(([size, width]) => `${file(size as keyof typeof PHOTO_SIZES)} ${width}w`)
+          .join(", "),
+      };
+    };
   const made = chosen.map(({ path, text, type, href }) => {
     const note = parseNote(type, publicText(type, text, hrefOf), {
       fileName: fileTitle(path),
-      resolveImage: photoOf(path),
+      resolveImage: photoOf(path, type.view.collection.cards.cover?.photo_field),
     });
     const data: JsonObject = { ...note.data };
     // Switches are the person's own bookkeeping.
     for (const f of type.fields) if (f.type === "checkbox") delete data[f.key];
-    const record: SiteRecord = { id: href, packType: type.id, title: note.title, data };
-    return { type, record, detail: note.detail satisfies DetailSpec };
+    const record: SiteRecord = { id: href, type: type.id, title: note.title, data };
+    return { type, record, detail: note.detail };
   });
 
   // ---- Pages ----
   const collections = [...folderOf].flatMap(([type, href]): SiteCollection[] => {
-    const cards = type.view.collection.cards;
+    const cards = withoutControls(type.view.collection.cards);
     const dated = type.fields.find((f) => f.type === "date" && !f.yearly)?.key;
     const records = made
       .filter((m) => m.type === type)
@@ -160,10 +179,9 @@ export function collectSite(
         (a, b) =>
           (dated ? String(b.data[dated] ?? "").localeCompare(String(a.data[dated] ?? "")) : 0) ||
           a.title.localeCompare(b.title),
-      );
-    return cards && records.length > 0
-      ? [{ name: type.name, href, cards: withoutControls(cards), records, total: records.length }]
-      : [];
+      )
+      .map((record) => ({ ...record, data: projectForCollection(record.data, { cards }) }));
+    return records.length > 0 ? [{ name: type.name, href, cards, records, total: records.length }] : [];
   });
   const site = siteNote(vault.notes.get(SITE_NOTE), hrefOf);
   const frame: SiteFrame = {
@@ -201,7 +219,7 @@ export function collectSite(
         kind: "note" as const,
         record,
         detail,
-        cards: type.view.collection.cards ? withoutControls(type.view.collection.cards) : null,
+        cards: withoutControls(type.view.collection.cards),
         up: { name: type.name, href: folderOf.get(type) ?? base },
       },
     })),
@@ -210,16 +228,18 @@ export function collectSite(
 }
 
 function siteNote(text: string | undefined, hrefOf: (target: string) => string | null) {
-  const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text ?? "");
+  const { yaml, lines, bodyStart } = splitNote(text ?? "");
   let head: { title?: unknown; description?: unknown } | null = null;
   try {
-    head = m?.[1] ? parseYaml(m[1]) : null;
+    head = yaml ? parseYaml(yaml) : null;
   } catch {
     // Its defaults are shown instead; the note is the person's to fix.
   }
+  const words = (value: unknown) =>
+    typeof value === "string" ? publicLinks(withoutComments(value), () => null).trim() : "";
   return {
-    title: typeof head?.title === "string" && head.title.trim() ? head.title.trim() : "Notes",
-    description: typeof head?.description === "string" ? head.description : "",
-    intro: publicLinks(withoutComments(m?.[2] ?? text ?? ""), hrefOf).trim(),
+    title: words(head?.title) || "Notes",
+    description: words(head?.description),
+    intro: publicLinks(withoutComments(lines.slice(bodyStart).join("\n")), hrefOf).trim(),
   };
 }

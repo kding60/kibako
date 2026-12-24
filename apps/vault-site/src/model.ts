@@ -2,9 +2,12 @@
 // isn't on the page may be in it.
 import type { CardSpec, DetailSpec, JsonObject } from "@core/domain";
 
+/** Widths a photo is copied in, as `media/<id>-<size>.webp`. */
+export const PHOTO_SIZES = { s: 480, m: 1200, l: 1600 } as const;
+
 export interface SiteRecord {
   id: string;
-  packType: string;
+  type: string;
   title: string;
   data: JsonObject;
 }
@@ -35,7 +38,7 @@ export type SitePage = SiteFrame &
         kind: "note";
         record: SiteRecord;
         detail: DetailSpec;
-        cards: CardSpec | null;
+        cards: CardSpec;
         up: { name: string; href: string };
       }
   );

@@ -12,12 +12,12 @@
   "dependencies": {
     "@core/domain": "workspace:*",
     "@core/vault": "workspace:*",
-    "lucide-react": "^1.88.0",
+    "@core/views": "workspace:*",
+    "cn": "^0.5.2",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@tooling/view-bundle": "workspace:*",
     "@types/node": "^26.6.11",
     "@types/react": "^19",
     "@types/react-dom": "^19",

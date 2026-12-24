@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { newNoteText, noteTypeOf, parseNote, setCheckbox, setTaskDone } from "../src/index.ts";
+import {
+  firstLine,
+  newNoteText,
+  noteTypeOf,
+  parseNote,
+  setCheckbox,
+  setNoteType,
+  setTaskDone,
+} from "../src/index.ts";
 import { typeOf } from "./helpers.ts";
 
 const recipe = typeOf("recipe");
@@ -221,4 +229,47 @@ describe("newNoteText", () => {
     for (const section of type.sections) expect(text).toContain(`## ${section.heading}\n`);
     expect(said(text, type)).toEqual(asks.map((a) => expect.stringMatching(a)));
   });
+});
+
+describe("setNoteType", () => {
+  it.each([
+    ["no properties", "# Soup\n\nBoil it.\n", "---\nkibako: recipe\n---\n# Soup\n\nBoil it.\n"],
+    ["an empty note", "", "---\nkibako: recipe\n---\n"],
+    ["Windows line endings", "Boil\r\nit.", "---\r\nkibako: recipe\r\n---\r\nBoil\r\nit."],
+    ["other properties", "---\ntags: [a] # mine\n---\nx", "---\nkibako: recipe\ntags: [a] # mine\n---\nx"],
+    ["their Windows line endings", "---\r\na: 1\r\n---\r\n", "---\r\nkibako: recipe\r\na: 1\r\n---\r\n"],
+    ["empty properties", "---\n---\nx", "---\nkibako: recipe\n---\nx"],
+    ["a type that does not exist", "---\na: 1\nkibako: tea\n---\n", "---\na: 1\nkibako: recipe\n---\n"],
+    ["a type left blank", "---\nkibako:\n---\n", "---\nkibako: recipe\n---\n"],
+    ["a rule at the top", "---\nBoil it.", "---\nkibako: recipe\n---\n---\nBoil it."],
+    ["a byte order mark", "\uFEFFBoil it.", "\uFEFF---\nkibako: recipe\n---\nBoil it."],
+  ])("names the type and leaves the rest alone: %s", (_what, before, after) => {
+    expect(setNoteType(before, "recipe")).toEqual({ ok: true, text: after });
+    expect(noteTypeOf(after)).toBe("recipe");
+  });
+
+  it.each([
+    ["broken properties", "---\na: [1\n---\n"],
+    ["words between two rules", "---\nJust words.\n---\n"],
+    ["properties on one line", "---\n{ a: 1 }\n---\n"],
+    ["a type over several lines", "---\nkibako:\n  - tea\n---\n"],
+  ])("refuses what it would spoil: %s", (_what, text) => {
+    expect(setNoteType(text, "recipe").ok).toBe(false);
+  });
+});
+
+it.each([
+  [
+    "---\ntags: [a]\n---\n\n# Title\n\nBuy **oat** milk at [[Shop|the shop]].\nMore.",
+    "Buy oat milk at the shop.",
+  ],
+  ["- [ ] \n- [x] Call the bank", "Call the bank"],
+  ["> [!note] Bring keys", "Bring keys"],
+  ["![[map.png]]\n---\n1. Turn left", "Turn left"],
+  ["```js\ncode()\n```\n%% private %%\n<!-- x\ny -->\nWords", "Words"],
+  ["Use ==the good== pan if a == b", "Use the good pan if a == b"],
+  ["#idea for later", "#idea for later"],
+  ["# Only a title\n", ""],
+])("firstLine skips what is not prose: %j", (text, line) => {
+  expect(firstLine(text)).toBe(line);
 });

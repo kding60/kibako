@@ -1,62 +1,100 @@
 // What a pane or a Bases view draws: the shared Kibako views around notes from the vault.
 import type { Problem, VaultType } from "@core/vault";
-import { type App, Keymap, Notice, type PaneType } from "obsidian";
-import { type MouseEvent, type ReactNode, Suspense } from "react";
-import { EmptyState } from "@/components/app/empty-state";
-import { PageHeader } from "@/components/app/page-header";
-import { buttonVariants } from "@/components/ui/button";
-import { createActionHandler } from "@/components/views/actions";
-import { CardsView } from "@/components/views/cards-view";
-import { DetailPageRenderer } from "@/components/views/detail-page-renderer";
-import { RecordMark } from "@/components/views/record-mark";
-import { SectionedCardsView } from "@/components/views/sectioned-cards-view";
-import type { ViewActions, ViewRecord } from "@/components/views/types";
-import { coverFace } from "@/lib/view-utils/card";
+import {
+  buttonClass,
+  CardsView,
+  coverFace,
+  DetailPageRenderer,
+  EmptyState,
+  PageHeader,
+  RecordMark,
+  SectionedCardsView,
+  type ViewActions,
+  type ViewHost,
+  ViewHostContext,
+  type ViewRecord,
+} from "@core/views";
+import { type App, Keymap, Notice, type PaneType, TFile, type WorkspaceLeaf } from "obsidian";
+import { Component, type MouseEvent, type ReactNode } from "react";
 import { NoteContext } from "./context.ts";
+import { Markdown } from "./markdown.tsx";
 import type { LoadedNote, Store, WaitingSuggestion } from "./store.ts";
 import { Suggestions } from "./suggestions.tsx";
 
 export interface Host {
   app: App;
   store: Store;
+  /** What cards can do. The same object every time, so cards that didn't change are not drawn again. */
+  actions: ViewActions;
   matchTheme: boolean;
   openPage: (path: string, pane: PaneType | boolean) => void;
-  openMarkdown: (path: string, line?: number) => void;
+  /** Turns this pane into the note's markdown. `quietly`: without bringing it forward. */
+  openMarkdown: (leaf: WorkspaceLeaf, path: string, line?: number, quietly?: boolean) => void;
   openCollection: (type: VaultType, pane: PaneType | boolean) => void;
   openSuggestions: (pane?: PaneType | boolean) => void;
   openHome: (pane?: PaneType | boolean) => void;
+  /** `folder`: one folder at the top of the vault; without it, every other note. */
+  openOther: (pane?: PaneType | boolean, folder?: string) => void;
   openSettings: () => void;
+  /** Ask which type, then make this ordinary note one of it. */
+  turnInto: (file: TFile) => void;
   /** Ask which type, then start a note of it. */
   newNote: () => void;
   newNoteOf: (type: VaultType) => void;
-  /** Where the main pane is, for the sidebar: "home", "suggestions", "type:<id>" or nowhere of ours. */
+  /** Where the main pane is, for the sidebar: "home", "suggestions", "other", "folder:<name>", "note:<path>", "type:<id>" or nowhere of ours. */
   current: string | null;
   /** Whether the Kibako sidebar is in sight. */
   railShown: boolean;
 }
 
 const NOTE = "kibako-note:";
+/** Any file, opened the way Obsidian opens it. */
+const FILE = "kibako-file:";
 const COLLECTION = "kibako-type:";
-/** Where the wordmark links in the web app. */
+/** Where the wordmark links. */
 export const HOME_HREF = "/";
 export const SUGGESTIONS_HREF = "kibako-suggestions:";
+export const OTHER_HREF = "kibako-other:";
+export const folderHref = (name: string) => `${OTHER_HREF}${encodeURIComponent(name)}`;
+export const fileHref = (file: TFile) => `${FILE}${encodeURIComponent(file.path)}`;
 export const noteHref = (record: ViewRecord) => `${NOTE}${encodeURIComponent(record.id)}`;
 export const collectionHref = (type: VaultType) => `${COLLECTION}${type.id}`;
+/** The time in steps of a quarter of an hour, the same object within one: what a card says follows the day. */
+let clock = new Date(0);
+export function now(): Date {
+  const quarter = 15 * 60_000;
+  const t = Date.now();
+  if (Math.floor(t / quarter) !== Math.floor(clock.getTime() / quarter)) clock = new Date(t);
+  return clock;
+}
 export const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+const viewHost: ViewHost = {
+  Markdown,
+  notify: (message) => {
+    new Notice(message);
+  },
+};
 
 /** The scoped root: palette, fonts, and links that open inside Obsidian. */
 export function Root({ host, path, children }: { host: Host; path: string; children: ReactNode }) {
   const onClick = (event: MouseEvent) => {
-    if (event.button > 1 || !(event.target instanceof Element)) return;
-    const link = event.target.closest("a");
+    if (event.button > 1) return;
+    // Not `instanceof Element`: a pane in a window of its own has its own Element.
+    const link = (event.target as Element).closest?.("a");
     const href = link?.getAttribute("href") ?? "";
     const pane = Keymap.isModEvent(event.nativeEvent);
     if (href.startsWith(NOTE)) host.openPage(decodeURIComponent(href.slice(NOTE.length)), pane);
-    else if (href.startsWith(COLLECTION)) {
+    else if (href.startsWith(FILE)) {
+      const file = host.app.vault.getAbstractFileByPath(decodeURIComponent(href.slice(FILE.length)));
+      if (file instanceof TFile) void host.app.workspace.getLeaf(pane).openFile(file);
+    } else if (href.startsWith(COLLECTION)) {
       const type = host.store.types.get(href.slice(COLLECTION.length));
       if (type) host.openCollection(type, pane);
     } else if (href === HOME_HREF) host.openHome(pane);
     else if (href === SUGGESTIONS_HREF) host.openSuggestions(pane);
+    else if (href.startsWith(OTHER_HREF))
+      host.openOther(pane, decodeURIComponent(href.slice(OTHER_HREF.length)));
     else if (link?.classList.contains("internal-link")) {
       void host.app.workspace.openLinkText(link.dataset.href ?? href, path, pane);
     } else return;
@@ -71,33 +109,43 @@ export function Root({ host, path, children }: { host: Host; path: string; child
         onClick={onClick}
         onAuxClick={onClick}
       >
-        <Suspense fallback={null}>{children}</Suspense>
+        <ViewHostContext.Provider value={viewHost}>
+          <Boundary>{children}</Boundary>
+        </ViewHostContext.Provider>
       </div>
     </NoteContext.Provider>
   );
 }
 
-function actionsFor(host: Host, notes: ReadonlyMap<string, LoadedNote>): ViewActions {
-  return {
-    detailHref: noteHref,
-    onAction: createActionHandler({
-      navigate: () => undefined,
-      openExternal: (href) => window.open(href, "_blank", "noopener"),
-      patchField: async (id, ref, value) => {
-        const note = notes.get(id);
-        const res = note && (await host.store.patch(note, ref, value));
-        return res?.ok
-          ? { ok: true }
-          : { ok: false, error: { message: res?.message ?? "That note is gone." } };
-      },
-      archive: async () => ({ ok: false, error: { message: "Delete the note from its menu instead." } }),
-      copy: (text) => navigator.clipboard.writeText(text),
-      confirm: async () => false,
-      notify: (_kind, message) => {
-        new Notice(message);
-      },
-    }),
-  };
+export const cardActions = (store: Store): ViewActions => ({
+  detailHref: noteHref,
+  patchField: (record, ref, value) => store.patch(record, ref, value),
+});
+
+/** A pane that can't be drawn says so, and tries again when what it shows changes. */
+class Boundary extends Component<{ children: ReactNode }, { error: unknown }> {
+  override state: { error: unknown } = { error: null };
+  static getDerivedStateFromError(error: unknown) {
+    return { error: error ?? "unknown" };
+  }
+  override componentDidUpdate(before: { children: ReactNode }): void {
+    if (this.state.error !== null && before.children !== this.props.children) this.setState({ error: null });
+  }
+  override render(): ReactNode {
+    const { error } = this.state;
+    if (error === null) return this.props.children;
+    return (
+      <div role="alert" className="p-8">
+        <h1 className="t-page">Kibako could not draw this</h1>
+        <p className="mt-3">
+          Your notes are as they were. Close this tab and open it again, or open the note as markdown.
+        </p>
+        <p className="mt-2 text-muted-foreground text-sm">
+          {error instanceof Error ? error.message : String(error)}
+        </p>
+      </div>
+    );
+  }
 }
 
 /** One type's notes in the order given (a Bases view sorts and filters), or its A to Z index. */
@@ -113,13 +161,12 @@ function TypeCards({
   index: boolean;
 }) {
   const { cards, sections } = type.view.collection;
-  if (!cards) return null;
   const records = notes.map((n) => n.record);
   const shared = {
     records,
     config: cards,
-    actions: actionsFor(host, new Map(notes.map((n) => [n.record.id, n]))),
-    now: new Date(),
+    actions: host.actions,
+    now: now(),
     timeZone: timeZone(),
   };
   return index && sections ? (
@@ -169,11 +216,7 @@ export function Collection({
       {own ? (
         <div className="-mb-9">
           <PageHeader title={own.name} count={shown.size} countLabel="notes" description={own.about}>
-            <button
-              type="button"
-              onClick={() => host.newNoteOf(own)}
-              className={buttonVariants({ variant: "outline", size: "sm" })}
-            >
+            <button type="button" onClick={() => host.newNoteOf(own)} className={buttonClass.outline}>
               New {own.noun}
             </button>
           </PageHeader>
@@ -243,11 +286,19 @@ function Problems({ problems, open }: { problems: Problem[]; open: (line: number
   );
 }
 
-export function NotePage({ host, note }: { host: Host; note: LoadedNote }) {
+export function NotePage({
+  host,
+  note,
+  edit,
+}: {
+  host: Host;
+  note: LoadedNote;
+  /** Shows the note's markdown, at a line. */
+  edit: (line?: number) => void;
+}) {
   const { type, record } = note;
   const { cards } = type.view.collection;
   const suggested: WaitingSuggestion[] = host.store.suggestions.filter((s) => s.note === record.id);
-  const edit = (line?: number) => host.openMarkdown(record.id, line);
   return (
     <div className="mx-auto max-w-[70rem] px-4 py-6 sm:px-8 sm:py-8">
       <Problems problems={note.problems} open={edit} />
@@ -255,19 +306,14 @@ export function NotePage({ host, note }: { host: Host; note: LoadedNote }) {
       <DetailPageRenderer
         data={record}
         config={note.detail}
-        actions={{
-          patchField: async (ref, value) => {
-            const res = await host.store.patch(note, ref, value);
-            return res.ok ? { ok: true } : { ok: false, error: { message: res.message } };
-          },
-        }}
+        patchField={(ref, value, index) => host.store.patch(record, ref, value, index)}
         cover={cards?.cover ? coverFace(cards.cover, record.data, note.title) : undefined}
         leading={
           cards?.header.left?.some((e) => e.type === "avatar") ? (
             <RecordMark cards={cards} record={record} size="xl" />
           ) : undefined
         }
-        now={new Date()}
+        now={now()}
         timeZone={timeZone()}
         meta={
           <a href={`${COLLECTION}${type.id}`} className="link">
@@ -275,11 +321,7 @@ export function NotePage({ host, note }: { host: Host; note: LoadedNote }) {
           </a>
         }
         toolbar={
-          <button
-            type="button"
-            className={buttonVariants({ variant: "outline", size: "sm" })}
-            onClick={() => edit()}
-          >
+          <button type="button" className={buttonClass.outline} onClick={() => edit()}>
             Edit note
           </button>
         }

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   applyChange,
+  canDelete,
   isAddition,
   parseSuggestion,
   StaleFileError,
@@ -80,6 +81,14 @@ describe("adding", () => {
     expect(await change("- 2 apples", "- 2 apples\n- 1 lemon")).toMatchObject({ value: { status: "saved" } });
     expect(await change("cuisine:", "cuisine: british")).toMatchObject({ value: { status: "saved" } });
     expect(notes.get(PATH)).toContain("- 2 apples\n- 1 lemon\n");
+  });
+
+  it("reads a note again only when it, its type or the pictures change", async () => {
+    const before = await library.search("pie");
+    notes.set(PATH, PIE.replace("- 2 apples", "- 3 quinces"));
+    expect((await library.search("quinces")).total).toBe(1);
+    notes.set("_types/recipe.md", "");
+    expect((await library.search("pie")).total).toBe(before.total - 1);
   });
 
   it("keeps Windows line endings", async () => {
@@ -166,6 +175,9 @@ describe("what counts as adding", () => {
     ["a code block around old text", "- 2 apples", "```\n- 2 apples\n```"],
     ["a heading that moves old lines", "- 2 apples", "- salt\n\n## Old\n- 2 apples"],
     ["a new value", "rating: 4", "rating: 5"],
+    ["an html tag that hides what follows", "1. Bake.", "1. Bake.\n<div>"],
+    ["an html tag in a list", "- 2 apples", "- <style>\n- 2 apples"],
+    ["a title, which renames the note", "rating: 4", "rating: 4\ntitle: Pear pie"],
   ])("no: %s", (_what, from, to) => expect(edit(from, to)).toBe(false));
 });
 
@@ -175,6 +187,26 @@ describe("suggestion files", () => {
     expect(parseSuggestion(file("cooking/Pie.md"))).not.toBeNull();
     for (const path of ["_types/recipe.md", ".obsidian/app.json", "../x.md", "a/../../x.md", ".git/x.md"])
       expect(parseSuggestion(file(path))).toBeNull();
+  });
+
+  it("a deletion is refused once the note says something else", async () => {
+    await library.remove({ path: PATH, from: "Claude" });
+    const s = parseSuggestion(suggestions()[0]?.[1] ?? "");
+    if (!s) throw new Error("no suggestion");
+    expect(canDelete(PIE, s).ok).toBe(true);
+    expect(canDelete(PIE.replaceAll("\n", "\r\n"), s).ok).toBe(true);
+    expect(canDelete(`${PIE}My own words\n`, s)).toMatchObject({ ok: false });
+  });
+
+  it("taking a line out leaves no empty one, and mixed line endings stay as they are", async () => {
+    const pie = PIE.replace("1. Bake.\n", "1. Bake.\r\n");
+    notes.set(PATH, pie.replace("- 2 apples\n", "- 2 apples\n- 1 egg\n- salt\n"));
+    await change("- 1 egg\n", "");
+    const s = parseSuggestion(suggestions()[0]?.[1] ?? "");
+    expect(applyChange(notes.get(PATH) ?? "", s?.change ?? { before: "", after: "" })).toEqual({
+      ok: true,
+      text: pie.replace("- 2 apples\n", "- 2 apples\n- salt\n"),
+    });
   });
 
   it("is refused once the lines have changed, or stand there twice", () => {

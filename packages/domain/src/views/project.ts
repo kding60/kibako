@@ -1,6 +1,4 @@
-// Trim a record's data to what a collection view reads (2026-12-07). The collection pages hand
-// every record of a pack to the browser (attention groups need the whole pack), so a person's long
-// touchpoint log should travel as its dates only, not as thousands of summaries.
+// Trim a note's data to what its card reads, so a page of cards carries no more than it shows.
 import { isPlainObject } from "../json.ts";
 import { fieldRefSegments } from "./get-field.ts";
 import { collectCollectionUses } from "./refs.ts";
@@ -31,8 +29,8 @@ function planFor(collection: CollectionSpec): Plan {
 const plans = new WeakMap<CollectionSpec, Plan>();
 
 /**
- * `data` with only the top-level fields the collection spec references (cards, table, board,
- * timeline, sections, highlights, sort). An array read only through item keys (a timeline's date, a
+ * `data` with only the top-level fields the collection spec references (cards, sections,
+ * highlights). An array read only through item keys (a timeline's date, a
  * follow-up's label / due / done) keeps those keys of each item, in place, so item positions and
  * counts are unchanged. Values are not copied deeper than needed; nothing is invented.
  */

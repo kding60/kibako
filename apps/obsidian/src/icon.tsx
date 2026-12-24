@@ -1,6 +1,6 @@
+import { cn } from "cn";
 import { addIcon, setIcon } from "obsidian";
 import { useLayoutEffect, useRef } from "react";
-import { cn } from "@/lib/utils";
 
 /** The box from the wordmark, for tabs and the ribbon. */
 export const KIBAKO_ICON = "kibako-box";

@@ -1,7 +1,9 @@
 // The vault as Kibako records: types from `_types/`, notes parsed when shown and kept until they change.
 import {
   applyChange,
+  canDelete,
   type EditResult,
+  firstLine,
   noteTypeOf,
   type Problem,
   parseNote,
@@ -10,15 +12,16 @@ import {
   SUGGESTIONS_FOLDER,
   type Suggestion,
   setCheckbox,
+  setNoteType,
   setTaskDone,
   TYPE_PROPERTY,
-  TYPES_FOLDER,
+  typeIdAt,
   type VaultNote,
   type VaultType,
 } from "@core/vault";
+import type { ViewRecord } from "@core/views";
 import { type App, TFile } from "obsidian";
-import type { ViewRecord } from "@/components/views/types";
-import { registerImage } from "./shims/media-urls.ts";
+import { isLeftOut } from "./other-notes.ts";
 
 export interface LoadedNote extends VaultNote {
   type: VaultType;
@@ -44,27 +47,34 @@ export interface TypeCollection {
 }
 
 export class Store {
+  /** Types and suggestions have been read once; before that, views draw nothing rather than something wrong. */
+  ready = false;
   types = new Map<string, VaultType>();
   /** Problems of type files that could not be used, by type name. */
   broken = new Map<string, Problem[]>();
   /** Oldest first. */
   suggestions: WaitingSuggestion[] = [];
+  /** Folders the person keeps out of Other notes. */
+  hiddenFolders: string[] = [];
   private cache = new Map<string, { mtime: number; note: LoadedNote }>();
+  private lines = new Map<string, { mtime: number; line: string }>();
 
   constructor(private app: App) {}
 
   isTypeFile(path: string): boolean {
-    return path.startsWith(`${TYPES_FOLDER}/`) && path.endsWith(".md");
+    return typeIdAt(path) !== null;
   }
 
   async loadTypes(): Promise<void> {
     const types = new Map<string, VaultType>();
     const broken = new Map<string, Problem[]>();
-    for (const file of this.app.vault.getMarkdownFiles().filter((f) => this.isTypeFile(f.path))) {
-      const { type, problems } = parseTypeFile(file.basename, await this.app.vault.cachedRead(file));
+    const files = this.app.vault.getMarkdownFiles().filter((f) => this.isTypeFile(f.path));
+    const texts = await Promise.all(files.map((f) => this.app.vault.cachedRead(f)));
+    files.forEach((file, i) => {
+      const { type, problems } = parseTypeFile(file.basename, texts[i] ?? "");
       if (type) types.set(type.id, type);
       else broken.set(file.basename, problems);
-    }
+    });
     this.types = types;
     this.broken = broken;
     this.cache.clear();
@@ -93,7 +103,11 @@ export class Store {
     if (change) {
       const result = await this.edit(note, (text) => applyChange(text, change));
       if (!result.ok) return result;
-    } else await this.app.fileManager.trashFile(file);
+    } else {
+      const allowed = canDelete(await this.app.vault.read(file), suggestion);
+      if (!allowed.ok) return allowed;
+      await this.app.fileManager.trashFile(file);
+    }
     await this.reject(suggestion);
     return { ok: true, text: "" };
   }
@@ -121,6 +135,52 @@ export class Store {
       .map((type) => ({ type, files: byType.get(type.id) ?? [] }));
   }
 
+  /** Every note that is in no collection, except templates and the folders the person hides. */
+  otherNotes(): TFile[] {
+    const out = [...this.hiddenFolders, ...this.templateFolders()];
+    return this.app.vault
+      .getMarkdownFiles()
+      .filter((f) => !isLeftOut(f.path, out) && !this.types.has(this.typeIdOf(f) ?? ""));
+  }
+
+  isOther(file: TFile): boolean {
+    return (
+      file.extension === "md" && !file.path.startsWith("_") && !this.types.has(this.typeIdOf(file) ?? "")
+    );
+  }
+
+  /** Where Obsidian's own Templates and the Templater plugin keep theirs. Neither publishes it as an API. */
+  private templateFolders(): string[] {
+    const app = this.app as unknown as {
+      internalPlugins?: {
+        getPluginById?: (id: string) => { instance?: { options?: { folder?: unknown } } } | null;
+      };
+      plugins?: { plugins?: Record<string, { settings?: { templates_folder?: unknown } } | undefined> };
+    };
+    return [
+      app.internalPlugins?.getPluginById?.("templates")?.instance?.options?.folder,
+      app.plugins?.plugins?.["templater-obsidian"]?.settings?.templates_folder,
+    ].filter((folder): folder is string => typeof folder === "string");
+  }
+
+  /** The first words of an ordinary note, or why it is not in the collection it names. */
+  async lineOf(file: TFile): Promise<string> {
+    const id = this.typeIdOf(file);
+    if (id !== null)
+      return this.broken.has(id) ? `_types/${id}.md needs a fix` : `There is no type called “${id}”`;
+    const { mtime } = file.stat;
+    const cached = this.lines.get(file.path);
+    if (cached?.mtime === mtime) return cached.line;
+    const line = firstLine(await this.app.vault.cachedRead(file)).slice(0, 300);
+    this.lines.set(file.path, { mtime, line });
+    return line;
+  }
+
+  /** Name the note's type in its properties; its words stay as they are. */
+  turnInto(file: TFile, type: VaultType): Promise<EditResult> {
+    return this.edit(file.path, (text) => setNoteType(text, type.id));
+  }
+
   typeAt(path: string): VaultType | null {
     const file = this.app.vault.getAbstractFileByPath(path);
     return (file instanceof TFile && this.types.get(this.typeIdOf(file) ?? "")) || null;
@@ -132,9 +192,11 @@ export class Store {
     return read.filter((n): n is LoadedNote => n !== null && n.type !== null);
   }
 
-  /** An image that is added later must show up, so images are looked up again whenever files come and go. */
-  forgetNotes(): void {
-    this.cache.clear();
+  /** A file came, went or moved. One that is no note may be a photo, which any note can show. */
+  forget(path: string): void {
+    if (!path.endsWith(".md")) this.cache.clear();
+    this.cache.delete(path);
+    this.lines.delete(path);
   }
 
   async read(file: TFile): Promise<LoadedNote | Unreadable | null> {
@@ -155,11 +217,10 @@ export class Store {
       type,
       record: {
         id: file.path,
-        packType: id,
+        type: id,
         title: parsed.title,
         data: parsed.data,
         createdAt: new Date(file.stat.ctime),
-        updatedAt: new Date(mtime),
       },
     };
     this.cache.set(file.path, { mtime, note });
@@ -167,9 +228,9 @@ export class Store {
   }
 
   private image(target: string, from: string): { src: string } | null {
-    if (/^https?:\/\//i.test(target)) return { src: registerImage(target) };
+    if (/^https?:\/\//i.test(target)) return { src: target };
     const file = this.app.metadataCache.getFirstLinkpathDest(target.split("#")[0] ?? target, from);
-    return file ? { src: registerImage(this.app.vault.getResourcePath(file)) } : null;
+    return file ? { src: this.app.vault.getResourcePath(file) } : null;
   }
 
   /** Apply a one-line edit to the note as it is on disk now; nothing is written when it is refused. */
@@ -177,27 +238,27 @@ export class Store {
     const file = this.app.vault.getAbstractFileByPath(path);
     if (!(file instanceof TFile)) return { ok: false, message: "That note is not there any more." };
     let result: EditResult = { ok: false, message: "Nothing changed." };
-    await this.app.vault.process(file, (text) => {
-      result = change(text);
-      return result.ok ? result.text : text;
-    });
+    try {
+      await this.app.vault.process(file, (text) => {
+        result = change(text);
+        return result.ok ? result.text : text;
+      });
+    } catch {
+      return { ok: false, message: `“${file.basename}” could not be saved.` };
+    }
     return result;
   }
 
-  /** The views' one write: a checkbox property, or a task list with one task ticked differently. */
-  async patch(note: LoadedNote, fieldRef: string, value: unknown): Promise<EditResult> {
+  /** The views' one write: a checkbox property, or (with `index`) one task of a list ticked or unticked. */
+  async patch(record: ViewRecord, fieldRef: string, value: unknown, index?: number): Promise<EditResult> {
     const key = fieldRef.slice("data.".length);
-    const { type, record } = note;
-    if (typeof value === "boolean" && type.fields.some((f) => f.key === key && f.type === "checkbox")) {
+    const type = this.types.get(record.type);
+    if (type && index !== undefined) {
+      const { what, done } = (value ?? {}) as { what?: unknown; done?: unknown };
+      if (typeof what === "string" && typeof done === "boolean")
+        return this.edit(record.id, (text) => setTaskDone(type, text, key, index, what, done));
+    } else if (typeof value === "boolean" && type?.fields.some((f) => f.key === key && f.type === "checkbox"))
       return this.edit(record.id, (text) => setCheckbox(text, key, value));
-    }
-    const before = record.data[key];
-    if (Array.isArray(value) && Array.isArray(before) && value.length === before.length) {
-      const index = value.findIndex((item, i) => item?.done !== before[i]?.done);
-      const task = value[index] as { what: string; done: boolean } | undefined;
-      if (task)
-        return this.edit(record.id, (text) => setTaskDone(type, text, key, index, task.what, task.done));
-    }
     return { ok: false, message: "That can only be changed in the note itself." };
   }
 }

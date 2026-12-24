@@ -1,7 +1,7 @@
 // The vault as a GitHub repository. Every write is one commit, so git holds the history, and a write
 // names the version it replaces, so it never overwrites something newer.
 import { StaleFileError, type VaultFiles } from "@core/vault";
-import { z } from "zod";
+import * as z from "zod";
 
 const treeSchema = z.object({
   truncated: z.boolean(),

@@ -1,6 +1,7 @@
 import type { VaultType } from "@core/vault";
 import { BasesView, type QueryController } from "obsidian";
 import { createRoot, type Root as ReactRoot } from "react-dom/client";
+import { Redraw } from "./redraw.ts";
 import type { LoadedNote } from "./store.ts";
 import { type CardGroup, Collection, type Host, Root } from "./ui.tsx";
 
@@ -10,7 +11,7 @@ export const CARDS_VIEW = "kibako-cards";
 export class KibakoCardsView extends BasesView {
   readonly type = CARDS_VIEW;
   private root: ReactRoot;
-  private latest = 0;
+  readonly redraw = new Redraw();
 
   constructor(
     controller: QueryController,
@@ -26,6 +27,7 @@ export class KibakoCardsView extends BasesView {
 
   override onunload(): void {
     this.onGone(this);
+    this.redraw.stop();
     this.root.unmount();
   }
 
@@ -34,9 +36,9 @@ export class KibakoCardsView extends BasesView {
   }
 
   async refresh(): Promise<void> {
-    this.latest += 1;
-    const run = this.latest;
     const host = this.host();
+    const newest = host.store.ready ? this.redraw.start(this.parent) : null;
+    if (!newest) return;
     let skipped = 0;
     const groups: CardGroup[] = [];
     for (const group of this.data?.groupedData ?? []) {
@@ -45,8 +47,7 @@ export class KibakoCardsView extends BasesView {
       skipped += read.length - notes.length;
       groups.push({ heading: group.hasKey() ? String(group.key) : null, notes });
     }
-    // A newer query result is already being drawn.
-    if (run !== this.latest) return;
+    if (!newest()) return;
     this.root.render(
       <Root host={host} path="">
         <Collection host={host} groups={groups} skipped={skipped} own={this.ownType(this.parent)} />

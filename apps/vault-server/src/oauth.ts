@@ -2,7 +2,7 @@
 // server's key, and every code and token is a signed statement, so there is no database. Changing the
 // key signs every assistant out.
 import { createHash, createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
-import { z } from "zod";
+import * as z from "zod";
 
 export const MIN_KEY = 32;
 const CODE_SECONDS = 60;

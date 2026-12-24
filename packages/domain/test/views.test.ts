@@ -1,34 +1,14 @@
 import { describe, expect, it } from "vitest";
-import {
-  type CardSpec,
-  collectFieldRefs,
-  getField,
-  resolveViewConfig,
-  type ViewConfig,
-  viewConfigSchema,
-  viewOverrideSchema,
-} from "../src/index.ts";
-import { sampleView } from "./fixtures/sample-pack.ts";
+import { getField, resolveViewConfig, type ViewConfig, viewConfigSchema } from "../src/index.ts";
+import { viewOverrideSchema } from "../src/views/override.ts";
+import { collectFieldRefUses } from "../src/views/refs.ts";
+import { sampleView } from "./fixtures/sample-type.ts";
 
 const clone = (v: ViewConfig): ViewConfig => structuredClone(v);
 
 describe("viewConfigSchema", () => {
   it("accepts a complete view config", () => {
     expect(viewConfigSchema.safeParse(sampleView).success).toBe(true);
-  });
-
-  it("accepts board and timeline layouts with their specs", () => {
-    const view = clone(sampleView);
-    view.collection.default_layout = "board";
-    view.collection.board = {
-      group_by: "data.rating",
-      columns: ["1", "5"],
-      card: sampleView.collection.cards as CardSpec,
-    };
-    expect(viewConfigSchema.safeParse(view).success).toBe(true);
-    view.collection.default_layout = "timeline";
-    view.collection.timeline = { date_field: "data.title", title_field: "data.title" };
-    expect(viewConfigSchema.safeParse(view).success).toBe(true);
   });
 
   const rejects: Array<[string, (v: Record<string, unknown> & ViewConfig) => void]> = [
@@ -39,12 +19,17 @@ describe("viewConfigSchema", () => {
     ["field ref with uppercase", (v) => (v.detail.header.title = "data.Title")],
     [
       "unknown renderer",
-      (v) => v.collection.table?.columns.push({ field: "data.title", renderer: "html" as "text" }),
+      (v) =>
+        v.detail.sidebar?.push({
+          type: "key_value",
+          fields: [{ field: "data.title", renderer: "html" as "text" }],
+        }),
     ],
     ["unknown block type", (v) => v.detail.main.push({ type: "iframe", field: "data.url" } as never)],
     [
       "button without label or icon",
-      (v) => v.collection.cards?.body.push({ type: "button", action: { type: "delete" } }),
+      (v) =>
+        v.collection.cards?.body.push({ type: "button", action: { type: "open_url", field: "data.url" } }),
     ],
     [
       "patch_field toggle false",
@@ -55,16 +40,16 @@ describe("viewConfigSchema", () => {
           action: { type: "patch_field", field: "data.done", toggle: false },
         } as never),
     ],
-    ["default layout without its spec", (v) => (v.collection.default_layout = "board")],
+    ["collection without cards", (v) => delete (v.collection as { cards?: unknown }).cards],
     ["two_column without sidebar", (v) => delete v.detail.sidebar],
     ["one_column with sidebar", (v) => (v.detail.layout = "one_column")],
     [
       "invalid currency code",
-      (v) => v.collection.table?.columns.push({ field: "data.rating", format: { currency: "usd" } }),
-    ],
-    [
-      "sort on unknown pseudo-field",
-      (v) => (v.collection.sort = { field: "title" as "updated_at", dir: "asc" }),
+      (v) =>
+        v.detail.sidebar?.push({
+          type: "key_value",
+          fields: [{ field: "data.rating", format: { currency: "usd" } }],
+        }),
     ],
   ];
   it.each(rejects)("rejects %s", (_label, mutate) => {
@@ -77,7 +62,9 @@ describe("viewConfigSchema", () => {
 describe("viewOverrideSchema", () => {
   it("accepts deep partial objects", () => {
     expect(viewOverrideSchema.safeParse({}).success).toBe(true);
-    expect(viewOverrideSchema.safeParse({ collection: { default_layout: "table" } }).success).toBe(true);
+    expect(
+      viewOverrideSchema.safeParse({ collection: { cards: { header: { title: "data.notes" } } } }).success,
+    ).toBe(true);
     expect(viewOverrideSchema.safeParse({ detail: { header: { subtitle: "data.notes" } } }).success).toBe(
       true,
     );
@@ -86,9 +73,7 @@ describe("viewOverrideSchema", () => {
   it("is strict at every level and keeps array elements complete", () => {
     expect(viewOverrideSchema.safeParse({ nope: 1 }).success).toBe(false);
     expect(viewOverrideSchema.safeParse({ collection: { nope: 1 } }).success).toBe(false);
-    expect(
-      viewOverrideSchema.safeParse({ collection: { table: { columns: [{ label: "x" }] } } }).success,
-    ).toBe(false);
+    expect(viewOverrideSchema.safeParse({ detail: { main: [{ type: "markdown" }] } }).success).toBe(false);
     expect(viewOverrideSchema.safeParse({ detail: { header: { title: "nope" } } }).success).toBe(false);
   });
 });
@@ -101,19 +86,17 @@ describe("resolveViewConfig", () => {
 
   it("deep-merges objects and replaces arrays", () => {
     const { view, errors } = resolveViewConfig(sampleView, {
-      collection: { default_layout: "table", table: { columns: [{ field: "data.rating" }] } },
-      detail: { header: { subtitle: "data.notes" } },
+      detail: { header: { subtitle: "data.notes" }, main: [{ type: "markdown", field: "data.notes" }] },
     });
     expect(errors).toEqual([]);
-    expect(view.collection.default_layout).toBe("table");
-    expect(view.collection.table?.columns).toEqual([{ field: "data.rating" }]);
+    expect(view.detail.main).toEqual([{ type: "markdown", field: "data.notes" }]);
     expect(view.collection.cards).toEqual(sampleView.collection.cards);
     expect(view.detail.header).toEqual({
       title: "data.title",
       subtitle: "data.notes",
       badges: ["data.tags"],
     });
-    expect(view.detail.main).toEqual(sampleView.detail.main);
+    expect(view.detail.sidebar).toEqual(sampleView.detail.sidebar);
   });
 
   it("does not mutate the base", () => {
@@ -123,16 +106,10 @@ describe("resolveViewConfig", () => {
   });
 
   it("falls back to the base with errors for an invalid override", () => {
-    const res = resolveViewConfig(sampleView, { collection: { default_layout: "gallery" } });
+    const res = resolveViewConfig(sampleView, { detail: { layout: "gallery" } });
     expect(res.view).toBe(sampleView);
     expect(res.errors.length).toBeGreaterThan(0);
-    expect(res.errors[0]?.path).toBe("/collection/default_layout");
-  });
-
-  it("falls back when the merged result is invalid (cross-field rule)", () => {
-    const res = resolveViewConfig(sampleView, { collection: { default_layout: "board" } });
-    expect(res.view).toBe(sampleView);
-    expect(res.errors.map((e) => e.path)).toEqual(["/collection/board"]);
+    expect(res.errors[0]?.path).toBe("/detail/layout");
   });
 
   it("null deletes an optional key (RFC 7386 style): switch to one_column and drop the sidebar", () => {
@@ -150,35 +127,18 @@ describe("resolveViewConfig", () => {
     expect(kept.errors.map((e) => e.path)).toEqual(["/detail/sidebar"]);
   });
 
-  it("null works at any depth for optional keys (header subtitle, preview, sort)", () => {
-    const base = clone(sampleView);
-    base.detail.header.subtitle = "data.notes";
-    base.preview = structuredClone(sampleView.collection.cards as CardSpec);
-    const { view, errors } = resolveViewConfig(base, {
-      detail: { header: { subtitle: null } },
-      preview: null,
-      collection: { sort: null },
-    });
-    expect(errors).toEqual([]);
-    expect(view.detail.header).toEqual({ title: "data.title", badges: ["data.tags"] });
-    expect(view.preview).toBeUndefined();
-    expect(view.collection.sort).toBeUndefined();
-  });
-
-  it("null on a required key is an invalid override; deleting the default layout's spec fails re-validation", () => {
+  it("null on a required key is an invalid override", () => {
     for (const bad of [
       { detail: { layout: null } },
       { collection: null },
       { detail: { header: { title: null } } },
+      { collection: { cards: null } },
     ]) {
       expect(viewOverrideSchema.safeParse(bad).success).toBe(false);
       const res = resolveViewConfig(sampleView, bad);
       expect(res.view).toBe(sampleView);
       expect(res.errors[0]?.message).toMatch(/^Invalid override: /);
     }
-    const res = resolveViewConfig(sampleView, { collection: { cards: null } });
-    expect(res.view).toBe(sampleView);
-    expect(res.errors.map((e) => e.path)).toEqual(["/collection/cards"]);
   });
 
   it("refuses prototype-polluting overrides", () => {
@@ -189,25 +149,18 @@ describe("resolveViewConfig", () => {
   });
 });
 
-describe("collectFieldRefs", () => {
-  it("collects every distinct field ref in order", () => {
-    expect(collectFieldRefs(sampleView)).toEqual([
+describe("collectFieldRefUses", () => {
+  it("finds every field a view names", () => {
+    expect([...new Set(collectFieldRefUses(sampleView).map((u) => u.ref))]).toEqual([
       "data.title",
       "data.done",
       "data.tags",
       "data.macros.calories",
-      "data.rating",
+      "data.url",
       "data.events",
       "data.notes",
       "data.ingredients",
-      "data.url",
     ]);
-  });
-
-  it("ignores updated_at/created_at sort pseudo-fields", () => {
-    const view = clone(sampleView);
-    view.collection.sort = { field: "updated_at", dir: "desc" };
-    expect(collectFieldRefs(view)).not.toContain("updated_at");
   });
 });
 

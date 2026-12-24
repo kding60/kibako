@@ -1,17 +1,14 @@
 // A note of a type: frontmatter + `## Section` lists → the record the renderers draw, and the two
 // small writes the views make (tick a task, flip a checkbox property). Writes touch one line; the
 // rest of the file stays byte for byte as the person wrote it.
-import {
-  type DetailBlock,
-  type DetailSpec,
-  type JsonObject,
-  type PhotoValue,
-  validateRecord,
-} from "@core/domain";
+import type { DetailBlock, DetailSpec, JsonObject, PhotoValue } from "@core/domain";
 import { isMap, isScalar, LineCounter, parseDocument } from "yaml";
+import { checkValues } from "./check-values.ts";
+import { sameValue } from "./equal.ts";
 import { parseCheckItem, parseLogItem, parseMinutes, parseTaskItem } from "./items.ts";
 import { fenceTracker, type Problem, plain, slug, splitNote } from "./text.ts";
 import type { FieldDef, SectionDef, VaultType } from "./type-file.ts";
+import { readProperties } from "./yaml.ts";
 
 /** The property that makes a note a Kibako note: `kibako: recipe`. */
 export const TYPE_PROPERTY = "kibako";
@@ -23,7 +20,7 @@ export interface ParseOptions {
    * What an image value ("[[pie.jpg]]", "attachments/pie.jpg", a web address) shows; null when there is
    * no such image. Without it images are left out and not checked.
    */
-  resolveImage?: (target: string) => Pick<PhotoValue, "src"> | null;
+  resolveImage?: (target: string, field: string) => Omit<PhotoValue, "alt"> | null;
 }
 
 export interface VaultNote {
@@ -113,7 +110,7 @@ export function imageTarget(value: unknown): string | null {
   return target.trim() || null;
 }
 
-/** Forgive how people type a value; the pack's schema still decides whether it is valid. */
+/** Forgive how people type a value; the type's schema still decides whether it is valid. */
 function coerce(field: FieldDef, value: unknown): unknown {
   switch (field.type) {
     case "list":
@@ -188,8 +185,8 @@ export function parseNote(type: VaultType, text: string, options: ParseOptions):
         if (value === null || value === "" || (Array.isArray(value) && value.length === 0)) continue;
         if (field.type === "image") {
           const target = imageTarget(value);
-          const image = target && options.resolveImage?.(target);
-          if (image) data[key] = { src: image.src, alt: String(data.title ?? options.fileName) };
+          const image = target && options.resolveImage?.(target, key);
+          if (image) data[key] = image;
           else if (options.resolveImage)
             report(line, `${key}: there is no image "${target ?? String(value)}" in the vault`);
           continue;
@@ -204,6 +201,10 @@ export function parseNote(type: VaultType, text: string, options: ParseOptions):
     }
   }
   if (data.title === undefined) data.title = options.fileName;
+  for (const f of type.fields) {
+    const image = f.type === "image" ? data[f.key] : undefined;
+    if (image) data[f.key] = { ...image, alt: String(data.title) };
+  }
 
   // ---- Sections ----
   const prose = new Map<string, string>();
@@ -254,26 +255,19 @@ export function parseNote(type: VaultType, text: string, options: ParseOptions):
   }
 
   // ---- The type's own rules ----
-  const checked = validateRecord(type.pack, data);
-  if (!checked.ok) {
-    for (const e of checked.errors) {
-      const key = e.path.split("/")[1] ?? "";
-      const section = type.sections.find((s) => s.key === key);
-      if (e.received === "missing") {
-        if (prose.has(key)) continue;
-        report(
-          lineOfKey.get(key) ?? 1,
-          section
-            ? `Needs a "## ${section.heading}" section with something in it`
-            : `Needs a "${key}" property`,
-        );
-        continue;
-      }
-      const squash = (t: string) => t.replace(/\s/g, "");
-      const detail =
-        e.expected && !squash(e.message).includes(squash(e.expected)) ? ` (expected ${e.expected})` : "";
-      report(lineOfKey.get(key) ?? 1, `${key}: ${e.message}${detail}`);
+  for (const { key, missing, message } of checkValues(type.schema, data)) {
+    const line = lineOfKey.get(key) ?? 1;
+    if (!missing) {
+      report(line, `${key}: ${message}`);
       delete data[key];
+    } else if (!prose.has(key)) {
+      const section = type.sections.find((s) => s.key === key);
+      report(
+        line,
+        section
+          ? `Needs a "## ${section.heading}" section with something in it`
+          : `Needs a "${key}" property`,
+      );
     }
   }
 
@@ -403,6 +397,38 @@ export function setCheckbox(text: string, key: string, value: boolean): EditResu
   const at = lines.findIndex((l, i) => i > 0 && i < bodyStart - 1 && l.startsWith(`${key}:`));
   if (at >= 0) return replaceLine(text, at, () => `${key}: ${value}`);
   return replaceLine(text, bodyStart - 1, (line) => `${key}: ${value}\n${line}`);
+}
+
+/**
+ * Make an ordinary note one of a type by naming it in the properties. Nothing else in the file changes, and
+ * a note whose properties would not read the same afterwards is refused.
+ */
+export function setNoteType(text: string, typeId: string): EditResult {
+  const { yaml, bodyStart, lines } = splitNote(text);
+  const before = readProperties(yaml);
+  if (before === null)
+    return { ok: false, message: "The properties at the top of this note can’t be read. Fix them first." };
+  const line = `${TYPE_PROPERTY}: ${typeId}`;
+  const eol = /\r?\n/.exec(text)?.[0] ?? "\n";
+  let next: EditResult;
+  if (yaml === null) {
+    const start = text.startsWith("\uFEFF") ? 1 : 0;
+    next = {
+      ok: true,
+      text: `${text.slice(0, start)}---${eol}${line}${eol}---${eol}${text.slice(start)}`,
+    };
+  } else {
+    const at = lines.findIndex((l, i) => i > 0 && i < bodyStart - 1 && l.startsWith(`${TYPE_PROPERTY}:`));
+    next = replaceLine(text, Math.max(at, 0), (old) => (at < 0 ? `${old}${eol}${line}` : line));
+  }
+  if (!next.ok) return next;
+  const after = readProperties(splitNote(next.text).yaml);
+  return sameValue(after, { ...before, [TYPE_PROPERTY]: typeId })
+    ? next
+    : {
+        ok: false,
+        message: `Add “${line}” to this note’s properties yourself: they are written in an unusual way.`,
+      };
 }
 
 /** A blank note of a type: its properties, empty, and a heading for each section. */

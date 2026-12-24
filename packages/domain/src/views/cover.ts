@@ -1,8 +1,6 @@
-// What a card cover shows for a record (spec 01 "Change (2026-12-07): recipe photos"). Pure
-// presentation logic, shared like the signals: a photo when the record has a valid one, else a
-// dish-type icon picked by the pack's declarative rules.
+// What a card cover shows for a record: its photo, else a dish-type icon picked by the cover's rules.
 import { getField } from "./get-field.ts";
-import { type PhotoValue, readRenderablePhoto } from "./photo-read.ts";
+import { type PhotoValue, readPhoto } from "./photo.ts";
 import type { CoverIcon, CoverSpec } from "./schema.ts";
 
 /** Lowercase, accents removed ("Ragù" → "ragu"), trimmed. */
@@ -45,10 +43,7 @@ export function coverIcon(cover: CoverSpec, data: Record<string, unknown>): Cove
   return cover.icon.fallback;
 }
 
-/**
- * The record's photo for this cover, if the cover reads one and the stored value is an uploaded photo
- * (legacy bundled paths are inert and show the tint, spec 07 D9).
- */
+/** The record's photo for this cover, if the cover shows one and the record has it. */
 export function coverPhoto(cover: CoverSpec, data: Record<string, unknown>): PhotoValue | undefined {
-  return cover.photo_field ? readRenderablePhoto(getField(data, cover.photo_field)) : undefined;
+  return cover.photo_field ? readPhoto(getField(data, cover.photo_field)) : undefined;
 }

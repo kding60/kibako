@@ -1,86 +1,77 @@
-// Dependency direction: domain ← packs/media/db ← web. Domain is pure TS + zod.
+// Dependency direction: domain ← vault, views ← the plugin, the assistant server and the public site.
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { importsOf, packageOf, read, relativeImportsOf, walk } from "../src/files.ts";
+import { importsOf, packageOf, ROOT, read, relativeImportsOf, walk } from "../src/files.ts";
 
-type Rule = { dirs: string[]; allow: (pkg: string, file: string) => boolean; why: string };
+type Rule = { dir: string; allow: (pkg: string, spec: string) => boolean; why: string };
 
-const UI_OR_DB = new Set(["next", "react", "react-dom", "drizzle-orm", "@core/db", "@app/web"]);
+const node = (pkg: string) => pkg.startsWith("node:");
 
 const rules: Record<string, Rule> = {
   "@core/domain": {
-    dirs: ["packages/domain/src", "packages/domain/test"],
-    allow: (pkg, file) =>
-      pkg === "zod" ||
-      ((file.includes("/test/") || file.includes("/src/testing/")) &&
-        (pkg === "vitest" || pkg.startsWith("node:"))),
-    why: "domain depends only on zod (vitest/node only in test helpers); never packs, db, media, Next, React or Drizzle",
-  },
-  "@core/packs": {
-    dirs: ["packages/packs/src"],
-    allow: (pkg) => ["@core/domain", "zod"].includes(pkg) || pkg.startsWith("node:"),
-    why: "packs depend only on domain + zod",
+    dir: "packages/domain/src",
+    allow: (pkg) => pkg === "zod",
+    why: "domain depends only on zod",
   },
   "@core/vault": {
-    dirs: ["packages/vault/src"],
+    dir: "packages/vault/src",
     allow: (pkg) => ["@core/domain", "zod", "yaml"].includes(pkg),
-    why: "vault turns text into records: domain + zod + yaml, no files, Obsidian or UI (cli/ reads the disk)",
+    why: "vault turns text into records: no files, Obsidian or UI (cli/ reads the disk)",
+  },
+  "@core/views": {
+    dir: "packages/views/src",
+    allow: (pkg) => ["@core/domain", "react", "cn", "lucide-react"].includes(pkg),
+    why: "the views get plain data and a ViewHost: never the vault, Obsidian or the page around them",
   },
   "@app/obsidian": {
-    dirs: ["apps/obsidian/src"],
-    allow: (pkg) => !["next", "@core/db", "@core/media", "@core/packs", "drizzle-orm"].includes(pkg),
-    why: "the plugin reads markdown through Obsidian: never the database, the built-in packs or Next",
+    dir: "apps/obsidian/src",
+    allow: (pkg) =>
+      ["@core/domain", "@core/vault", "@core/views", "obsidian", "react", "react-dom", "cn"].includes(pkg),
+    why: "the plugin runs on phones too: no node modules, and files only through Obsidian",
   },
   "@app/vault-server": {
-    dirs: ["apps/vault-server/src"],
-    allow: (pkg) =>
-      ["@core/vault", "@modelcontextprotocol/server", "zod"].includes(pkg) || pkg.startsWith("node:"),
+    dir: "apps/vault-server/src",
+    allow: (pkg) => ["@core/vault", "@modelcontextprotocol/server", "zod"].includes(pkg) || node(pkg),
     why: "the assistant server is a thin door to @core/vault: every rule about writes lives there",
   },
   "@app/vault-site": {
-    dirs: ["apps/vault-site/src"],
-    allow: (pkg) => !["next", "@core/db", "@core/packs", "drizzle-orm"].includes(pkg),
-    why: "the public site is made from markdown alone: never the database, the built-in packs or Next",
-  },
-  "@core/media": {
-    dirs: ["packages/media/src"],
-    allow: (pkg) => !UI_OR_DB.has(pkg) && pkg !== "@core/packs",
-    why: "media is an adapter: domain + infra libs, never db/packs/web/UI",
-  },
-  "@core/db": {
-    dirs: ["packages/db/src"],
-    allow: (pkg) => !["next", "react", "react-dom", "@app/web"].includes(pkg),
-    why: "db never imports the web app or UI frameworks",
+    dir: "apps/vault-site/src",
+    allow: (pkg) => !["obsidian", "sharp", "@modelcontextprotocol/server"].includes(pkg),
+    why: "the public site is made from markdown; photos are resized in scripts/, outside the page's code",
   },
 };
 
 describe.each(Object.entries(rules))("%s imports", (_name, rule) => {
   it(rule.why, () => {
-    const violations = rule.dirs
-      .flatMap((d) => walk(d))
-      .flatMap((file) =>
-        importsOf(file)
-          .filter((spec) => !rule.allow(packageOf(spec), file))
-          .map((spec) => `${file} → ${spec}`),
-      );
+    const violations = walk(rule.dir).flatMap((file) =>
+      importsOf(file)
+        .filter((spec) => !rule.allow(packageOf(spec), spec))
+        .map((spec) => `${file} → ${spec}`),
+    );
     expect(violations).toEqual([]);
   });
 });
 
+describe("zod", () => {
+  // Whether any of it reaches a reader's browser is measured on the built site, in apps/vault-site.
+  it("is imported as a namespace, so its translations are left out of the bundles", () => {
+    const files = ["packages", "apps"].flatMap((d) => walk(d));
+    expect(files.filter((f) => /import (?!type\b|\* as )[^;]*from "zod"/.test(read(f)))).toEqual([]);
+  });
+});
+
 describe("relative imports", () => {
-  // `../../db/src/x.ts` compiles but bypasses every package-level rule above.
-  const roots = [
-    "packages/domain",
-    "packages/packs",
-    "packages/db",
-    "packages/media",
-    "packages/vault",
-    "apps/web",
-    "apps/obsidian",
-    "apps/vault-server",
-    "apps/vault-site",
-    "tooling/view-bundle",
-    "tooling/repo-checks",
-  ];
+  // `../../vault/src/x.ts` compiles but bypasses every package-level rule above.
+  const roots = ["packages", "apps", "tooling"]
+    .flatMap((group) => readdirSync(join(ROOT, group)).map((name) => `${group}/${name}`))
+    .filter((dir) => existsSync(join(ROOT, dir, "package.json")));
+
+  it("every package has import rules above", () => {
+    const ruled = Object.values(rules).map((r) => r.dir.replace("/src", ""));
+    expect(roots.filter((r) => !r.startsWith("tooling/")).sort()).toEqual(ruled.sort());
+  });
+
   it.each(roots)("never leave %s", (root) => {
     const escapes = walk(root).flatMap((file) =>
       relativeImportsOf(file)
@@ -88,35 +79,5 @@ describe("relative imports", () => {
         .map((target) => `${file} → ${target}`),
     );
     expect(escapes).toEqual([]);
-  });
-});
-
-describe("@core/domain package.json", () => {
-  it("has zod as its only runtime dependency", () => {
-    const pkg = JSON.parse(read("packages/domain/package.json")) as { dependencies?: Record<string, string> };
-    expect(Object.keys(pkg.dependencies ?? {})).toEqual(["zod"]);
-  });
-});
-
-describe("apps/web → persistence and heavy infra", () => {
-  // Pages, components, server actions and MCP tools reach data only through domain services
-  // (`getServices`, `withTenantBatch`). Direct @core/db imports are the composition root's job.
-  const ALLOWED = [
-    /^apps\/web\/lib\/server\/(db|auth|container)\.ts$/,
-    /^apps\/web\/lib\/server\/demo\//,
-    /^apps\/web\/app\/api\/cron\//,
-    /^apps\/web\/(test|e2e)\//,
-  ];
-  it("@core/db is imported only by the composition root and infra adapters", () => {
-    const offenders = walk("apps/web")
-      .filter((f) => !ALLOWED.some((re) => re.test(f)))
-      .filter((f) => importsOf(f).some((s) => packageOf(s) === "@core/db"));
-    expect(offenders).toEqual([]);
-  });
-  it("drizzle-orm, sharp and parse5 are never imported directly by the web app", () => {
-    const offenders = walk("apps/web").filter((f) =>
-      importsOf(f).some((s) => ["drizzle-orm", "sharp", "parse5"].includes(packageOf(s))),
-    );
-    expect(offenders).toEqual([]);
   });
 });

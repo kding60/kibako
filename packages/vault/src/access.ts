@@ -31,7 +31,7 @@ function keeps(before: unknown, after: unknown): boolean {
 /** A list item with nothing in it yet, as a new note has. */
 const BLANK_ITEM = /^\s*(?:[-*+]|\d+[.)])(?:\s+\[.\])?\s*$/;
 /** Lines that can hide or swallow the text around them. */
-const HIDES = /%%|<!--|-->|^\s*(?:`{3,}|~{3,})/;
+const HIDES = /%%|<!--|-->|^\s*(?:(?:[-*+>]|\d+[.)])\s*)*(?:`{3,}|~{3,}|<(?!https?:|mailto:)[a-z/!?])/i;
 
 /** True when `after` is `before` with things added: every line, property and list item is still there. */
 export function isAddition(type: VaultType, before: string, after: string): boolean {
@@ -41,6 +41,8 @@ export function isAddition(type: VaultType, before: string, after: string): bool
   const next = readProperties(b.yaml);
   if (old === null || next === null) return false;
   if (!Object.entries(old).every(([key, value]) => keeps(value, next[key]))) return false;
+  // Without a title a note is called after its file, so giving it one renames it.
+  if (empty(old.title) && !empty(next.title)) return false;
   const comments = (yaml: string | null) => (yaml ?? "").split("\n").filter((l) => /(^|\s)#/.test(l));
   if (!keepsAll(comments(a.yaml), comments(b.yaml))) return false;
 

@@ -12,10 +12,11 @@
 .workspace-leaf-content[data-type^="kibako-"] .view-content.kibako-pane {
   padding: 0;
 }
-/* The rail is one surface with the switch above it and the tabs around it. The build takes these
-   colours from the web app's tokens. */
-.kibako-rail .workspace-split:is(.mod-left-split, .mod-primary-split),
-.kibako-rail .workspace-ribbon:is(.mod-left, .mod-primary) {
+/* The left side is one surface: the switch, the tabs around it, and the rail or Obsidian's folders, search
+   or bookmarks, so switching between them changes only the list. The build takes these colours from the
+   views' tokens. */
+.kibako-paper .workspace-split:is(.mod-left-split, .mod-primary-split),
+.kibako-paper .workspace-ribbon:is(.mod-left, .mod-primary) {
   --sidebar-tab-container-background: var(--kibako-rail-surface);
   --background-secondary: var(--kibako-rail-surface);
   --tab-container-background: var(--kibako-rail-surface);
@@ -27,6 +28,97 @@
   --tab-outline-color: var(--kibako-rail-line);
   --background-modifier-border: var(--kibako-rail-line);
   --text-normal: var(--kibako-ink);
+  --text-muted: var(--kibako-rail-muted);
+  --text-faint: var(--kibako-rail-muted);
+  --text-accent: var(--kibako-accent);
+  --interactive-accent: var(--kibako-accent);
+  --icon-color: var(--kibako-rail-muted);
+  --icon-color-hover: var(--kibako-ink);
+  --icon-color-active: var(--kibako-ink);
+  --icon-color-focused: var(--kibako-ink);
+  --collapse-icon-color: var(--kibako-rail-muted);
+  --nav-collapse-icon-color: var(--kibako-rail-muted);
+  --nav-collapse-icon-color-collapsed: var(--kibako-rail-muted);
+  --nav-item-color: var(--kibako-ink);
+  --nav-item-color-hover: var(--kibako-ink);
+  --nav-item-color-active: var(--kibako-ink);
+  --nav-item-color-selected: var(--kibako-ink);
+  --nav-item-background-hover: color-mix(in oklch, var(--kibako-rail-current) 60%, transparent);
+  --nav-item-background-active: var(--kibako-rail-current);
+  --nav-item-background-selected: var(--kibako-rail-current);
+  --nav-item-weight-active: 600;
+  --nav-indentation-guide-color: var(--kibako-rail-line);
+  --search-result-background: var(--kibako-rail-current);
+  --vault-profile-color: var(--kibako-ink);
+}
+/* Notes in Obsidian's own editor and reading view, on the same paper and in the same type as the pages.
+   Obsidian works most of these out on `body`, so the ones built from others are said again here. A text
+   font chosen in Obsidian's settings still wins. */
+.kibako-paper .mod-root .workspace-leaf-content[data-type="markdown"] {
+  --background-primary: var(--kibako-paper);
+  --background-primary-alt: var(--kibako-card);
+  --background-secondary: var(--kibako-wash);
+  --background-modifier-border: var(--kibako-edge);
+  --file-header-background: var(--kibako-paper);
+  --file-header-background-focused: var(--kibako-paper);
+  --text-normal: var(--kibako-ink);
+  --text-muted: var(--kibako-ink-muted);
+  --text-faint: var(--kibako-ink-muted);
+  --text-accent: var(--kibako-accent);
+  --text-accent-hover: var(--kibako-accent);
+  --interactive-accent: var(--kibako-accent);
+  --interactive-accent-hover: var(--kibako-accent);
+  --text-on-accent: var(--kibako-on-accent);
+  --caret-color: var(--kibako-accent);
+  --link-color: var(--kibako-accent);
+  --link-color-hover: var(--kibako-accent);
+  --link-external-color: var(--kibako-accent);
+  --link-external-color-hover: var(--kibako-accent);
+  --link-unresolved-color: var(--kibako-accent);
+  --hr-color: var(--kibako-rule);
+  --hr-thickness: 1px;
+  --blockquote-border-color: var(--kibako-edge);
+  --code-background: var(--kibako-card);
+  --code-normal: var(--kibako-ink);
+  --table-border-color: var(--kibako-edge);
+  --table-header-border-color: var(--kibako-edge);
+  --table-header-color: var(--kibako-ink);
+  --tag-color: var(--kibako-ink-muted);
+  --tag-color-hover: var(--kibako-ink);
+  --tag-background: var(--kibako-wash);
+  --tag-background-hover: var(--kibako-wash);
+  --checkbox-color: var(--kibako-accent);
+  --checkbox-color-hover: var(--kibako-accent);
+  --checkbox-border-color: var(--kibako-ink-muted);
+  --checkbox-marker-color: var(--kibako-on-accent);
+  --metadata-label-text-color: var(--kibako-ink-muted);
+  --metadata-label-text-color-hover: var(--kibako-ink);
+  --metadata-input-text-color: var(--kibako-ink);
+  --font-text: var(--font-text-override), var(--kibako-sans);
+  --h1-font: var(--kibako-serif);
+  --h2-font: var(--kibako-serif);
+  --h3-font: var(--kibako-serif);
+  --h1-weight: 500;
+  --h2-weight: 500;
+  --h3-weight: 500;
+  --h1-size: 1.75rem;
+  --h2-size: 1.375rem;
+  --h3-size: 1.25rem;
+  --inline-title-font: var(--kibako-serif);
+  --inline-title-size: 2.5rem;
+  --inline-title-weight: 480;
+  --inline-title-line-height: 1.1;
+  color: var(--kibako-ink);
+}
+.kibako-paper
+  .mod-root
+  .workspace-tabs:has(
+    > .workspace-tab-container > .workspace-leaf:not([style*="none"]) > [data-type="markdown"]
+  ) {
+  --tab-background-active: var(--kibako-paper);
+}
+.kibako-paper .workspace-split:is(.mod-left-split, .mod-primary-split) .workspace-leaf-content {
+  font-family: var(--font-interface-override), var(--kibako-sans);
 }
 /* Obsidian's bars above a Kibako view join its page: the tab, the breadcrumb and a base's toolbar. */
 .workspace-leaf-content:is([data-type^="kibako-"], [data-type="bases"]):has(
@@ -92,6 +184,16 @@
 .kibako :is(a, button) {
   --no-tooltip: false;
 }
+/* "Turn into…" takes the date's place under the pointer. Without a pointer it is in the note's own menu. */
+.is-mobile .kibako .kibako-turn {
+  display: none;
+}
+.kibako li:not(:hover) > .kibako-turn:not(:has(:focus-visible)) {
+  opacity: 0;
+}
+body:not(.is-mobile) .kibako li:is(:hover, :has(> .kibako-turn :focus-visible)) .kibako-when {
+  visibility: hidden;
+}
 /* Obsidian's own renderer draws the prose: keep its behaviour, but in the page's type and rhythm. */
 .kibako .prose-note.markdown-rendered {
   --p-spacing: 0.625em;
@@ -134,6 +236,8 @@
 }
 /* "Kibako | Folders", at the top of both sidebars. It stands on Obsidian's own surface, so in its colours. */
 .kibako-switch {
+  /* Its label is for screen readers; popped up on hover it would cover the folder buttons. */
+  --no-tooltip: true;
   display: flex;
   flex: none;
   gap: 2px;
@@ -158,4 +262,9 @@
 .kibako-switch button[aria-pressed="true"] {
   background: var(--text-normal);
   color: var(--background-primary);
+}
+/* The type picker is Obsidian's own prompt. */
+.kibako-picker-collection {
+  float: right;
+  color: var(--text-faint);
 }

@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StaleFileError } from "@core/vault";
@@ -67,6 +75,15 @@ describe("a GitHub repository", () => {
     expect((await files.read()).notes.get("deep/é b.md")).toBe("B");
   });
 
+  it("says so when GitHub leaves files out of its list, rather than losing notes", async () => {
+    const files = gitHubFiles({
+      repo: "me/vault",
+      token: "t0ken",
+      fetch: async () => Response.json({ truncated: true, tree: [] }),
+    });
+    await expect(files.read()).rejects.toThrow(/too many files/);
+  });
+
   it("refuses to overwrite a newer version or an existing file", async () => {
     const repo = new Map([["a.md", { sha: sha(1), text: "a" }]]);
     const files = gitHubFiles({ repo: "me/vault", token: "t0ken", fetch: fakeGitHub(repo).fake });
@@ -94,6 +111,20 @@ describe("a folder", () => {
 
   it("reads notes, without hidden folders or links out of the vault", async () => {
     symlinkSync("/etc/hosts", join(root, "hosts.md"));
+    expect([...(await diskFiles(root).read()).notes.keys()]).toEqual(["a.md"]);
+  });
+
+  it("never saves through a link to another folder", async () => {
+    const elsewhere = mkdtempSync(join(tmpdir(), "kibako-else-"));
+    symlinkSync(elsewhere, join(root, "cooking"));
+    const file = { path: "cooking/new/b.md", text: "b", previous: null, message: "" };
+    await expect(diskFiles(root).write(file)).rejects.toThrow(/outside the vault/);
+    expect(readdirSync(elsewhere)).toEqual([]);
+    rmSync(elsewhere, { recursive: true });
+  });
+
+  it("leaves out a note that is not UTF-8, so its letters are never spoiled", async () => {
+    writeFileSync(join(root, "old.md"), Buffer.from("caf\xe9", "latin1"));
     expect([...(await diskFiles(root).read()).notes.keys()]).toEqual(["a.md"]);
   });
 

@@ -2,7 +2,7 @@
 // written, and what waits for the person, is decided in @core/vault.
 import type { Outcome, PinnedNote, Saved, VaultLibrary } from "@core/vault";
 import { McpServer } from "@modelcontextprotocol/server";
-import { z } from "zod";
+import * as z from "zod";
 
 const INSTRUCTIONS =
   "The user's Kibako notes: recipes, people, articles and whatever other types they keep, stored as markdown in their own Obsidian vault. " +

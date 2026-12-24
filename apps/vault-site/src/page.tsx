@@ -1,12 +1,16 @@
-import { Suspense, useEffect, useState } from "react";
-import { CardsView } from "@/components/views/cards-view";
-import { DetailPageRenderer } from "@/components/views/detail-page-renderer";
-import { RecordMark } from "@/components/views/record-mark";
-import { coverFace } from "@/lib/view-utils/card";
+import {
+  CardsView,
+  coverFace,
+  DetailPageRenderer,
+  RecordMark,
+  type ViewHost,
+  ViewHostContext,
+} from "@core/views";
+import { useContext, useEffect, useState } from "react";
 import type { SiteCollection, SitePage } from "./model.ts";
-import { MarkdownField } from "./shims/markdown.tsx";
-import { setMediaBase } from "./shims/media-urls.ts";
 
+/** Nothing on the site is saved, so there is nothing to announce. */
+const nothing = () => undefined;
 const actions = { detailHref: (record: { id: string }) => record.id };
 
 /** The build's time first, so the browser's first drawing matches the file; then the reader's own. */
@@ -31,9 +35,9 @@ function Note({ page }: { page: Extract<SitePage, { kind: "note" }> }) {
       <DetailPageRenderer
         data={record}
         config={page.detail}
-        cover={cards?.cover ? coverFace(cards.cover, record.data, record.title) : undefined}
+        cover={cards.cover ? coverFace(cards.cover, record.data, record.title) : undefined}
         leading={
-          cards?.header.left?.some((e) => e.type === "avatar") ? (
+          cards.header.left?.some((e) => e.type === "avatar") ? (
             <RecordMark cards={cards} record={record} size="xl" />
           ) : undefined
         }
@@ -49,6 +53,7 @@ function Note({ page }: { page: Extract<SitePage, { kind: "note" }> }) {
 }
 
 function Body({ page }: { page: SitePage }) {
+  const { Markdown } = useContext(ViewHostContext);
   if (page.kind === "note") return <Note page={page} />;
   if (page.kind === "collection")
     return (
@@ -60,7 +65,7 @@ function Body({ page }: { page: SitePage }) {
   return (
     <>
       <h1 className="t-page">{page.title}</h1>
-      <MarkdownField value={page.intro} className="mt-3 max-w-prose" />
+      {page.intro ? <Markdown value={page.intro} className="mt-3 max-w-prose" /> : null}
       {page.collections.map((c) => (
         <section key={c.href} className="mt-10">
           <div className="mb-4 flex items-baseline justify-between gap-4">
@@ -78,8 +83,8 @@ function Body({ page }: { page: SitePage }) {
   );
 }
 
-export function Site({ page }: { page: SitePage }) {
-  setMediaBase(page.base);
+/** `Markdown`: the build writes prose out as HTML, and the browser keeps what it finds. */
+export function Site({ page, Markdown }: { page: SitePage; Markdown: ViewHost["Markdown"] }) {
   return (
     <div className="kibako">
       <a href="#content" className="sr-only focus:not-sr-only">
@@ -98,9 +103,9 @@ export function Site({ page }: { page: SitePage }) {
         </nav>
       </header>
       <main id="content" className="mx-auto max-w-[74rem] px-4 py-8 sm:px-8">
-        <Suspense fallback={null}>
+        <ViewHostContext.Provider value={{ Markdown, notify: nothing }}>
           <Body page={page} />
-        </Suspense>
+        </ViewHostContext.Provider>
       </main>
     </div>
   );

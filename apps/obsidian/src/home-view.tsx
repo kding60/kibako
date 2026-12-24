@@ -1,9 +1,9 @@
+import { collectHighlights } from "@core/domain/client";
 import type { ReactNode } from "react";
-import { collectHighlights } from "@/lib/view-utils/signals";
 import { Home } from "./home.tsx";
 import { KIBAKO_ICON } from "./icon.tsx";
 import { ReactView } from "./react-view.tsx";
-import { type Host, timeZone } from "./ui.tsx";
+import { type Host, now, timeZone } from "./ui.tsx";
 
 export const HOME_VIEW = "kibako-home";
 const COMING_UP = 6;
@@ -28,6 +28,7 @@ export class HomeView extends ReactView {
   protected async draw(host: Host): Promise<ReactNode> {
     const { store } = host;
     const collections = store.collections();
+    const others = store.otherNotes();
     const [sources, recent] = await Promise.all([
       Promise.all(
         collections.map(async ({ type, files }) => {
@@ -36,18 +37,19 @@ export class HomeView extends ReactView {
           return { rules, records: notes.map((n) => n.record) };
         }),
       ),
-      store.readAll(
-        collections
-          .flatMap((c) => c.files)
+      Promise.all(
+        [...collections.flatMap((c) => c.files), ...others]
           .sort((a, b) => b.stat.mtime - a.stat.mtime)
-          .slice(0, RECENT),
+          .slice(0, RECENT)
+          .map(async (file) => ({ file, note: (await store.readAll([file]))[0] ?? null })),
       ),
     ]);
     return (
       <Home
         host={host}
         collections={collections}
-        highlights={collectHighlights(sources, { now: new Date(), timeZone: timeZone() }, COMING_UP)}
+        others={others.length}
+        highlights={collectHighlights(sources, { now: now(), timeZone: timeZone() }, COMING_UP)}
         recent={recent}
       />
     );

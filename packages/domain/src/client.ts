@@ -1,29 +1,8 @@
-// Zero-dependency pure helpers safe for browser / `"use client"` components (never pulls `zod`).
-export { MAX_UPLOAD_BYTES, MEDIA_SIZES, MEDIA_WIDTHS } from "./media/limits.ts";
+// The rules for drawing, without zod: all that reaches a reader's browser on the public site.
+
+export { isPlainObject } from "./json.ts";
+export * from "./values.ts";
 export { coverIcon, coverPhoto } from "./views/cover.ts";
 export { getField } from "./views/get-field.ts";
-export {
-  LEGACY_PHOTO_SRC_PATTERN,
-  MEDIA_SRC_PATTERN,
-  mediaIdOf,
-  PHOTO_SRC_PATTERN,
-  type PhotoCredit,
-  type PhotoValue,
-  readPhoto,
-  readRenderablePhoto,
-} from "./views/photo-read.ts";
-export { RELATED_FIELD } from "./views/related-field.ts";
-export {
-  collectHighlights,
-  dayPhrase,
-  evaluateSignalStrip,
-  evaluateSignals,
-  groupBySignals,
-  type Highlight,
-  relativeDays,
-  type SectionGroup,
-  type Signal,
-  type SignalClock,
-  type SignalRecord,
-  todayNumber,
-} from "./views/signals.ts";
+export { type PhotoValue, readPhoto } from "./views/photo.ts";
+export * from "./views/signals.ts";

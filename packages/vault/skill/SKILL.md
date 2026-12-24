@@ -77,10 +77,11 @@ Every section type except text is one flat list: no sub-headings, nested bullets
 
 ## Making a new type
 
-Only when the user asks. Copy the shape of an existing `_types/*.md`: a short description, when to save one, how to write it, then the yaml block. Name the file in lowercase, singular (`fragrance.md`). `name` and `folder` are required; start with a few fields and leave out `card` and `page`, because the defaults are good. Then run `node .claude/skills/kibako/check.mjs` and show the user one example note before you make more.
+Only when the user asks. Copy the shape of an existing `_types/*.md`: a short description, when to save one, how to write it, then the yaml block. Name the file in lowercase, singular (`fragrance.md`). `name` (the collection) and `folder` are required, `noun` is one of them ("recipe"); start with a few fields and leave out `card` and `page`, because the defaults are good. Then run `node .claude/skills/kibako/check.mjs` and show the user one example note before you make more.
 
-- Field types: text, number, rating, minutes, checkbox, date, list, choice (with `options`), link, image. Long form: `{ type: number, label: Calories, unit: kcal }`.
-- Section types: checklist (`scalable: true` for quantities), tasks (`remind: true` to show open ones on the card), steps, list (`style: quote`), log, text (`style: note`).
+- Field types: text, number, rating (`max`, 5 unless you say), minutes, checkbox, date (`yearly: true` for a birthday), list, choice (with `options`), link, image. Long form: `{ type: number, label: Calories, unit: kcal, icon: flame, required: true }`.
+- Section types: checklist (`scalable: true` for quantities, with `servings` naming the number field they are for), tasks (`remind: true` to show open ones on the card), steps, list (`style: quote`), log, text (`style: note`). `also: [Directions]` reads other headings as the same section.
 - A checkbox with `pin: true` marks notes every assistant is told about; one per type, ticked by the user.
 - `private: true` at the top level keeps a type's notes off the public site for good. Use it for anything about people, health or money.
-- `card`: `cover`, `avatar`, `subtitle`, `excerpt` (a text section to show the start of), `show`, `bookmark`. `page`: `badges`, `stats`, `side`, `side_title`, `side_first`, `mode`. `collection`: `style: cards` or `index`.
+- `card`: `cover` (an image field, or `image`, `tint`, `label` and `icon`), `avatar`, `subtitle`, `excerpt` (a text section to show the start of), `show` (fields, or a `sum` of some), `bookmark`. `page`: `badges`, `stats`, `side`, `side_title`, `side_first`, `mode`. `collection`: `style: cards` or `index`, and `title` for the heading over the index.
+- `advanced` changes the finished card or page directly. Leave it out: it follows Kibako's code, not this guide.
