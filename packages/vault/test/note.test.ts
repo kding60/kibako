@@ -1,0 +1,275 @@
+import { describe, expect, it } from "vitest";
+import {
+  firstLine,
+  newNoteText,
+  noteTypeOf,
+  parseNote,
+  setCheckbox,
+  setNoteType,
+  setTaskDone,
+} from "../src/index.ts";
+import { typeOf } from "./helpers.ts";
+
+const recipe = typeOf("recipe");
+const person = typeOf("person");
+
+const PAD_THAI = `---
+kibako: recipe
+title: Weeknight pad thai
+cuisine: thai
+tags: [weeknight, noodles]
+servings: 2
+prep_time: 15
+cook_time: 1h 10m
+rating: 4
+created: 2026-02-20
+photo: "[[pad thai.jpg]]"
+---
+# Weeknight pad thai
+
+From **Mum's** notebook.
+
+## Ingredients
+- 200 g rice noodles (soaked)
+- 2 eggs
+- 1 1/2 tbsp fish sauce
+- ½ tsp chilli flakes
+- 1–2 limes
+- salt
+
+## Directions
+1. Soak the noodles, then drain.
+2. Toss with the **sauce**
+   until coated.
+
+## My tweaks
+- Half the sugar
+
+## Shopping
+Any big supermarket has [[tamarind]].
+`;
+
+const parse = (text: string, type = recipe) =>
+  parseNote(type, text, {
+    fileName: "File name",
+    resolveImage: (t) =>
+      t.includes("missing") ? null : { src: "/media/00000000-0000-4000-8000-000000000001" },
+  });
+const said = (text: string, type = recipe) =>
+  parse(text, type).problems.map((p) => `${p.line}: ${p.message}`);
+const note = (properties: string, body = "## Ingredients\n- salt\n\n## Method\n1. Eat.") =>
+  `---\nkibako: recipe\n${properties}${properties ? "\n" : ""}---\n${body}\n`;
+
+describe("a recipe note", () => {
+  const { data, detail, problems, title } = parse(PAD_THAI);
+
+  it("reads properties and sections", () => {
+    expect(problems).toEqual([]);
+    expect(title).toBe("Weeknight pad thai");
+    expect(data).toMatchObject({ cuisine: "thai", servings: 2, prep_time: 15, cook_time: 70, rating: 4 });
+    expect(data.ingredients).toEqual([
+      { item: "rice noodles", quantity: 200, unit: "g", note: "soaked" },
+      { item: "eggs", quantity: 2 },
+      { item: "fish sauce", quantity: 1.5, unit: "tbsp" },
+      { item: "chilli flakes", quantity: 0.5, unit: "tsp" },
+      { item: "1–2 limes" },
+      { item: "salt" },
+    ]);
+    expect(data.method).toEqual(["Soak the noodles, then drain.", "Toss with the sauce until coated."]);
+    expect(data.photo).toMatchObject({ alt: "Weeknight pad thai" });
+  });
+
+  it("shows text the type does not name: the introduction first, other sections last", () => {
+    expect(data.extra_0).toBe("From **Mum's** notebook.");
+    expect(detail.main[0]).toMatchObject({ type: "markdown", field: "data.extra_0" });
+    expect(detail.main.at(-1)).toMatchObject({ type: "markdown", title: "Shopping" });
+    // The type itself is shared between notes and must not change.
+    expect(recipe.view.detail.main).toHaveLength(2);
+  });
+});
+
+describe("notes are never half shown", () => {
+  it("a list with sub-headings is reported and shown as written", () => {
+    const text = note("", "## Ingredients\n### Sauce\n- soy\n\n## Method\n1. Eat.");
+    const { data, detail } = parse(text);
+    expect(said(text)).toEqual([
+      "5: Ingredients: write one flat list, with no sub-headings, nested bullets or paragraphs",
+    ]);
+    expect(data.ingredients_text).toBe("### Sauce\n- soy");
+    expect(detail.sidebar?.[0]).toMatchObject({ type: "markdown", title: "Ingredients" });
+  });
+
+  it("## inside a code fence is not a section", () => {
+    const { data } = parse(
+      note("", "## Ingredients\n- salt\n\n## Method\n1. Eat.\n\n## Card\n```\n## Method\n```"),
+    );
+    expect(data.extra_0).toBe("```\n## Method\n```");
+  });
+});
+
+describe("problems name the line and what to do", () => {
+  it.each([
+    ["out of range", note("rating: 9"), "3: rating: "],
+    ["wrong kind", note("servings: two"), "3: servings: "],
+    ["near miss", note("cook-time: 5"), '3: "cook-time" is not read; did you mean "cook_time"?'],
+    ["missing image", note("photo: missing.jpg"), '3: photo: there is no image "missing.jpg" in the vault'],
+    ["missing section", note("", "## Method\n1. Eat."), '1: Needs a "## Ingredients" section'],
+    [
+      "heading near miss",
+      note("", "## Ingredient\n- salt\n\n## Method\n1. Eat."),
+      'did you mean "## Ingredients"?',
+    ],
+    [
+      "twice",
+      note("", "## Ingredients\n- salt\n\n## Ingredients\n- pepper\n\n## Method\n1. Eat."),
+      '7: "## Ingredients" appears twice',
+    ],
+    ["bad yaml", note("tags: [a"), "Properties: "],
+    ["a tag Obsidian rejects", note("tags: [quick, air fryer]"), 'write "air-fryer"'],
+  ])("%s", (_name, text, expected) => {
+    expect(said(text).join("\n")).toContain(expected);
+  });
+
+  it("leaves unknown and empty properties alone", () => {
+    expect(said(note("aliases: [x]\nsource:\ncssclasses: wide\nrating:"))).toEqual([]);
+  });
+
+  it("drops a value that failed, so the views never see it", () => {
+    expect(parse(note("rating: 9")).data).not.toHaveProperty("rating");
+  });
+});
+
+const SARAH = `---\r
+kibako: person\r
+birthday: --04-12\r
+dietary: no shellfish, vegetarian\r
+---\r
+## Things I said I'd do\r
+- [ ] Send the training plan (due 2026-12-28)\r
+- [x] Return the book\r
+\r
+## Conversations\r
+- 2026-12-01: Lunch in town (in person)\r
+- 2026-11-02 - She got the job (finally)\r
+`;
+
+describe("a person note", () => {
+  it("reads tasks, the log and a birthday without a year, and is named after its file", () => {
+    const { data, problems, title } = parse(SARAH, person);
+    expect(problems).toEqual([]);
+    expect(title).toBe("File name");
+    expect(data.dietary).toEqual(["no shellfish", "vegetarian"]);
+    expect(data.things_i_said_i_d_do).toEqual([
+      { what: "Send the training plan", done: false, due: "2026-12-28" },
+      { what: "Return the book", done: true },
+    ]);
+    expect(data.conversations).toEqual([
+      { date: "2026-12-01", what: "Lunch in town", how: "in_person" },
+      { date: "2026-11-02", what: "She got the job (finally)" },
+    ]);
+  });
+
+  it("asks for a checkbox, a real date and dated log entries", () => {
+    const text =
+      "---\nkibako: person\n---\n## Gift ideas\n- scarf\n- [ ] book (due soon)\n\n## Conversations\n- lunch\n";
+    expect(said(text, person)).toEqual([
+      '5: Gift ideas: start each item with "- [ ]"',
+      '6: Gift ideas: "soon" is not a date; write (due YYYY-MM-DD)',
+      '9: Conversations: start each entry with a date, e.g. "- 2026-12-01: Lunch in town"',
+    ]);
+  });
+});
+
+describe("writes change one line", () => {
+  const key = "things_i_said_i_d_do";
+
+  it("ticks a task and keeps everything else, line endings included", () => {
+    const res = setTaskDone(person, SARAH, key, 0, "Send the training plan", true);
+    expect(res).toEqual({ ok: true, text: SARAH.replace("- [ ] Send", "- [x] Send") });
+    if (res.ok)
+      expect(setTaskDone(person, res.text, key, 0, "Send the training plan", false)).toEqual({
+        ok: true,
+        text: SARAH,
+      });
+  });
+
+  it("refuses when the line now holds another task", () => {
+    expect(setTaskDone(person, SARAH, key, 1, "Send the training plan", true).ok).toBe(false);
+    expect(setTaskDone(person, SARAH, key, 7, "Send the training plan", true).ok).toBe(false);
+  });
+
+  it("sets a checkbox property, adding it when it is not there", () => {
+    const text = note("rating: 4");
+    const added = setCheckbox(text, "bookmarked", true);
+    expect(added).toEqual({ ok: true, text: text.replace("rating: 4\n", "rating: 4\nbookmarked: true\n") });
+    if (added.ok) {
+      expect(setCheckbox(added.text, "bookmarked", false)).toEqual({
+        ok: true,
+        text: added.text.replace("true", "false"),
+      });
+    }
+    expect(setCheckbox("no properties", "bookmarked", true).ok).toBe(false);
+  });
+});
+
+it("noteTypeOf only trusts the properties", () => {
+  expect(noteTypeOf(PAD_THAI)).toBe("recipe");
+  expect(noteTypeOf('---\nkibako: "recipe" # yes\n---\n')).toBe("recipe");
+  expect(noteTypeOf("# Note\n\nkibako: recipe\n")).toBeNull();
+  expect(noteTypeOf("---\ntitle: x\n---\nkibako: recipe")).toBeNull();
+});
+
+describe("newNoteText", () => {
+  it.each([
+    { type: recipe, asks: [/## Ingredients/, /## Method/] },
+    { type: person, asks: [] },
+  ])("$type.id: has every section, and asks only for what the type requires", ({ type, asks }) => {
+    const text = newNoteText(type);
+    expect(noteTypeOf(text)).toBe(type.id);
+    for (const section of type.sections) expect(text).toContain(`## ${section.heading}\n`);
+    expect(said(text, type)).toEqual(asks.map((a) => expect.stringMatching(a)));
+  });
+});
+
+describe("setNoteType", () => {
+  it.each([
+    ["no properties", "# Soup\n\nBoil it.\n", "---\nkibako: recipe\n---\n# Soup\n\nBoil it.\n"],
+    ["an empty note", "", "---\nkibako: recipe\n---\n"],
+    ["Windows line endings", "Boil\r\nit.", "---\r\nkibako: recipe\r\n---\r\nBoil\r\nit."],
+    ["other properties", "---\ntags: [a] # mine\n---\nx", "---\nkibako: recipe\ntags: [a] # mine\n---\nx"],
+    ["their Windows line endings", "---\r\na: 1\r\n---\r\n", "---\r\nkibako: recipe\r\na: 1\r\n---\r\n"],
+    ["empty properties", "---\n---\nx", "---\nkibako: recipe\n---\nx"],
+    ["a type that does not exist", "---\na: 1\nkibako: tea\n---\n", "---\na: 1\nkibako: recipe\n---\n"],
+    ["a type left blank", "---\nkibako:\n---\n", "---\nkibako: recipe\n---\n"],
+    ["a rule at the top", "---\nBoil it.", "---\nkibako: recipe\n---\n---\nBoil it."],
+    ["a byte order mark", "\uFEFFBoil it.", "\uFEFF---\nkibako: recipe\n---\nBoil it."],
+  ])("names the type and leaves the rest alone: %s", (_what, before, after) => {
+    expect(setNoteType(before, "recipe")).toEqual({ ok: true, text: after });
+    expect(noteTypeOf(after)).toBe("recipe");
+  });
+
+  it.each([
+    ["broken properties", "---\na: [1\n---\n"],
+    ["words between two rules", "---\nJust words.\n---\n"],
+    ["properties on one line", "---\n{ a: 1 }\n---\n"],
+    ["a type over several lines", "---\nkibako:\n  - tea\n---\n"],
+  ])("refuses what it would spoil: %s", (_what, text) => {
+    expect(setNoteType(text, "recipe").ok).toBe(false);
+  });
+});
+
+it.each([
+  [
+    "---\ntags: [a]\n---\n\n# Title\n\nBuy **oat** milk at [[Shop|the shop]].\nMore.",
+    "Buy oat milk at the shop.",
+  ],
+  ["- [ ] \n- [x] Call the bank", "Call the bank"],
+  ["> [!note] Bring keys", "Bring keys"],
+  ["![[map.png]]\n---\n1. Turn left", "Turn left"],
+  ["```js\ncode()\n```\n%% private %%\n<!-- x\ny -->\nWords", "Words"],
+  ["Use ==the good== pan if a == b", "Use the good pan if a == b"],
+  ["#idea for later", "#idea for later"],
+  ["# Only a title\n", ""],
+])("firstLine skips what is not prose: %j", (text, line) => {
+  expect(firstLine(text)).toBe(line);
+});

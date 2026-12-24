@@ -1,0 +1,765 @@
+// A type file (`_types/recipe.md`): prose for people and assistants, plus one ```yaml block that says
+// which fields and sections a note of this type has and how its card and page look. The block is turned
+// into a Zod schema that notes are checked against and a ViewConfig that the shared views draw.
+import {
+  type CardSpec,
+  type DetailBlock,
+  type FieldDisplay,
+  lintView,
+  parseDay,
+  resolveViewConfig,
+  type SectionsSpec,
+  type SignalRule,
+  type ViewConfig,
+  type ViewElement,
+} from "@core/domain";
+import { isMap, LineCounter, parseDocument } from "yaml";
+import * as z from "zod";
+import { firstParagraph, labelOf, type Problem, plain, slug, splitNote } from "./text.ts";
+
+/** The vault folder that holds the type files. */
+export const TYPES_FOLDER = "_types";
+
+/** "_types/recipe.md" → "recipe"; null for any other file, one in a folder inside `_types` too. */
+export function typeIdAt(path: string): string | null {
+  return /^_types\/([^/]+)\.md$/.exec(path)?.[1] ?? null;
+}
+
+const KEY = /^[a-z][a-z0-9_]*$/;
+const keySchema = z.string().regex(KEY, "Use lowercase letters, numbers and underscores, e.g. cook_time");
+const labelSchema = z.string().trim().min(1).max(60);
+
+export const FIELD_KINDS = [
+  "text",
+  "number",
+  "rating",
+  "minutes",
+  "checkbox",
+  "date",
+  "list",
+  "choice",
+  "link",
+  "image",
+] as const;
+export type FieldKind = (typeof FIELD_KINDS)[number];
+
+export const SECTION_KINDS = ["checklist", "tasks", "steps", "list", "log", "text"] as const;
+
+const fieldObject = z.strictObject({
+  type: z.enum(FIELD_KINDS),
+  label: labelSchema.optional(),
+  /** Icon on the card's fact row, e.g. "map-pin". */
+  icon: z.string().optional(),
+  /** Shown after a number, e.g. "kcal". */
+  unit: z.string().min(1).max(20).optional(),
+  /** Highest rating (default 5). */
+  max: z.number().int().min(2).max(10).optional(),
+  /** The values a choice may have. */
+  options: z.array(z.string().min(1)).min(1).max(50).optional(),
+  /** A date that comes round every year, e.g. a birthday: the card says so in the two weeks before. */
+  yearly: z.boolean().optional(),
+  /**
+   * A checkbox only the person ticks: every assistant is told the ticked notes at the start of a
+   * conversation, and the collection leads with them.
+   */
+  pin: z.boolean().optional(),
+  required: z.boolean().optional(),
+});
+
+const sectionObject = z.strictObject({
+  type: z.enum(SECTION_KINDS),
+  /** Other headings read as this section, e.g. Directions for Method. */
+  also: z.array(z.string().min(1)).max(10).optional(),
+  /** checklist: read quantities ("200 g rice") and offer to scale them. */
+  scalable: z.boolean().optional(),
+  /** checklist: the number field holding how many the quantities serve. */
+  servings: keySchema.optional(),
+  /** tasks: put open items on the card, and lead the collection with the notes that have some. */
+  remind: z.boolean().optional(),
+  /** list: "quote"; text: "note" (a card for the person's own words). */
+  style: z.enum(["quote", "note"]).optional(),
+  required: z.boolean().optional(),
+});
+
+const showSchema = z.union([
+  keySchema,
+  z.strictObject({ sum: z.array(keySchema).min(2).max(4), label: labelSchema, icon: z.string().optional() }),
+]);
+
+const COVER_ICONS = ["noodles", "bowl", "salad", "cake", "wrap", "pan", "fish", "dish"] as const;
+
+export const typeFileSchema = z.strictObject({
+  /** The collection, e.g. "Recipes". */
+  name: labelSchema,
+  /** One of them, lowercase, e.g. "recipe". */
+  noun: labelSchema.optional(),
+  /** Where new notes go. */
+  folder: z.string().trim().min(1),
+  icon: z.string().optional(),
+  fields: z.record(keySchema, z.union([z.enum(FIELD_KINDS), fieldObject])).default({}),
+  sections: z.record(z.string().min(1), z.union([z.enum(SECTION_KINDS), sectionObject])).default({}),
+  card: z
+    .strictObject({
+      cover: z
+        .union([
+          keySchema,
+          z.strictObject({
+            image: keySchema.optional(),
+            tint: keySchema.optional(),
+            label: keySchema.optional(),
+            icon: z.enum(COVER_ICONS).optional(),
+          }),
+        ])
+        .optional(),
+      /** The note's initials in a circle, for people. */
+      avatar: z.boolean().optional(),
+      subtitle: z.union([keySchema, z.array(keySchema).min(1).max(4)]).optional(),
+      show: z.array(showSchema).max(6).optional(),
+      /** The first lines of a text field or section. */
+      excerpt: z.string().min(1).optional(),
+      /** A checkbox field toggled from the card. */
+      bookmark: keySchema.optional(),
+    })
+    .default({}),
+  page: z
+    .strictObject({
+      badges: z.array(keySchema).max(6).optional(),
+      stats: z.array(keySchema).max(6).optional(),
+      /** Field keys and section headings for the side column, in order. */
+      side: z.array(z.string().min(1)).max(20).optional(),
+      side_title: labelSchema.optional(),
+      side_first: z.boolean().optional(),
+      /** Name of the big-text mode for pages with steps, e.g. "Cooking mode". */
+      mode: z.string().trim().min(1).max(40).optional(),
+    })
+    .default({}),
+  collection: z
+    .strictObject({
+      style: z.enum(["cards", "index"]).default("cards"),
+      /** index: the heading over the A to Z list, e.g. "Everyone". */
+      title: labelSchema.optional(),
+    })
+    .default({ style: "cards" }),
+  /** Any part of the full view config, merged over the generated one. */
+  advanced: z.record(z.string(), z.unknown()).optional(),
+});
+
+export type FieldDef = z.infer<typeof fieldObject> & { key: string; label: string };
+export type SectionDef = z.infer<typeof sectionObject> & { key: string; heading: string };
+
+export interface VaultType {
+  /** The type file's name, and the value of a note's `kibako` property. */
+  id: string;
+  name: string;
+  noun: string;
+  /** The first sentence under the file's heading: what these notes are, in the person's words. */
+  about: string;
+  folder: string;
+  icon: string;
+  fields: FieldDef[];
+  sections: SectionDef[];
+  /** What a note's values must be. */
+  schema: z.ZodObject;
+  /** The generated view with `advanced` merged in. */
+  view: ViewConfig;
+}
+
+export type TypeResult = { type: VaultType | null; problems: Problem[] };
+
+const ref = (key: string) => `data.${key}`;
+/** Keys the note format itself uses. */
+const RESERVED = new Set(["title", "kibako"]);
+
+export const isoOrYearly = z
+  .string()
+  .refine(
+    (text) => parseDay(text) !== undefined,
+    "Use a real date: YYYY-MM-DD (or --MM-DD when the year is unknown)",
+  );
+
+function fieldSchema(f: FieldDef): z.ZodType {
+  switch (f.type) {
+    case "text":
+      return z.string();
+    case "number":
+      return z.number();
+    case "minutes":
+      return z.number().nonnegative();
+    case "rating":
+      return z
+        .number()
+        .min(0)
+        .max(f.max ?? 5);
+    case "checkbox":
+      return z.boolean();
+    case "date":
+      return isoOrYearly;
+    case "list":
+      return z.array(z.string());
+    case "choice":
+      return z.enum(f.options as [string, ...string[]]);
+    case "link":
+      return z.url({ protocol: /^https?$/, error: "Use a web link starting with http:// or https://" });
+    case "image":
+      return z.strictObject({ src: z.string(), alt: z.string() });
+  }
+}
+
+function sectionSchema(s: SectionDef): z.ZodType {
+  switch (s.type) {
+    case "checklist":
+      return z.array(
+        z.strictObject({
+          item: z.string(),
+          quantity: z.number().optional(),
+          unit: z.string().optional(),
+          note: z.string().optional(),
+        }),
+      );
+    case "tasks":
+      return z.array(z.strictObject({ what: z.string(), done: z.boolean(), due: z.string().optional() }));
+    case "log":
+      return z.array(z.strictObject({ date: z.string(), what: z.string(), how: z.string().optional() }));
+    case "steps":
+    case "list":
+      return z.array(z.string());
+    case "text":
+      return z.string();
+  }
+}
+
+function display(f: FieldDef): FieldDisplay {
+  const base = { field: ref(f.key), label: f.label };
+  switch (f.type) {
+    case "rating":
+      return { ...base, renderer: "rating", format: { max: f.max ?? 5 } };
+    case "minutes":
+      return { ...base, renderer: "duration" };
+    case "date":
+      return { ...base, renderer: "date" };
+    case "link":
+      return { ...base, renderer: "link" };
+    case "number":
+      return { ...base, renderer: "number", ...(f.unit ? { unit: f.unit } : {}) };
+    default:
+      return base;
+  }
+}
+
+function sectionBlock(s: SectionDef): DetailBlock {
+  const base = { title: s.heading, field: ref(s.key) };
+  switch (s.type) {
+    case "checklist":
+      return {
+        type: "checklist",
+        ...base,
+        label_key: "item",
+        ...(s.scalable
+          ? {
+              scalable: true,
+              quantity_key: "quantity",
+              unit_key: "unit",
+              ...(s.servings ? { servings_field: ref(s.servings) } : {}),
+            }
+          : {}),
+      };
+    case "tasks":
+      return { type: "checklist", ...base, label_key: "what", checked_key: "done", due_key: "due" };
+    case "steps":
+      return { type: "numbered_steps", ...base };
+    case "list":
+      return { type: "list", ...base, ...(s.style === "quote" ? { style: "quote" as const } : {}) };
+    case "log":
+      return {
+        type: "timeline",
+        ...base,
+        date_key: "date",
+        title_key: "what",
+        body_key: "how",
+        icons: {
+          in_person: "users",
+          call: "phone",
+          video: "video",
+          message: "message-circle",
+          email: "mail",
+          event: "calendar",
+        },
+      };
+    case "text":
+      return { type: "markdown", ...base, ...(s.style === "note" ? { style: "note" as const } : {}) };
+  }
+}
+
+/** Open items of the `remind` sections, most urgent first, then dates that are coming round. */
+function signalRules(
+  fields: FieldDef[],
+  sections: SectionDef[],
+): Record<"tasks" | "all" | "soon", SignalRule[]> {
+  const tasks = sections
+    .filter((s) => s.type === "tasks" && s.remind)
+    .flatMap((s): SignalRule[] => {
+      const base = {
+        when: "open_item",
+        field: ref(s.key),
+        label_key: "what",
+        date_key: "due",
+        done_key: "done",
+        icon: "list-todo",
+      } as const;
+      return [
+        { ...base, due: "overdue", label: "{value} · was due {relative}", tone: "warn" },
+        { ...base, due: "upcoming", label: "{value} · due {day}" },
+        { ...base, due: "undated", label: "{value}" },
+      ];
+    });
+  const dates = fields
+    .filter((f) => f.type === "date" && f.yearly)
+    .map(
+      (f): SignalRule => ({
+        when: "upcoming",
+        field: ref(f.key),
+        within_days: 14,
+        annual: true,
+        label: `${f.label} {day}`,
+        icon: f.icon ?? "cake",
+      }),
+    );
+  // Home shows what is late or due within a week; a task with no date waits on the note's own card.
+  const soon = tasks.flatMap((rule) => {
+    if (rule.when !== "open_item" || rule.due === "undated") return [];
+    return [rule.due === "upcoming" ? { ...rule, within_days: 7 } : rule];
+  });
+  return { tasks, all: [...tasks, ...dates], soon: [...soon, ...dates] };
+}
+
+type TypeFile = z.infer<typeof typeFileSchema>;
+
+function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): ViewConfig {
+  const byKey = new Map(fields.map((f) => [f.key, f]));
+  const { card, page, collection } = file;
+  const signals = signalRules(fields, sections);
+
+  const image = fields.find((f) => f.type === "image")?.key;
+  const coverSpec =
+    typeof card.cover === "string" ? { image: card.cover } : (card.cover ?? (image ? { image } : null));
+  const subtitleKeys = card.subtitle === undefined ? [] : [card.subtitle].flat();
+  const subtitle =
+    subtitleKeys.length > 1
+      ? { fields: subtitleKeys.map(ref), separator: " · " }
+      : subtitleKeys[0]
+        ? ref(subtitleKeys[0])
+        : undefined;
+
+  const used = new Set([
+    ...subtitleKeys,
+    ...(card.bookmark ? [card.bookmark] : []),
+    ...(image ? [image] : []),
+  ]);
+  const show =
+    card.show ??
+    fields
+      .filter(
+        (f) => ["rating", "minutes", "choice", "number", "date", "list"].includes(f.type) && !used.has(f.key),
+      )
+      .slice(0, 4)
+      .map((f) => f.key);
+  const facts: Extract<ViewElement, { type: "facts" }>["items"] = [];
+  const badgeLists: ViewElement[] = [];
+  for (const item of show) {
+    if (typeof item === "object") {
+      const minutes = item.sum.every((k) => byKey.get(k)?.type === "minutes");
+      facts.push({
+        label: item.label,
+        field: item.sum.map(ref),
+        ...(item.icon || minutes ? { icon: item.icon ?? "clock" } : {}),
+        ...(minutes ? { renderer: "duration" as const } : {}),
+      });
+      continue;
+    }
+    const f = byKey.get(item);
+    if (!f) continue;
+    if (f.type === "list") {
+      badgeLists.push({ type: "badge_list", field: ref(f.key), max: 3 });
+      continue;
+    }
+    const icon = f.icon ?? (f.type === "minutes" ? "clock" : f.type === "date" ? "calendar" : undefined);
+    const { field: _field, label, renderer, ...rest } = display(f);
+    facts.push({
+      label: label ?? f.label,
+      field: ref(f.key),
+      ...(icon ? { icon } : {}),
+      // Plain numbers and text use the fact row's own formatting.
+      ...(renderer && renderer !== "number" ? { renderer } : {}),
+      ...rest,
+    });
+  }
+
+  const cards: CardSpec = {
+    type: "card",
+    ...(coverSpec
+      ? {
+          cover: {
+            field: "data.title",
+            ...(coverSpec.tint ? { tint_field: ref(coverSpec.tint) } : {}),
+            ...(coverSpec.label ? { label_field: ref(coverSpec.label) } : {}),
+            ...(coverSpec.image ? { photo_field: ref(coverSpec.image) } : {}),
+            ...(coverSpec.icon ? { icon: { fallback: coverSpec.icon } } : {}),
+          },
+        }
+      : {}),
+    header: {
+      title: "data.title",
+      ...(subtitle ? { subtitle } : {}),
+      ...(card.avatar ? { left: [{ type: "avatar", field: "data.title" } as const] } : {}),
+      ...(card.bookmark
+        ? {
+            right: [
+              {
+                type: "button",
+                icon: byKey.get(card.bookmark)?.pin ? "pin" : "bookmark",
+                label: byKey.get(card.bookmark)?.label ?? "Bookmark",
+                action: { type: "patch_field", field: ref(card.bookmark), toggle: true },
+              } as const,
+            ],
+          }
+        : {}),
+    },
+    body: [
+      ...(facts.length > 0 ? [{ type: "facts", items: facts } as const] : []),
+      ...(card.excerpt ? [{ type: "excerpt", field: ref(slug(card.excerpt)), lines: 3 } as const] : []),
+      ...badgeLists,
+      ...(signals.all.length > 0 ? [{ type: "signal", rules: signals.all.slice(0, 12) } as const] : []),
+    ],
+  };
+
+  // ---- Page: everything the type names is placed somewhere, so nothing a note holds is hidden. ----
+  const badges = page.badges ?? fields.filter((f) => f.key === "tags" && f.type === "list").map((f) => f.key);
+  const stats =
+    page.stats ??
+    fields
+      .filter((f) => f.type === "minutes" || f.type === "number")
+      .slice(0, 5)
+      .map((f) => f.key);
+  const placed = new Set([
+    ...badges,
+    ...stats,
+    ...subtitleKeys,
+    ...(image ? [image] : []),
+    // Written on the cover, which opens the page too.
+    ...(coverSpec?.label ? [coverSpec.label] : []),
+  ]);
+  if (card.bookmark) placed.add(card.bookmark);
+
+  const sideNames = page.side ?? sections.filter((s) => s.type === "checklist").map((s) => s.heading);
+  const side: DetailBlock[] = [];
+  const main: DetailBlock[] = [];
+  const addField = (f: FieldDef, to: DetailBlock[]) => {
+    placed.add(f.key);
+    if (f.type === "list") {
+      to.push({ type: "tag_list", title: f.label, field: ref(f.key) });
+      return;
+    }
+    // Neighbouring facts share one table.
+    const last = to.at(-1);
+    if (last?.type === "key_value") last.fields.push(display(f));
+    else to.push({ type: "key_value", fields: [display(f)] });
+  };
+  const sideSections = new Set<string>();
+  for (const name of sideNames) {
+    const section = sections.find((s) => s.key === slug(name));
+    const field = byKey.get(name);
+    if (section) {
+      sideSections.add(section.key);
+      side.push(sectionBlock(section));
+    } else if (field) addField(field, side);
+  }
+  for (const s of sections) if (!sideSections.has(s.key)) main.push(sectionBlock(s));
+  for (const f of fields) if (!placed.has(f.key) && f.type !== "image") addField(f, side);
+
+  const strip = [
+    ...(stats.length > 0
+      ? [
+          {
+            type: "stat_row" as const,
+            stats: stats.map((key) => {
+              const f = byKey.get(key);
+              const unit = f?.type === "minutes" ? "min" : f?.unit;
+              return {
+                label: f?.label ?? labelOf(key),
+                field: ref(key),
+                ...(unit ? { unit } : {}),
+                ...(f?.type === "rating" ? { renderer: "rating" as const } : {}),
+              };
+            }),
+          },
+        ]
+      : []),
+    ...(signals.all.length > 0 ? [{ type: "signals" as const, rules: signals.all.slice(0, 12) }] : []),
+  ];
+
+  const twoColumn = side.length > 0 && main.length > 0;
+  const pin = fields.find((f) => f.pin);
+  const sectionsSpec: SectionsSpec | undefined = pin
+    ? {
+        groups: [
+          {
+            title: pin.label,
+            rules: [{ when: "equals", field: ref(pin.key), value: true, label: pin.label }],
+          },
+        ],
+        rest: { title: collection.title ?? `All ${file.name.toLowerCase()}`, layout: "cards" },
+      }
+    : collection.style === "index"
+      ? {
+          groups: [
+            {
+              title: sections.find((s) => s.type === "tasks" && s.remind)?.heading ?? "Coming up",
+              rules: signals.tasks.length > 0 ? signals.tasks.slice(0, 6) : signals.all.slice(0, 6),
+            },
+          ],
+          rest: { title: collection.title ?? `All ${file.name.toLowerCase()}`, letters: true },
+        }
+      : undefined;
+
+  return {
+    collection: {
+      cards,
+      // Groups need at least one rule; a type with nothing to remind about is a plain A to Z list.
+      ...(sectionsSpec?.groups[0]?.rules.length ? { sections: sectionsSpec } : {}),
+      ...(signals.soon.length > 0 ? { highlights: { rules: signals.soon.slice(0, 12) } } : {}),
+    },
+    detail: {
+      header: {
+        title: "data.title",
+        ...(subtitle ? { subtitle } : {}),
+        ...(badges.length > 0 ? { badges: badges.map(ref) } : {}),
+      },
+      ...(strip.length > 0 ? { strip } : {}),
+      layout: twoColumn ? "two_column" : "one_column",
+      main: twoColumn ? main : [...main, ...side],
+      ...(twoColumn ? { sidebar: side } : {}),
+      ...(twoColumn && page.side_first ? { sidebar_position: "start" as const } : {}),
+      ...(twoColumn && page.side_title ? { sidebar_title: page.side_title } : {}),
+      ...(page.mode ? { follow_along: { label: page.mode } } : {}),
+    },
+  };
+}
+
+/** Names in `card`, `page` and `sections` that no field or section has, or that cannot be shown there. */
+function referenceProblems(
+  file: TypeFile,
+  fields: FieldDef[],
+  sections: SectionDef[],
+): { path: string[]; message: string }[] {
+  const kinds = new Map(fields.map((f) => [f.key, f.type]));
+  const out: { path: string[]; message: string }[] = [];
+  const need = (key: string | undefined, path: string[], allowed?: FieldKind[]) => {
+    if (key === undefined) return;
+    const kind = kinds.get(key);
+    if (kind === undefined) out.push({ path, message: `"${key}" is not one of this type's fields` });
+    else if (allowed && !allowed.includes(kind)) {
+      out.push({ path, message: `"${key}" is a ${kind} field; this needs ${allowed.join(" or ")}` });
+    }
+  };
+  const words: FieldKind[] = ["text", "choice"];
+  const { card, page } = file;
+  if (typeof card.cover === "string") need(card.cover, ["card", "cover"], ["image"]);
+  else if (card.cover) {
+    need(card.cover.image, ["card", "cover", "image"], ["image"]);
+    need(card.cover.tint, ["card", "cover", "tint"], words);
+    need(card.cover.label, ["card", "cover", "label"], words);
+  }
+  for (const key of [card.subtitle ?? []].flat()) need(key, ["card", "subtitle"], [...words, "number"]);
+  need(card.bookmark, ["card", "bookmark"], ["checkbox"]);
+  for (const item of card.show ?? []) {
+    if (typeof item === "object")
+      for (const key of item.sum) need(key, ["card", "show"], ["minutes", "number"]);
+    else need(item, ["card", "show"], ["text", "number", "rating", "minutes", "date", "list", "choice"]);
+  }
+  if (card.excerpt !== undefined) {
+    const key = slug(card.excerpt);
+    if (kinds.get(key) !== "text" && !sections.some((s) => s.key === key && s.type === "text"))
+      out.push({ path: ["card", "excerpt"], message: `"${card.excerpt}" is not a text field or section` });
+  }
+  for (const key of page.badges ?? []) need(key, ["page", "badges"], ["text", "choice", "list"]);
+  for (const key of page.stats ?? []) need(key, ["page", "stats"], ["minutes", "number", "rating"]);
+  for (const name of page.side ?? []) {
+    if (!kinds.has(name) && !sections.some((s) => s.key === slug(name))) {
+      out.push({ path: ["page", "side"], message: `"${name}" is not a field or a section of this type` });
+    }
+  }
+  if (page.mode && !sections.some((s) => s.type === "steps")) {
+    out.push({ path: ["page", "mode"], message: "A mode needs a section of type steps" });
+  }
+  for (const s of sections) {
+    const path = ["sections", s.heading];
+    need(s.servings, path, ["number"]);
+    if (s.servings && !s.scalable) out.push({ path, message: "servings needs scalable: true" });
+    if (s.scalable && s.type !== "checklist") out.push({ path, message: "scalable is for checklists" });
+    if (s.remind && s.type !== "tasks") out.push({ path, message: "remind is for tasks" });
+    if (s.style === "quote" && s.type !== "list") out.push({ path, message: "style: quote is for lists" });
+    if (s.style === "note" && s.type !== "text") out.push({ path, message: "style: note is for text" });
+  }
+  for (const f of fields) {
+    const path = ["fields", f.key];
+    if (f.type === "choice" && !f.options) out.push({ path, message: "A choice needs options" });
+    if (f.type !== "choice" && f.options) out.push({ path, message: "options is for choices" });
+    if (f.yearly && f.type !== "date") out.push({ path, message: "yearly is for dates" });
+    if (f.pin && f.type !== "checkbox") out.push({ path, message: "pin is for checkboxes" });
+    if (RESERVED.has(f.key)) out.push({ path, message: `"${f.key}" is reserved; choose another name` });
+  }
+  const seen = new Map<string, string>(fields.map((f) => [f.key, `field "${f.key}"`]));
+  for (const s of sections) {
+    for (const name of [s.heading, ...(s.also ?? [])]) {
+      const key = slug(name);
+      const path = ["sections", s.heading];
+      if (!KEY.test(key))
+        out.push({ path, message: `The heading "${name}" needs to start with a letter a-z` });
+      else if (seen.has(key)) out.push({ path, message: `"${name}" clashes with the ${seen.get(key)}` });
+      else if (RESERVED.has(key))
+        out.push({ path, message: `"${name}" is reserved; choose another heading` });
+      seen.set(key, `section "${s.heading}"`);
+    }
+  }
+  return out;
+}
+
+/** The first ```yaml block of a type file and the line it starts on. */
+function yamlBlock(text: string): { source: string; firstLine: number } | null {
+  const { lines, bodyStart } = splitNote(text);
+  const start = lines.findIndex((l, i) => i >= bodyStart && /^```ya?ml\s*$/i.test(l));
+  if (start < 0) return null;
+  const end = lines.findIndex((l, i) => i > start && /^```\s*$/.test(l));
+  return { source: lines.slice(start + 1, end < 0 ? undefined : end).join("\n"), firstLine: start + 2 };
+}
+
+/** A type file may go straight to its yaml; then it says nothing about itself. */
+function aboutOf(text: string): string {
+  const first = firstParagraph(text);
+  return /^(?:```|---|\*\*|[-*] )/.test(first) ? "" : plain(first).replace(/([.!?])\s.*$/, "$1");
+}
+
+/** Read `_types/<id>.md`. A type with problems is not used, so notes are never shown half-configured. */
+export function parseTypeFile(id: string, text: string): TypeResult {
+  const fail = (line: number, message: string): TypeResult => ({
+    type: null,
+    problems: [{ line, message, severity: "error" }],
+  });
+  if (!/^[a-z][a-z0-9_]{1,63}$/.test(id)) {
+    return fail(1, `Name type files in lowercase with underscores, e.g. "${slug(id) || "recipe"}.md"`);
+  }
+  const block = yamlBlock(text);
+  if (!block) return fail(1, "A type file needs a ```yaml block that lists its fields and sections");
+
+  const counter = new LineCounter();
+  const doc = parseDocument(block.source, { lineCounter: counter });
+  const lineOf = (offset: number | undefined) =>
+    block.firstLine + (offset === undefined ? 0 : counter.linePos(offset).line - 1);
+  const [syntax] = doc.errors;
+  if (syntax) return fail(lineOf(syntax.pos[0]), `YAML: ${syntax.message.split("\n")[0]}`);
+  /** The line of the deepest key of `path` that is written in the file. */
+  const lineAt = (path: readonly PropertyKey[]): number => {
+    let line = block.firstLine;
+    let node: unknown = doc.contents;
+    for (const segment of path) {
+      if (!isMap(node)) break;
+      const pair = node.items.find((p) => String((p.key as { value?: unknown })?.value) === String(segment));
+      if (!pair) break;
+      line = lineOf((pair.key as { range?: [number, number, number] }).range?.[0]);
+      node = pair.value;
+    }
+    return line;
+  };
+
+  const parsed = typeFileSchema.safeParse(doc.toJS());
+  if (!parsed.success) {
+    return {
+      type: null,
+      problems: parsed.error.issues.map((i) => ({
+        line: lineAt(i.code === "unrecognized_keys" ? [...i.path, i.keys[0] ?? ""] : i.path),
+        message: `${i.path.join(".") || "type"}: ${describeIssue(i)}`,
+        severity: "error" as const,
+      })),
+    };
+  }
+  const file = parsed.data;
+  const fields = Object.entries(file.fields).map(([key, spec]): FieldDef => {
+    const def = typeof spec === "string" ? { type: spec } : spec;
+    return { ...def, key, label: ("label" in def && def.label) || labelOf(key) };
+  });
+  const sections = Object.entries(file.sections).map(
+    ([heading, spec]): SectionDef => ({
+      ...(typeof spec === "string" ? { type: spec } : spec),
+      key: slug(heading),
+      heading,
+    }),
+  );
+  const wrong = referenceProblems(file, fields, sections);
+  if (wrong.length > 0) {
+    return {
+      type: null,
+      problems: wrong.map((p) => ({
+        line: lineAt(p.path),
+        message: `${p.path.join(".")}: ${p.message}`,
+        severity: "error" as const,
+      })),
+    };
+  }
+
+  const shape: Record<string, z.ZodType> = { title: z.string().trim().min(1) };
+  for (const f of fields) shape[f.key] = f.required ? fieldSchema(f) : fieldSchema(f).optional();
+  for (const s of sections) shape[s.key] = s.required ? sectionSchema(s) : sectionSchema(s).optional();
+
+  const { view, errors } = resolveViewConfig(buildView(file, fields, sections), file.advanced);
+  if (errors.length > 0) {
+    return {
+      type: null,
+      problems: errors.map((e) => ({
+        line: lineAt(["advanced", ...e.path.split("/").slice(1)]),
+        message: `advanced${e.path.replaceAll("/", ".")}: ${e.message}`,
+        severity: "error" as const,
+      })),
+    };
+  }
+  const schema = z.strictObject(shape);
+  const unfit = lintView(schema, view);
+  if (unfit.length > 0) {
+    return {
+      type: null,
+      problems: unfit.map((i) => ({
+        line: lineAt(["advanced"]),
+        message: `${i.path}: ${i.message}`,
+        severity: "error" as const,
+      })),
+    };
+  }
+  return {
+    type: {
+      id,
+      name: file.name,
+      noun: file.noun ?? id.replace(/_/g, " "),
+      about: aboutOf(text),
+      folder: file.folder.replace(/^\/+|\/+$/g, ""),
+      icon: file.icon ?? "file-text",
+      fields,
+      sections,
+      schema,
+      view,
+    },
+    problems: [],
+  };
+}
+
+function describeIssue(issue: z.core.$ZodIssue): string {
+  if (issue.code === "unrecognized_keys")
+    return `unknown setting ${issue.keys.map((k) => `"${k}"`).join(", ")}`;
+  if (issue.code === "invalid_union") {
+    // The object form's own complaints say more than "Invalid input".
+    const inner = issue.errors.flat().find((e) => e.path.length > 0 || e.code === "unrecognized_keys");
+    if (inner) return `${inner.path.join(".")}${inner.path.length > 0 ? ": " : ""}${describeIssue(inner)}`;
+    const values = issue.errors.flat().find((e) => e.code === "invalid_value");
+    if (values) return describeIssue(values);
+  }
+  if (issue.code === "invalid_value") return `use one of ${issue.values.map(String).join(", ")}`;
+  return issue.message;
+}

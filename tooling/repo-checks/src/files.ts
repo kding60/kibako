@@ -6,7 +6,7 @@ import ts from "typescript";
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 
-const SKIP = new Set(["node_modules", ".next", ".next-e2e", "dist", "coverage", ".data", "test-results"]);
+const SKIP = new Set(["node_modules", "dist"]);
 export const SOURCE = /\.[cm]?[jt]sx?$/;
 
 /**
@@ -46,7 +46,7 @@ export function specifiersOf(path: string): string[] {
   return ts.preProcessFile(read(path), true, false).importedFiles.map((f) => f.fileName);
 }
 
-/** Bare module specifiers (packages, `node:` builtins, aliases such as `@/…`). */
+/** Bare module specifiers (packages and `node:` builtins). */
 export function importsOf(path: string): string[] {
   return specifiersOf(path).filter((s) => !s.startsWith("."));
 }

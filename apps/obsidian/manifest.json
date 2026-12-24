@@ -1,0 +1,9 @@
+{
+  "id": "kibako",
+  "name": "Kibako",
+  "version": "0.1.0",
+  "minAppVersion": "1.10.2",
+  "description": "Shows typed notes (recipes, people, anything you define) as cards and pages. Your notes stay plain markdown.",
+  "author": "Kibako",
+  "isDesktopOnly": false
+}

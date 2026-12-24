@@ -1,5 +1,5 @@
 // Agent-facing prose is a budgeted exception. A rule a check can decide belongs in this package, not in
-// a document (see tooling/agent-eval for the 2026-12-09 ablation and its limits).
+// a document.
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";

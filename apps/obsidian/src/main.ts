@@ -1,0 +1,653 @@
+import { newNoteText, type VaultType } from "@core/vault";
+import type { ViewActions } from "@core/views";
+import {
+  debounce,
+  type FuzzyMatch,
+  FuzzySuggestModal,
+  Keymap,
+  MarkdownView,
+  Notice,
+  normalizePath,
+  type PaneType,
+  Plugin,
+  PluginSettingTab,
+  Setting,
+  TFile,
+  type ViewState,
+  WorkspaceLeaf,
+} from "obsidian";
+import { baseFileText } from "./base-file.ts";
+import { CARDS_VIEW, KibakoCardsView } from "./cards-view.tsx";
+import { HOME_VIEW, HomeView } from "./home-view.tsx";
+import { addKibakoIcon, KIBAKO_ICON } from "./icon.tsx";
+import { topFolder } from "./other-notes.ts";
+import { OTHER_VIEW, OtherView } from "./other-view.tsx";
+import { PAGE_VIEW, PageView } from "./page-view.tsx";
+import { ReactView } from "./react-view.tsx";
+import { addSidebarSwitch, focusSidebarSwitch, type SidebarKind } from "./sidebar-switch.ts";
+import { SIDEBAR_VIEW, SidebarView } from "./sidebar-view.tsx";
+import { Store } from "./store.ts";
+import { SUGGESTIONS_VIEW, SuggestionsView } from "./suggestions-view.tsx";
+import { cardActions, type Host } from "./ui.tsx";
+
+interface Settings {
+  /** Open Kibako notes as pages rather than markdown. */
+  openAsPage: boolean;
+  /** Take colours from the Obsidian theme instead of Kibako's paper. */
+  matchTheme: boolean;
+  /** Go to Home whenever the vault opens. Without it, Home shows only when no tab is open. */
+  startAtHome: boolean;
+  /** Folders whose notes are not listed under Other notes or on Home. */
+  hiddenFolders: string[];
+  /** The Kibako sidebar and Home have been shown once; after that the person's own choice stays. */
+  welcomed: boolean;
+}
+
+const DEFAULTS: Settings = {
+  openAsPage: true,
+  matchTheme: false,
+  startAtHome: false,
+  hiddenFolders: [],
+  welcomed: false,
+};
+const FOLDERS_VIEW = "file-explorer";
+const PAGE_BUTTON = "kibako-show-page";
+/** The panes that are not about one file. */
+const OWN_VIEWS = [HOME_VIEW, SUGGESTIONS_VIEW, OTHER_VIEW, SIDEBAR_VIEW];
+
+export default class KibakoPlugin extends Plugin {
+  override settings: Settings = DEFAULTS;
+  private store!: Store;
+  private bases = new Set<KibakoCardsView>();
+  /** Panes where the person asked for the markdown of this note. */
+  private editing = new WeakMap<WorkspaceLeaf, string>();
+  private waiting: HTMLElement | null = null;
+  private actions!: ViewActions;
+  /** Files being made right now, so a second press does not make another. */
+  private making = new Set<string>();
+
+  override async onload(): Promise<void> {
+    this.settings = { ...DEFAULTS, ...((await this.loadData()) as Partial<Settings> | null) };
+    this.store = new Store(this.app);
+    this.store.hiddenFolders = this.settings.hiddenFolders;
+    this.actions = cardActions(this.store);
+    const host = () => this.host();
+    addKibakoIcon();
+
+    this.registerView(HOME_VIEW, (leaf) => new HomeView(leaf, host));
+    this.registerView(OTHER_VIEW, (leaf) => new OtherView(leaf, host, () => this.refreshOwn()));
+    this.registerView(SIDEBAR_VIEW, (leaf) => new SidebarView(leaf, host));
+    this.registerView(PAGE_VIEW, (leaf) => new PageView(leaf, host));
+    this.registerView(SUGGESTIONS_VIEW, (leaf) => new SuggestionsView(leaf, host));
+    this.registerBasesView(CARDS_VIEW, {
+      name: "Kibako cards",
+      icon: "gallery-vertical-end",
+      factory: (controller, parent) => {
+        const view = new KibakoCardsView(
+          controller,
+          parent,
+          host,
+          (el) => this.ownTypeOf(el),
+          (v) => this.bases.delete(v),
+        );
+        this.bases.add(view);
+        return view;
+      },
+    });
+    this.openNotesAsPages();
+    this.addCommands();
+    this.registerEvent(
+      this.app.workspace.on("file-menu", (menu, file) => {
+        if (!(file instanceof TFile) || this.store.types.size === 0 || !this.store.isOther(file)) return;
+        menu.addItem((item) =>
+          item
+            .setTitle("Turn into…")
+            .setIcon(KIBAKO_ICON)
+            .onClick(() => this.turnInto(file)),
+        );
+      }),
+    );
+    this.addSettingTab(new KibakoSettings(this));
+    this.waiting = this.addStatusBarItem();
+    this.waiting.addClass("mod-clickable");
+    this.waiting.hide();
+    this.registerDomEvent(this.waiting, "click", () => void this.openSuggestions());
+
+    this.app.workspace.onLayoutReady(async () => {
+      // First, so that nothing that changes during the reading is missed.
+      this.watch();
+      // A type file that can't be read must not keep everything else from showing.
+      await Promise.allSettled([this.store.loadTypes(), this.store.loadSuggestions()]);
+      this.store.ready = true;
+      await this.refresh();
+      await this.welcome();
+    });
+    this.register(() => {
+      document.body.removeClass("kibako-paper");
+      for (const el of Array.from(document.querySelectorAll(".kibako-switch"))) el.remove();
+      // By leaf, not in `document`: notes can be in windows of their own.
+      for (const leaf of this.app.workspace.getLeavesOfType("markdown"))
+        leaf.view.containerEl.querySelector(`.${PAGE_BUTTON}`)?.remove();
+    });
+  }
+
+  private host(): Host {
+    return {
+      app: this.app,
+      store: this.store,
+      actions: this.actions,
+      matchTheme: this.settings.matchTheme,
+      openPage: (path, pane) => void this.open(this.app.workspace.getLeaf(pane), path, PAGE_VIEW),
+      openMarkdown: (leaf, path, line, quietly) => void this.openMarkdown(leaf, path, line, quietly),
+      openCollection: (type, pane) => void this.openCollection(type, pane),
+      openSuggestions: (pane = false) => void this.openSuggestions(pane),
+      openHome: (pane = false) => void this.openHome(pane),
+      openOther: (pane = false, folder) => void this.openOther(pane, folder),
+      turnInto: (file) => this.turnInto(file),
+      openSettings: () => {
+        // Not in Obsidian's published types, but what its own "Settings" button does.
+        const { setting } = this.app as unknown as {
+          setting?: { open: () => void; openTabById: (id: string) => void };
+        };
+        setting?.open();
+        setting?.openTabById(this.manifest.id);
+      },
+      newNote: () => this.pickAndCreate(),
+      newNoteOf: (type) => void this.newNote(type),
+      current: this.current(),
+      railShown: this.app.workspace
+        .getLeavesOfType(SIDEBAR_VIEW)
+        .some((leaf) => leaf.view.containerEl.isShown() && !this.app.workspace.leftSplit.collapsed),
+    };
+  }
+
+  /** What the main pane shows, for the sidebar's highlight. The sidebar itself being clicked changes nothing. */
+  private current(): string | null {
+    const view = this.app.workspace.getMostRecentLeaf()?.view;
+    if (!view) return null;
+    if (view.getViewType() === HOME_VIEW) return "home";
+    if (view.getViewType() === SUGGESTIONS_VIEW) return "suggestions";
+    if (view instanceof OtherView) return view.folder === "" ? "other" : `folder:${view.folder}`;
+    const { file } = view as { file?: TFile | null };
+    if (!file) return null;
+    const type = this.typeOfBase(file.path) ?? this.store.typeAt(file.path);
+    if (type) return `type:${type.id}`;
+    if (!this.store.otherNotes().includes(file)) return null;
+    const folder = topFolder(file.path);
+    return folder === null ? `note:${file.path}` : `folder:${folder}`;
+  }
+
+  private basePath(type: VaultType): string {
+    return normalizePath(`${type.folder}/${type.name}.base`);
+  }
+
+  private typeOfBase(path: string): VaultType | null {
+    return [...this.store.types.values()].find((t) => this.basePath(t) === path) ?? null;
+  }
+
+  private ownTypeOf(el: HTMLElement): VaultType | null {
+    const leaf = this.app.workspace.getLeavesOfType("bases").find((l) => l.view.containerEl.contains(el));
+    const path = (leaf?.view as { file?: TFile | null } | undefined)?.file?.path;
+    return path ? this.typeOfBase(path) : null;
+  }
+
+  async saveSettings(next: Partial<Settings>): Promise<void> {
+    this.settings = { ...this.settings, ...next };
+    this.store.hiddenFolders = this.settings.hiddenFolders;
+    await this.saveData(this.settings);
+    await this.refresh();
+  }
+
+  /** Draw every open page and card view again. */
+  private async refresh(): Promise<void> {
+    const count = this.store.suggestions.length;
+    this.waiting?.setText(count === 1 ? "1 suggestion" : `${count} suggestions`);
+    this.waiting?.toggle(count > 0);
+    // One pane that fails must not keep the others from being drawn.
+    await Promise.allSettled([...this.noteViews().map((view) => view.refresh()), this.refreshOwn()]);
+    this.addPageButtons();
+    this.addSwitches();
+  }
+
+  private noteViews(): (PageView | KibakoCardsView)[] {
+    const pages = this.app.workspace
+      .getLeavesOfType(PAGE_VIEW)
+      .flatMap(({ view }) => (view instanceof PageView ? [view] : []));
+    return [...pages, ...this.bases];
+  }
+
+  private ownViews(): ReactView[] {
+    return OWN_VIEWS.flatMap((type) => this.app.workspace.getLeavesOfType(type)).flatMap(({ view }) =>
+      view instanceof ReactView ? [view] : [],
+    );
+  }
+
+  /** Home, Suggestions and the sidebar: also drawn again when only the person's place has changed. */
+  private async refreshOwn(): Promise<void> {
+    // Obsidian's own panes: the left side, whichever list is in it, and notes in the editor.
+    document.body.toggleClass("kibako-paper", !this.settings.matchTheme);
+    const leaves = OWN_VIEWS.flatMap((type) => this.app.workspace.getLeavesOfType(type));
+    await Promise.allSettled(
+      leaves.map(({ view }) => (view instanceof ReactView ? view.refresh() : undefined)),
+    );
+  }
+
+  private watch(): void {
+    const { vault, workspace, metadataCache } = this.app;
+    let types = false;
+    let suggestions = false;
+    // A sync changes hundreds of files in a row: they are taken together, a few times a second.
+    const settle = debounce(async () => {
+      const loads = [
+        types ? this.store.loadTypes() : undefined,
+        suggestions ? this.store.loadSuggestions() : undefined,
+      ];
+      types = false;
+      suggestions = false;
+      await Promise.allSettled(loads);
+      if (this.store.ready) await this.refresh();
+    }, 200);
+    const changed = (path: string) => {
+      types ||= this.store.isTypeFile(path);
+      suggestions ||= this.store.isSuggestionFile(path);
+      settle();
+    };
+    const moved = (path: string) => {
+      this.store.forget(path);
+      changed(path);
+    };
+    // Bases redraws when properties change; body edits (a new ingredient) only show up here.
+    this.registerEvent(vault.on("modify", (file) => changed(file.path)));
+    this.registerEvent(vault.on("create", (file) => moved(file.path)));
+    this.registerEvent(vault.on("delete", (file) => moved(file.path)));
+    this.registerEvent(
+      vault.on("rename", (file, old) => {
+        moved(old);
+        moved(file.path);
+      }),
+    );
+    const placed = debounce(() => {
+      if (!this.store.ready) return;
+      this.addPageButtons();
+      this.addSwitches();
+      void this.refreshOwn();
+      seen();
+    }, 50);
+    // What changed while a pane was out of sight is drawn once it is looked at.
+    const seen = debounce(
+      () => {
+        for (const view of [...this.noteViews(), ...this.ownViews()])
+          if (view.redraw.stale) void view.refresh();
+      },
+      50,
+      true,
+    );
+    this.register(() => {
+      settle.cancel();
+      placed.cancel();
+      seen.cancel();
+    });
+    this.registerEvent(workspace.on("resize", seen));
+    this.registerEvent(workspace.on("layout-change", placed));
+    this.registerEvent(workspace.on("active-leaf-change", placed));
+    this.registerEvent(workspace.on("file-open", placed));
+    // A new note's type is known only once Obsidian has indexed it.
+    this.registerEvent(metadataCache.on("changed", settle));
+    this.registerEvent(metadataCache.on("resolved", settle));
+  }
+
+  // ---- The left sidebar ----
+
+  private addSwitches(): void {
+    const { workspace } = this.app;
+    for (const [type, kind] of [
+      [SIDEBAR_VIEW, "kibako"],
+      [FOLDERS_VIEW, "folders"],
+    ] as const) {
+      for (const leaf of workspace.getLeavesOfType(type))
+        addSidebarSwitch(leaf.view.containerEl, kind, (to) => void this.showSidebar(to));
+    }
+  }
+
+  private async showSidebar(kind: SidebarKind): Promise<void> {
+    const type = kind === "kibako" ? SIDEBAR_VIEW : FOLDERS_VIEW;
+    const leaf = await this.app.workspace.ensureSideLeaf(type, "left", { active: false, reveal: true });
+    this.addSwitches();
+    focusSidebarSwitch(leaf.view.containerEl);
+  }
+
+  private async toggleSidebar(): Promise<void> {
+    await this.showSidebar(this.host().railShown ? "folders" : "kibako");
+  }
+
+  /** The first time: show the sidebar and Home. Later: leave the workspace as it was left. */
+  private async welcome(): Promise<void> {
+    const first = !this.settings.welcomed;
+    if (first) {
+      await this.app.workspace.ensureSideLeaf(SIDEBAR_VIEW, "left", { active: false, reveal: true });
+      await this.saveSettings({ welcomed: true });
+    }
+    let nothingOpen = true;
+    this.app.workspace.iterateRootLeaves((leaf) => {
+      if (leaf.view.getViewType() !== "empty") nothingOpen = false;
+    });
+    if (nothingOpen) await this.openHome(false);
+    else if (first || this.settings.startAtHome) {
+      const open = this.app.workspace.getLeavesOfType(HOME_VIEW)[0];
+      if (open) await this.app.workspace.revealLeaf(open);
+      else await this.openHome("tab");
+    }
+  }
+
+  // ---- Opening notes ----
+
+  /**
+   * Obsidian has no hook for "open this markdown file in my view", so, like other plugins that draw
+   * markdown their own way, this answers the request for a markdown view of a Kibako note with its page.
+   */
+  private openNotesAsPages(): void {
+    const plugin = this;
+    // Another plugin may have patched on top of this one, so the patch can stay behind after unloading.
+    let active = true;
+    const original = WorkspaceLeaf.prototype.setViewState;
+    const patched = function (this: WorkspaceLeaf, state: ViewState, eState?: unknown) {
+      const path = active && state.type === "markdown" ? state.state?.file : undefined;
+      if (typeof path === "string") {
+        if (plugin.editing.get(this) !== path) {
+          plugin.editing.delete(this);
+          if (plugin.settings.openAsPage && plugin.isKibakoNote(path)) {
+            return original.call(this, { ...state, type: PAGE_VIEW, state: { file: path } }, eState);
+          }
+        }
+      }
+      return original.call(this, state, eState);
+    };
+    WorkspaceLeaf.prototype.setViewState = patched;
+    this.register(() => {
+      active = false;
+      if (WorkspaceLeaf.prototype.setViewState === patched) WorkspaceLeaf.prototype.setViewState = original;
+    });
+  }
+
+  private isKibakoNote(path: string): boolean {
+    const file = this.app.vault.getAbstractFileByPath(path);
+    const id = file instanceof TFile ? this.store.typeIdOf(file) : null;
+    return id !== null && this.store.types.has(id);
+  }
+
+  private async open(
+    leaf: WorkspaceLeaf,
+    path: string,
+    type: string,
+    { eState, active = true }: { eState?: unknown; active?: boolean } = {},
+  ): Promise<void> {
+    if (type === "markdown") this.editing.set(leaf, path);
+    else this.editing.delete(leaf);
+    await leaf.setViewState({ type, state: { file: path }, active }, eState);
+  }
+
+  private async openMarkdown(
+    leaf: WorkspaceLeaf,
+    path: string,
+    line?: number,
+    quietly = false,
+  ): Promise<void> {
+    const eState = line === undefined ? undefined : { line: line - 1 };
+    await this.open(leaf, path, "markdown", { eState, active: !quietly });
+  }
+
+  /** The note in the main pane, shown as its page or as markdown. Not a base or another plugin's view of it. */
+  private activeNote(): { leaf: WorkspaceLeaf; file: TFile; asPage: boolean } | null {
+    const leaf = this.app.workspace.getMostRecentLeaf();
+    const view = leaf?.view;
+    if (!leaf || !(view instanceof PageView || view instanceof MarkdownView) || !view.file) return null;
+    return { leaf, file: view.file, asPage: view instanceof PageView };
+  }
+
+  /** Markdown panes of Kibako notes get a button back to the page. */
+  private addPageButtons(): void {
+    for (const leaf of this.app.workspace.getLeavesOfType("markdown")) {
+      const view = leaf.view as MarkdownView;
+      if (!view.file || typeof view.addAction !== "function") continue;
+      const wanted = this.isKibakoNote(view.file.path);
+      const button = view.containerEl.querySelector<HTMLElement>(`.${PAGE_BUTTON}`);
+      if (button) button.toggle(wanted);
+      else if (wanted)
+        view
+          .addAction("book-open-text", "Show as page", () => {
+            if (view.file) void this.open(view.leaf, view.file.path, PAGE_VIEW);
+          })
+          .addClass(PAGE_BUTTON);
+    }
+  }
+
+  // ---- Commands ----
+
+  private addCommands(): void {
+    const openCollection = () =>
+      this.pickType("Open which collection?", (type) => void this.openCollection(type, false));
+    this.addRibbonIcon(KIBAKO_ICON, "Kibako home", (event) => void this.openHome(Keymap.isModEvent(event)));
+    this.addCommand({ id: "open-home", name: "Open home", callback: () => void this.openHome(false) });
+    this.addCommand({
+      id: "toggle-sidebar",
+      name: "Switch sidebar between Kibako and folders",
+      callback: () => void this.toggleSidebar(),
+    });
+    this.addCommand({ id: "open-collection", name: "Open collection", callback: openCollection });
+    this.addCommand({
+      id: "open-other",
+      name: "Open other notes",
+      callback: () => void this.openOther(false),
+    });
+    this.addCommand({
+      id: "turn-into",
+      name: "Turn this note into…",
+      checkCallback: (checking) => {
+        const file = this.activeNote()?.file;
+        if (!file || this.store.types.size === 0 || !this.store.isOther(file)) return false;
+        if (!checking) this.turnInto(file);
+        return true;
+      },
+    });
+    this.addCommand({ id: "new-note", name: "New note", callback: () => this.pickAndCreate() });
+    this.addCommand({
+      id: "review-suggestions",
+      name: "Review suggestions",
+      callback: () => void this.openSuggestions(),
+    });
+    this.addCommand({
+      id: "toggle-page",
+      name: "Switch between page and markdown",
+      checkCallback: (checking) => {
+        const note = this.activeNote();
+        // A page whose type is broken can still be switched to its markdown.
+        if (!note || !(note.asPage || this.isKibakoNote(note.file.path))) return false;
+        if (!checking) void this.open(note.leaf, note.file.path, note.asPage ? "markdown" : PAGE_VIEW);
+        return true;
+      },
+    });
+  }
+
+  private pickType(
+    placeholder: string,
+    then: (type: VaultType) => void,
+    { label = (type: VaultType) => type.name, always = false } = {},
+  ): void {
+    const types = [...this.store.types.values()].sort((a, b) => a.name.localeCompare(b.name));
+    if (types.length === 0) new Notice("There are no types yet. Add one to the _types folder.");
+    else if (types.length === 1 && types[0] && !always) then(types[0]);
+    else new TypePicker(this, types, placeholder, then, label).open();
+  }
+
+  private pickAndCreate(): void {
+    this.pickType("A new what?", (type) => void this.newNote(type), { label: nounOf });
+  }
+
+  /** Always asks, even with one type: this changes a note that is already there. */
+  private turnInto(file: TFile): void {
+    const become = async (type: VaultType) => {
+      // Words still being typed are saved first, so the change is made to the note as the person sees it.
+      const editors = this.app.workspace
+        .getLeavesOfType("markdown")
+        .filter(({ view }) => view instanceof MarkdownView && view.file === file);
+      await Promise.all(editors.map(({ view }) => (view as MarkdownView).save()));
+      const result = await this.store.turnInto(file, type);
+      if (!result.ok) new Notice(result.message);
+      else await this.open(editors[0] ?? this.app.workspace.getLeaf(false), file.path, PAGE_VIEW);
+    };
+    this.pickType(`Turn “${file.basename}” into a…`, (type) => void become(type), {
+      label: nounOf,
+      always: true,
+    });
+  }
+
+  private async openOther(pane: PaneType | boolean, folder = ""): Promise<void> {
+    await this.app.workspace
+      .getLeaf(pane)
+      .setViewState({ type: OTHER_VIEW, state: { folder }, active: true });
+  }
+
+  private async openSuggestions(pane: PaneType | boolean = false): Promise<void> {
+    await this.app.workspace.getLeaf(pane).setViewState({ type: SUGGESTIONS_VIEW, active: true });
+  }
+
+  private async openHome(pane: PaneType | boolean): Promise<void> {
+    await this.app.workspace.getLeaf(pane).setViewState({ type: HOME_VIEW, active: true });
+  }
+
+  private async ensureFolder(path: string): Promise<void> {
+    if (!this.app.vault.getAbstractFileByPath(path)) await this.app.vault.createFolder(path);
+  }
+
+  /** One at a time for each `what`; says so when it can't be done. */
+  private async make(what: string, run: () => Promise<void>): Promise<void> {
+    if (this.making.has(what)) return;
+    this.making.add(what);
+    try {
+      await run();
+    } catch (error) {
+      new Notice(`That didn’t work: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      this.making.delete(what);
+    }
+  }
+
+  private openCollection(type: VaultType, pane: PaneType | boolean): Promise<void> {
+    return this.make(`base ${type.id}`, () => this.openBase(type, pane));
+  }
+
+  private newNote(type: VaultType): Promise<void> {
+    return this.make(`note ${type.id}`, () => this.createNote(type));
+  }
+
+  /** The type's base (cards, and a table of the same notes), made the first time it is opened. */
+  private async openBase(type: VaultType, pane: PaneType | boolean): Promise<void> {
+    const folder = normalizePath(type.folder);
+    const path = this.basePath(type);
+    let file = this.app.vault.getAbstractFileByPath(path);
+    if (!file) {
+      await this.ensureFolder(folder);
+      file = await this.app.vault.create(path, baseFileText(type, CARDS_VIEW));
+    }
+    if (file instanceof TFile) await this.app.workspace.getLeaf(pane).openFile(file);
+  }
+
+  private async createNote(type: VaultType): Promise<void> {
+    const folder = normalizePath(type.folder);
+    await this.ensureFolder(folder);
+    const free = (n: number): string => {
+      const path = normalizePath(`${folder}/New ${type.noun}${n > 1 ? ` ${n}` : ""}.md`);
+      return this.app.vault.getAbstractFileByPath(path) ? free(n + 1) : path;
+    };
+    const file = await this.app.vault.create(free(1), newNoteText(type));
+    await this.open(this.app.workspace.getLeaf(false), file.path, "markdown");
+  }
+}
+
+/** "recipe" → "Recipe". */
+const nounOf = ({ noun }: VaultType) => noun.charAt(0).toUpperCase() + noun.slice(1);
+
+class TypePicker extends FuzzySuggestModal<VaultType> {
+  constructor(
+    plugin: KibakoPlugin,
+    private types: VaultType[],
+    placeholder: string,
+    private then: (type: VaultType) => void,
+    private label: (type: VaultType) => string,
+  ) {
+    super(plugin.app);
+    this.setPlaceholder(placeholder);
+  }
+  getItems(): VaultType[] {
+    return this.types;
+  }
+  getItemText(type: VaultType): string {
+    return this.label(type);
+  }
+  /** A noun alone can be unclear ("Title"), so its collection stands beside it. */
+  override renderSuggestion(match: FuzzyMatch<VaultType>, el: HTMLElement): void {
+    super.renderSuggestion(match, el);
+    if (this.label(match.item) !== match.item.name)
+      el.createSpan({ text: match.item.name, cls: "kibako-picker-collection" });
+  }
+  onChooseItem(type: VaultType): void {
+    this.then(type);
+  }
+}
+
+class KibakoSettings extends PluginSettingTab {
+  /** Saving draws everything again, so typed text is saved once the person pauses. */
+  private saveFolders = debounce(
+    (text: string) =>
+      this.plugin.saveSettings({ hiddenFolders: text.split("\n").filter((f) => f.trim() !== "") }),
+    600,
+    true,
+  );
+
+  constructor(private plugin: KibakoPlugin) {
+    super(plugin.app, plugin);
+  }
+  override hide(): void {
+    void this.saveFolders.run();
+    super.hide();
+  }
+  override display(): void {
+    const { containerEl, plugin } = this;
+    containerEl.empty();
+    new Setting(containerEl)
+      .setName("Open Kibako notes as pages")
+      .setDesc("Off: they open as markdown, with a button to show the page.")
+      .addToggle((t) =>
+        t
+          .setValue(plugin.settings.openAsPage)
+          .onChange((openAsPage) => void plugin.saveSettings({ openAsPage })),
+      );
+    new Setting(containerEl)
+      .setName("Start at Home")
+      .setDesc("On: Home opens with the vault. Off: your tabs stay as you left them.")
+      .addToggle((t) =>
+        t
+          .setValue(plugin.settings.startAtHome)
+          .onChange((startAtHome) => void plugin.saveSettings({ startAtHome })),
+      );
+    new Setting(containerEl)
+      .setName("Folders to hide")
+      .setDesc(
+        "One per line. Their notes stay out of Other notes and Home. Your templates folder is always left out.",
+      )
+      .addTextArea((t) =>
+        t
+          .setPlaceholder("archive")
+          .setValue(plugin.settings.hiddenFolders.join("\n"))
+          .onChange((text) => void this.saveFolders(text)),
+      );
+    new Setting(containerEl)
+      .setName("Use my theme's colours")
+      .setDesc("Off: cards, pages and the editor have Kibako's own paper colours, light and dark.")
+      .addToggle((t) =>
+        t
+          .setValue(plugin.settings.matchTheme)
+          .onChange((matchTheme) => void plugin.saveSettings({ matchTheme })),
+      );
+  }
+}

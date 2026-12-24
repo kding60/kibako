@@ -1,0 +1,344 @@
+/* Dark is a class on the page around the views: Obsidian's own. */
+@custom-variant dark (&:where(.theme-dark, .theme-dark *));
+
+/* Fallback faces with the web fonts' proportions, shown until the real files arrive (font-display:
+   swap). Arial set at 93% runs as wide as Source Sans 3, and Georgia at 93% as wide as Newsreader
+   (measured in the browser), so lines break in the same places and the page does not reflow when the
+   fonts swap in. Where the local font is missing the next family in the stack is used. */
+@font-face {
+  font-family: "Source Sans 3 Fallback";
+  src: local("Arial");
+  size-adjust: 93%;
+  ascent-override: 110%;
+  descent-override: 43%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Newsreader Fallback";
+  src: local("Georgia");
+  size-adjust: 93%;
+}
+
+@theme inline {
+  /* Two self-hosted OFL variable fonts (inside the stylesheet: build.ts). Newsreader (optical sizes) is the notebook voice: titles, headings, and in
+     italic the "note in the margin" (leads, cover labels). Source Sans 3 is the working text: UI,
+     body, data. System stacks are the fallbacks. */
+  --font-sans:
+    "Source Sans 3 Variable", "Source Sans 3 Fallback", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-serif:
+    "Newsreader Variable", "Newsreader Fallback", "Iowan Old Style", "Palatino Linotype", Palatino, Charter,
+    Georgia, ui-serif, serif;
+  --font-heading: var(--font-serif);
+  /* Role scale. Source Sans runs small, so the working sizes sit one px above Tailwind's defaults. */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.4375rem;
+  --text-base: 1.0625rem;
+  --text-base--line-height: 1.625rem;
+  --color-rail-muted: var(--rail-muted);
+  --color-pending-ink: var(--pending-ink);
+  --color-rule: var(--rule);
+  --color-pending: var(--pending);
+  --color-pending-foreground: var(--pending-foreground);
+  --color-pending-surface: var(--pending-surface);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+}
+
+/* "Recipe box" palette. Every colour token is defined once as light-dark(light, dark); the scheme is
+   chosen by `color-scheme`, so there is no second block of dark values to keep in sync.
+   Light: oat-paper table, card stock, walnut ink, bay-leaf green. Dark: the same desk by lamplight
+   (warm umber, candle-cream ink), never green-black. Amber is reserved for things waiting on the user. */
+:root {
+  color-scheme: light dark;
+  --radius: 0.625rem;
+  /* Paper and ink */
+  --background: light-dark(oklch(0.957 0.015 88), oklch(0.225 0.012 62));
+  --foreground: light-dark(oklch(0.28 0.022 55), oklch(0.9 0.022 85));
+  --card: light-dark(oklch(0.988 0.01 90), oklch(0.262 0.014 65));
+  --card-foreground: var(--foreground);
+  --secondary: light-dark(oklch(0.925 0.02 88), oklch(0.305 0.015 65));
+  --secondary-foreground: light-dark(oklch(0.32 0.024 55), oklch(0.9 0.022 85));
+  --muted: light-dark(oklch(0.93 0.018 88), oklch(0.295 0.014 65));
+  --muted-foreground: light-dark(oklch(0.47 0.022 60), oklch(0.72 0.022 78));
+  /* Bay-leaf green: the one accent on paper */
+  --primary: light-dark(oklch(0.43 0.075 148), oklch(0.75 0.06 150));
+  --primary-foreground: light-dark(oklch(0.988 0.01 90), oklch(0.2 0.03 150));
+  --ring: light-dark(oklch(0.56 0.08 148), oklch(0.66 0.07 150));
+  /* Destructive: brick red text on paper */
+  --destructive: light-dark(oklch(0.5 0.17 28), oklch(0.73 0.14 28));
+  /* Edges: --border for cards (decorative), --input for control edges (>= 3:1 on paper and card),
+     --rule for the pencil hairlines between rows and sections */
+  --border: light-dark(oklch(0.875 0.02 86), oklch(0.35 0.016 68));
+  --input: light-dark(oklch(0.63 0.03 70), oklch(0.585 0.022 72));
+  --rule: light-dark(oklch(0.28 0.022 55 / 0.15), oklch(0.9 0.022 85 / 0.13));
+  /* Amber: waiting on you */
+  --pending: light-dark(oklch(0.66 0.13 68), oklch(0.8 0.12 78));
+  --pending-foreground: light-dark(oklch(0.42 0.09 58), oklch(0.87 0.095 82));
+  --pending-surface: light-dark(oklch(0.94 0.05 84), oklch(0.31 0.04 72));
+  --pending-ink: oklch(0.22 0.03 60);
+  /* The rail: the box's kraft divider, one step darker than the page in light and recessed in dark.
+     Its current item is a card-stock tab. Text on it uses these tokens, not --muted-foreground. */
+  --sidebar: light-dark(oklch(0.922 0.025 84), oklch(0.195 0.011 60));
+  --sidebar-foreground: var(--foreground);
+  --sidebar-accent: light-dark(oklch(0.988 0.01 90), oklch(0.285 0.015 65));
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: light-dark(oklch(0.28 0.022 55 / 0.13), oklch(0.9 0.022 85 / 0.1));
+  --rail-muted: light-dark(oklch(0.45 0.025 60), oklch(0.7 0.022 78));
+  /* Depth: a contact line plus a soft ambient layer, tinted umber. Cards sit on the table. */
+  --shadow-ink: light-dark(oklch(0.42 0.05 70), oklch(0.08 0.01 60));
+  --shadow-card:
+    0 1px 0 color-mix(in oklch, var(--shadow-ink) 7%, transparent),
+    0 2px 6px -2px color-mix(in oklch, var(--shadow-ink) 16%, transparent);
+  --shadow-card-hover:
+    0 1px 2px color-mix(in oklch, var(--shadow-ink) 10%, transparent),
+    0 12px 26px -12px color-mix(in oklch, var(--shadow-ink) 34%, transparent);
+  --shadow-control: 0 1px 1px color-mix(in oklch, var(--shadow-ink) 8%, transparent);
+  /* Card stock tints (covers without a photo, swatches, avatars), picked by hashing a field value so the same cuisine /
+     relationship always gets the same colour: 0 sage, 1 duck egg, 2 airmail, 3 heather, 4 clay, 5 peach,
+     6 butter, 7 pistachio. Heather and clay sit lower in chroma than the rest: at full strength the
+     two pinks read as candy against oat paper. Ink on its tint is >= 6.5:1 in both schemes. */
+  --tint-0: light-dark(oklch(0.895 0.04 148), oklch(0.37 0.045 148));
+  --tint-0-ink: light-dark(oklch(0.4 0.075 148), oklch(0.89 0.055 148));
+  --tint-1: light-dark(oklch(0.9 0.03 190), oklch(0.37 0.045 190));
+  --tint-1-ink: light-dark(oklch(0.4 0.075 190), oklch(0.89 0.055 190));
+  --tint-2: light-dark(oklch(0.895 0.03 240), oklch(0.37 0.045 240));
+  --tint-2-ink: light-dark(oklch(0.4 0.075 240), oklch(0.89 0.055 240));
+  --tint-3: light-dark(oklch(0.885 0.022 318), oklch(0.365 0.032 318));
+  --tint-3-ink: light-dark(oklch(0.4 0.06 318), oklch(0.89 0.04 318));
+  --tint-4: light-dark(oklch(0.89 0.03 32), oklch(0.365 0.036 32));
+  --tint-4-ink: light-dark(oklch(0.4 0.07 32), oklch(0.89 0.045 32));
+  --tint-5: light-dark(oklch(0.9 0.05 58), oklch(0.37 0.045 58));
+  --tint-5-ink: light-dark(oklch(0.4 0.075 58), oklch(0.89 0.055 58));
+  --tint-6: light-dark(oklch(0.92 0.065 95), oklch(0.37 0.045 95));
+  --tint-6-ink: light-dark(oklch(0.4 0.075 95), oklch(0.89 0.055 95));
+  --tint-7: light-dark(oklch(0.905 0.05 122), oklch(0.37 0.045 122));
+  --tint-7-ink: light-dark(oklch(0.4 0.075 122), oklch(0.89 0.055 122));
+  /* Text on a cover photo and the scrim under it: the same in both schemes (a photo has no theme). */
+  --on-photo: oklch(0.975 0.012 88);
+  --scrim: oklch(0.16 0.02 55);
+}
+
+:root.light {
+  color-scheme: light;
+}
+
+:root.dark {
+  color-scheme: dark;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+    font-feature-settings: "tnum" 0;
+    font-optical-sizing: auto;
+    text-rendering: optimizeLegibility;
+    /* Browser surfaces in the palette: native checkboxes/radios/range, caret, selection, scrollbars. */
+    accent-color: var(--primary);
+    caret-color: var(--primary);
+    scrollbar-color: color-mix(in oklch, var(--foreground) 22%, transparent) transparent;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  ::selection {
+    background-color: color-mix(in oklch, var(--primary) 22%, transparent);
+  }
+  /* Legibility shade on a cover photo: an umber shade behind
+     the cuisine label only, never drawn without a label, not a wash over the photo. Darkest in the
+     bottom-left corner where the label sits, fading out towards the right and well before the top of
+     its box, so it never ends in an edge (cover-band: 30% of a card, 5-6rem on the recipe page). */
+  .cover-scrim {
+    background-image: radial-gradient(
+      ellipse 75% 100% at 0% 100%,
+      color-mix(in oklch, var(--scrim) 72%, transparent),
+      color-mix(in oklch, var(--scrim) 58%, transparent) 35%,
+      color-mix(in oklch, var(--scrim) 24%, transparent) 70%,
+      transparent
+    );
+  }
+  /* The label on a photo: a close halo in the scrim's colour round every letter (tight, then soft),
+     so the letter edges hold on a white plate where the corner shade alone is too light. */
+  .on-photo {
+    color: var(--on-photo);
+    text-shadow:
+      0 0 1px color-mix(in oklch, var(--scrim) 95%, transparent),
+      0 0 2px color-mix(in oklch, var(--scrim) 85%, transparent),
+      0 0 4px color-mix(in oklch, var(--scrim) 70%, transparent),
+      0 1px 8px color-mix(in oklch, var(--scrim) 60%, transparent);
+  }
+  /* The dish icon on a cover without a photo: drawn larger than the 14-16px text icons, so its stroke
+     is thinned to keep the same pencil weight on the page. */
+  .cover-icon.lucide {
+    stroke-width: 1.25;
+  }
+  /* Icons drawn a little lighter than Lucide's default 2px, so they sit beside the text like pencil
+     marks rather than toolbar glyphs. */
+  .lucide {
+    stroke-width: 1.75;
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+  body {
+    @apply text-sm;
+    /* A word longer than its line (a German compound, a pasted URL) breaks instead of pushing the
+       page sideways. Ordinary text is unaffected: this only applies where a word cannot fit. */
+    overflow-wrap: break-word;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p,
+  li,
+  dd {
+    text-wrap: pretty;
+  }
+  /* Cards out of sight are not laid out or painted until they are near; the height is a first guess. */
+  .kibako-card {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 15rem;
+  }
+  /* Serif roles. Newsreader's optical-size axis follows the font size automatically. */
+  .t-page {
+    @apply font-heading;
+    font-size: clamp(1.875rem, 1.55rem + 1.3cqi, 2.5rem);
+    line-height: 1.1;
+    letter-spacing: -0.012em;
+    font-weight: 480;
+  }
+  .t-section {
+    @apply font-heading;
+    font-size: 1.375rem;
+    line-height: 1.2;
+    letter-spacing: -0.008em;
+    font-weight: 500;
+  }
+  .t-title {
+    @apply font-heading;
+    font-size: 1.25rem;
+    line-height: 1.2;
+    letter-spacing: -0.005em;
+    font-weight: 500;
+  }
+  /* The note in the margin: the sentence under a page title, in the serif italic. */
+  .t-lead {
+    @apply font-heading text-muted-foreground;
+    font-style: italic;
+    font-size: 1.1875rem;
+    line-height: 1.45;
+  }
+  /* A value quoted inside a lead (an email address, a name) stays upright in the working sans, so it
+     reads as data, not as prose. */
+  .t-lead :is(span, strong, code) {
+    @apply font-sans;
+    font-style: normal;
+    font-size: 0.9em;
+  }
+  /* Text links inside copy: a quiet underline that firms up on hover. */
+  .link {
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+    text-decoration-color: color-mix(in oklch, currentColor 35%, transparent);
+    transition: text-decoration-color 120ms;
+  }
+  .link:hover {
+    text-decoration-color: currentColor;
+  }
+  /* Rendered markdown notes: quiet lists, spaced paragraphs, palette links. */
+  .prose-note {
+    overflow-wrap: anywhere;
+  }
+  .prose-note > * + * {
+    margin-top: 0.625em;
+  }
+  .prose-note ul,
+  .prose-note ol {
+    padding-left: 1.25em;
+  }
+  .prose-note ul {
+    list-style: disc;
+  }
+  .prose-note ol {
+    list-style: decimal;
+  }
+  .prose-note li + li {
+    margin-top: 0.25em;
+  }
+  .prose-note li::marker {
+    color: var(--muted-foreground);
+  }
+  .prose-note a {
+    color: var(--primary);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .prose-note strong {
+    font-weight: 600;
+  }
+  .prose-note h1,
+  .prose-note h2,
+  .prose-note h3 {
+    font-weight: 600;
+  }
+  .prose-note code {
+    font-size: 0.875em;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      /* biome-ignore lint/complexity/noImportantStyles: reduced-motion must win over component styles */
+      animation-duration: 0.01ms !important;
+      /* biome-ignore lint/complexity/noImportantStyles: reduced-motion must win over component styles */
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* Windows High Contrast and friends: backgrounds are flattened there, so state that is carried by a
+   fill (the current nav item, a pressed button) gets a system-colour equivalent. */
+@media (forced-colors: active) {
+  /* Focus rings here are box-shadows, which forced colours drop: fall back to a real outline. */
+  :focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+  :is(a, button)[aria-current="page"],
+  button[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

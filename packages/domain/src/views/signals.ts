@@ -1,7 +1,7 @@
-// Signal evaluation (spec 01 "signal rules"): which "why now" lines a record has today. Pure: the
-// clock (now + the viewer's IANA zone) is injected. Shared by the dashboard (cards, the detail strip,
-// collection sections, Home) and anything server-side that needs the same answers (a digest, a
-// future MCP read), so the rules mean one thing everywhere.
+// Which "why now" lines a record has today. Pure: the clock (now and the reader's IANA zone) is passed
+// in, so cards, pages, collection groups and Home all give the same answer.
+import { isPlainObject } from "../json.ts";
+import { isPresent, scalarText, toFiniteNumber } from "../values.ts";
 import { getField } from "./get-field.ts";
 import type { SignalContextRule, SignalRule, SignalTone } from "./schema.ts";
 
@@ -51,23 +51,25 @@ export function todayNumber(clock: SignalClock): number {
   return zonedDayNumber(clock.now, clock.timeZone ?? "UTC");
 }
 
-type ParsedDay = { kind: "date"; day: number } | { kind: "month_day"; month: number; day: number };
+export type ParsedDay = { kind: "date"; day: number } | { kind: "month_day"; month: number; day: number };
 
-/** "YYYY-MM-DD" (a real date) → its day number; "--MM-DD" → month and day; anything else → undefined. */
-function parseDay(value: unknown): ParsedDay | undefined {
+/** A real "YYYY-MM-DD" → its day number; "--MM-DD" → month and day; anything else, 31 February too → undefined. */
+export function parseDay(value: unknown): ParsedDay | undefined {
   if (typeof value !== "string") return undefined;
   const s = value.trim();
   const md = /^--(\d{2})-(\d{2})$/.exec(s);
   if (md) {
     const month = Number(md[1]);
     const day = Number(md[2]);
-    if (month < 1 || month > 12 || day < 1 || day > 31) return undefined;
+    // A leap year, so that 29 February is a day.
+    if (new Date(Date.UTC(2000, month - 1, day)).getUTCDate() !== day || month < 1 || month > 12)
+      return undefined;
     return { kind: "month_day", month, day };
   }
   const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
   if (!d) return undefined;
   const ms = Date.UTC(Number(d[1]), Number(d[2]) - 1, Number(d[3]));
-  if (Number.isNaN(ms) || new Date(ms).getUTCDate() !== Number(d[3])) return undefined;
+  if (new Date(ms).toISOString().slice(0, 10) !== s) return undefined;
   return { kind: "date", day: Math.round(ms / DAY_MS) };
 }
 
@@ -132,39 +134,6 @@ function fill(label: string, tokens: Record<string, string | undefined>): string
   return missing ? undefined : text;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isPresent(value: unknown): boolean {
-  if (value === undefined || value === null) return false;
-  if (typeof value === "string") return value.trim() !== "";
-  if (Array.isArray(value)) return value.length > 0;
-  return true;
-}
-
-const numberFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
-
-function scalarText(value: unknown): string | undefined {
-  if (typeof value === "string") return value.trim() === "" ? undefined : value;
-  if (typeof value === "number") return Number.isFinite(value) ? numberFormat.format(value) : undefined;
-  if (typeof value === "boolean") return value ? "Yes" : "No";
-  if (Array.isArray(value)) {
-    const list = value.filter((v): v is string => typeof v === "string" && v.trim() !== "");
-    return list.length > 0 ? list.join(", ") : undefined;
-  }
-  return undefined;
-}
-
-function toFiniteNumber(value: unknown): number | undefined {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value === "string" && value.trim() !== "") {
-    const n = Number(value);
-    return Number.isFinite(n) ? n : undefined;
-  }
-  return undefined;
-}
-
 /** Every date ("YYYY-MM-DD") the sources hold: a date field, or `key` of each item of an array field. */
 function sourceDates(data: Record<string, unknown>, sources: readonly { field: string; key?: string }[]) {
   const days: number[] = [];
@@ -175,7 +144,7 @@ function sourceDates(data: Record<string, unknown>, sources: readonly { field: s
       const raw =
         source.key === undefined
           ? v
-          : isRecord(v) && Object.hasOwn(v, source.key)
+          : isPlainObject(v) && Object.hasOwn(v, source.key)
             ? v[source.key]
             : undefined;
       const p = parseDay(raw);
@@ -187,7 +156,7 @@ function sourceDates(data: Record<string, unknown>, sources: readonly { field: s
 
 /**
  * The latest date ("YYYY-MM-DD") held by any of the sources, ignoring dates after `today` (a day
- * number, see `todayNumber`) when given. The Relationships "last contact on record" is this over
+ * number, see `todayNumber`) when given. A person's "last contact on record" is this over
  * `last_contact_date` and the touchpoints' `date`: computed when read, never stored.
  */
 export function latestDate(
@@ -220,7 +189,7 @@ export function openItems(
   if (!Array.isArray(value)) return [];
   const out: OpenItem[] = [];
   value.forEach((item, index) => {
-    if (!isRecord(item)) return;
+    if (!isPlainObject(item)) return;
     if (keys.done_key !== undefined && item[keys.done_key] === true) return;
     const label = item[keys.label_key];
     if (typeof label !== "string" || label.trim() === "") return;
@@ -347,7 +316,8 @@ function matchOne(rule: AnyRule, record: SignalRecord, today: number, timeZone: 
       const where = rule.where;
       const count = where
         ? value.filter(
-            (item) => isRecord(item) && Object.hasOwn(item, where.key) && item[where.key] === where.equals,
+            (item) =>
+              isPlainObject(item) && Object.hasOwn(item, where.key) && item[where.key] === where.equals,
           ).length
         : value.length;
       if (count < rule.min) return undefined;
@@ -446,7 +416,7 @@ export interface SectionGroup<T extends SignalRecord> {
 }
 
 /**
- * Attention groups for a collection (spec 01 `collection.sections`): each record joins the first
+ * Attention groups for a collection (`collection.sections`): each record joins the first
  * group with a matching rule, the rule's line is its reason. A group is ordered by urgency: dated
  * lines first (the longest overdue, then the soonest), undated after, in the given record order.
  */
@@ -480,7 +450,8 @@ export interface Highlight<R extends SignalRecord> {
 }
 
 /**
- * Home's "Worth a look" across packs: each record's first matching `collection.highlights` rule,
+ * Home's "Coming up" across types: each record's first matching `collection.highlights` rule of each
+ * kind (a promise due on Saturday doesn't hide a birthday on Tuesday),
  * ordered by date (the longest overdue first, then the soonest; undated lines after), at most `limit`.
  */
 export function collectHighlights<R extends SignalRecord>(
@@ -493,11 +464,12 @@ export function collectHighlights<R extends SignalRecord>(
   for (const { rules, records } of sources) {
     if (!rules || rules.length === 0) continue;
     for (const record of records) {
+      const kinds = new Set<string>();
       for (const rule of rules) {
-        const m = match(rule, record, today, zoneOf(clock));
+        const m = kinds.has(rule.when) ? null : match(rule, record, today, zoneOf(clock));
         if (!m) continue;
+        kinds.add(rule.when);
         found.push({ record, signal: signalOf(m), days: m.days, i: found.length });
-        break;
       }
     }
   }

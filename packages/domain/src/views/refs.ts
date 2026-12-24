@@ -1,4 +1,4 @@
-// Enumerate every FieldRef a ViewConfig uses, with enough context for pack lint (spec 01 §3).
+// Every field a ViewConfig names, with enough context to check it (`lintView`).
 import type {
   CardSpec,
   CollectionSpec,
@@ -11,14 +11,14 @@ import type {
   ViewElement,
 } from "./schema.ts";
 
-/** The JSON type a view use requires of its field (checked by pack lint, spec 01 §3 rule 4). */
+/** The JSON type a view use requires of its field. */
 export type FieldExpectation =
   | "string"
   | "number"
   | "array"
   | "string_array"
   | "string_or_string_array"
-  /** An object with string `src` and `alt` (a photo value, `views/photo.ts`). */
+  /** An object with string `src` and `alt` (a photo value, `photo.ts`). */
   | "photo";
 
 export type ItemKeyRole =
@@ -39,7 +39,7 @@ export interface FieldRefUse {
   ref: FieldRef;
   /** JSON Pointer of the referencing property inside the ViewConfig. */
   at: string;
-  /** Keys read from each array element of the referenced field (checklist / timeline blocks). */
+  /** Keys read from each array element of the referenced field. */
   itemKeys: Array<{ role: ItemKeyRole; key: string }>;
   /** A `patch_field` toggle targets this field: it must be a boolean. */
   toggle: boolean;
@@ -247,9 +247,6 @@ function blockRefs(blocks: readonly DetailBlock[] | undefined, at: string, out: 
       case "markdown":
         out.push(use(block.field, `${p}/field`));
         break;
-      case "link_preview":
-        out.push(use(block.field, `${p}/field`, { expects: "string" }));
-        break;
       case "signals":
         ruleRefs(block.rules, `${p}/rules`, out);
         break;
@@ -269,51 +266,21 @@ function blockRefs(blocks: readonly DetailBlock[] | undefined, at: string, out: 
   });
 }
 
-/** Every field reference in a collection spec (cards, table, board, timeline, sections, highlights, sort). */
+/** Every field a type's cards, groups and highlights name. */
 export function collectCollectionUses(collection: CollectionSpec): FieldRefUse[] {
   const out: FieldRefUse[] = [];
-  collectionRefs(collection, out);
-  return out;
-}
-
-function collectionRefs(collection: CollectionSpec, out: FieldRefUse[]): void {
   cardRefs(collection.cards, "/collection/cards", out);
-  collection.table?.columns.forEach((c, i) => {
-    out.push(use(c.field, `/collection/table/columns/${i}/field`, byRenderer(c.renderer)));
-  });
-  if (collection.board) {
-    out.push(use(collection.board.group_by, "/collection/board/group_by"));
-    cardRefs(collection.board.card, "/collection/board/card", out);
-  }
-  if (collection.timeline) {
-    const t = collection.timeline;
-    out.push(use(t.date_field, "/collection/timeline/date_field"));
-    out.push(use(t.title_field, "/collection/timeline/title_field"));
-    if (t.body_field) out.push(use(t.body_field, "/collection/timeline/body_field"));
-  }
-  if (collection.topics) {
-    const { title_field, tags_field } = collection.topics;
-    out.push(use(title_field, "/collection/topics/title_field"));
-    if (tags_field)
-      out.push(use(tags_field, "/collection/topics/tags_field", { expects: "string_or_string_array" }));
-  }
   collection.sections?.groups.forEach((g, i) => {
     ruleRefs(g.rules, `/collection/sections/groups/${i}/rules`, out);
   });
   if (collection.highlights) ruleRefs(collection.highlights.rules, "/collection/highlights/rules", out);
-  if (collection.filter)
-    out.push(use(collection.filter.field, "/collection/filter/field", { expects: "string" }));
-  const sortField = collection.sort?.field;
-  if (sortField && sortField !== "updated_at" && sortField !== "created_at") {
-    out.push(use(sortField, "/collection/sort/field"));
-  }
+  return out;
 }
 
 /** Every field reference in the view, with context (where, item keys, toggles). */
 export function collectFieldRefUses(view: ViewConfig): FieldRefUse[] {
-  const out: FieldRefUse[] = [];
-  const { collection, detail, preview } = view;
-  collectionRefs(collection, out);
+  const { collection, detail } = view;
+  const out = collectCollectionUses(collection);
   out.push(use(detail.header.title, "/detail/header/title"));
   const subtitle = detail.header.subtitle;
   if (typeof subtitle === "string") out.push(use(subtitle, "/detail/header/subtitle"));
@@ -328,32 +295,5 @@ export function collectFieldRefUses(view: ViewConfig): FieldRefUse[] {
   blockRefs(detail.strip, "/detail/strip", out);
   blockRefs(detail.main, "/detail/main", out);
   blockRefs(detail.sidebar, "/detail/sidebar", out);
-  cardRefs(preview, "/preview", out);
-  view.form?.sections.forEach((section, i) => {
-    section.fields.forEach((field, j) => {
-      out.push(use(field, `/form/sections/${i}/fields/${j}`));
-    });
-    if (section.when)
-      out.push(use(section.when.field, `/form/sections/${i}/when/field`, { expects: "string" }));
-  });
-  const variants = view.form?.variants;
-  if (variants) {
-    out.push(use(variants.field, "/form/variants/field", { expects: "string" }));
-    for (const [value, v] of Object.entries(variants.values)) {
-      for (const ref of Object.keys(v.labels ?? {}))
-        out.push(use(ref, `/form/variants/values/${value}/labels`));
-      for (const ref of Object.keys(v.options ?? {})) {
-        out.push(use(ref, `/form/variants/values/${value}/options`, { expects: "string" }));
-      }
-    }
-  }
-  view.form?.hidden?.forEach((field, i) => {
-    out.push(use(field, `/form/hidden/${i}`));
-  });
   return out;
-}
-
-/** Unique field refs used anywhere in the view, in first-seen order. */
-export function collectFieldRefs(view: ViewConfig): FieldRef[] {
-  return [...new Set(collectFieldRefUses(view).map((u) => u.ref))];
 }

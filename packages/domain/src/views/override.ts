@@ -1,5 +1,5 @@
-// Per-user view overrides: deep-partial ViewConfig, merged onto the pack default (spec 01 §2).
-import { z } from "zod";
+// A type's `advanced` settings: a deep-partial ViewConfig merged over the generated one.
+import * as z from "zod";
 import { isPlainObject, isUnsafeKey, toJsonPointer } from "../json.ts";
 import { type ViewConfig, viewConfigSchema, viewConfigShapeSchema } from "./schema.ts";
 
@@ -66,10 +66,10 @@ function issuesOf(error: z.ZodError, prefix: string): ViewConfigIssue[] {
 }
 
 /**
- * Merge a stored override onto the pack's default view (objects merged, arrays replaced, `null` deletes
+ * Merge an override onto a generated view (objects merged, arrays replaced, `null` deletes
  * a key — e.g. `{ detail: { layout: "one_column", sidebar: null } }`) and re-validate.
  * A missing override returns the base. An invalid override (or an invalid merge result) returns the base
- * unchanged together with the problems, so a broken override can never break a page.
+ * unchanged together with the problems.
  */
 export function resolveViewConfig(
   base: ViewConfig,

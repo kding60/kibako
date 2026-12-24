@@ -1,0 +1,244 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  applyChange,
+  canDelete,
+  changeInWords,
+  isAddition,
+  parseSuggestion,
+  StaleFileError,
+  type VaultFiles,
+  VaultLibrary,
+} from "../src/index.ts";
+import { starter, typeOf } from "./helpers.ts";
+
+const PIE =
+  "---\nkibako: recipe\nrating: 4\ncuisine:\ntags: [pie]\n---\n## Ingredients\n- 2 apples\n\n## Method\n1. Bake.\n";
+const PATH = "cooking/Apple pie.md";
+
+let notes: Map<string, string>;
+let stale: boolean;
+const files: VaultFiles = {
+  read: async () => ({ notes: new Map(notes), others: ["attachments/pie.jpg"] }),
+  write: async ({ path, text, previous }) => {
+    if (stale || (notes.get(path) ?? null) !== previous) throw new StaleFileError();
+    notes.set(path, text);
+  },
+};
+const library = new VaultLibrary(files, { now: () => new Date("2026-12-23T10:15:00Z") });
+const change = (oldText: string, newText: string, path = PATH) =>
+  library.change({ path, oldText, newText, from: "Claude" });
+const suggestions = () => [...notes].filter(([p]) => p.startsWith("_suggestions/"));
+
+beforeEach(() => {
+  stale = false;
+  notes = new Map([
+    ["_types/recipe.md", starter("recipe")],
+    ["_types/memory.md", starter("memory")],
+    [PATH, PIE],
+    ["private/bank.md", "# Bank\npie chart of savings\n"],
+    ["memory/Vegetarian.md", "---\nkibako: memory\nalways_know: true\n---\n## Details\nEats fish.\n"],
+  ]);
+});
+
+describe("reading", () => {
+  it("finds typed notes and never an ordinary one", async () => {
+    expect((await library.search("pie")).notes.map((n) => n.path)).toEqual([PATH]);
+    expect((await library.search("savings")).total).toBe(0);
+    expect(await library.read("private/bank.md")).toMatchObject({ ok: false });
+    expect(await library.read("_types/recipe.md")).toMatchObject({ ok: false });
+  });
+
+  it("lists what every assistant is told", async () => {
+    expect(await library.pinned()).toEqual([
+      { path: "memory/Vegetarian.md", title: "Vegetarian", details: "Eats fish." },
+    ]);
+  });
+});
+
+describe("adding", () => {
+  const text = "---\nkibako: recipe\n---\n## Ingredients\n- salt\n\n## Method\n1. Eat.";
+  const create = (name: string, body = text) =>
+    library.create({ type: "recipe", name, text: body, from: "Claude" });
+
+  it("saves a new note in the type's folder", async () => {
+    expect(await create("Salt")).toEqual({ ok: true, value: { status: "saved", path: "cooking/Salt.md" } });
+    expect(notes.get("cooking/Salt.md")).toBe(`${text}\n`);
+  });
+
+  it.each([
+    ["a note that is there", "apple PIE", text, "already a note"],
+    ["a path in the name", "../people/Al", text, "another name"],
+    ["a hidden file", ".obsidian", text, "another name"],
+    ["a note with mistakes", "Salt", text.replace("- salt", ""), "## Ingredients"],
+    ["another type", "Salt", text.replace("recipe", "memory"), "kibako: recipe"],
+  ])("refuses %s", async (_what, name, body, message) => {
+    const before = new Map(notes);
+    expect(await create(name, body)).toMatchObject({ ok: false, message: expect.stringContaining(message) });
+    expect(notes).toEqual(before);
+  });
+
+  it("applies an addition at once", async () => {
+    expect(await change("- 2 apples", "- 2 apples\n- 1 lemon")).toMatchObject({ value: { status: "saved" } });
+    expect(await change("cuisine:", "cuisine: british")).toMatchObject({ value: { status: "saved" } });
+    expect(notes.get(PATH)).toContain("- 2 apples\n- 1 lemon\n");
+  });
+
+  it("reads a note again only when it, its type or the pictures change", async () => {
+    const before = await library.search("pie");
+    notes.set(PATH, PIE.replace("- 2 apples", "- 3 quinces"));
+    expect((await library.search("quinces")).total).toBe(1);
+    notes.set("_types/recipe.md", "");
+    expect((await library.search("pie")).total).toBe(before.total - 1);
+  });
+
+  it("keeps Windows line endings", async () => {
+    notes.set(PATH, PIE.replaceAll("\n", "\r\n"));
+    await change("- 2 apples", "- 2 apples\n- 1 lemon");
+    expect(notes.get(PATH)).toBe(PIE.replace("- 2 apples", "- 2 apples\n- 1 lemon").replaceAll("\n", "\r\n"));
+  });
+});
+
+describe("changing what is there", () => {
+  it("waits as a suggestion that gives the same change when approved", async () => {
+    const result = await library.change({
+      path: PATH,
+      oldText: "2 apples",
+      newText: "3 apples",
+      from: "Claude",
+      why: "You said three",
+    });
+    expect(result).toMatchObject({ ok: true, value: { status: "suggested" } });
+    expect(notes.get(PATH)).toBe(PIE);
+    const [file] = suggestions();
+    expect(file?.[0]).toBe("_suggestions/2026-12-23-101500-apple-pie.md");
+    const s = parseSuggestion(file?.[1] ?? "");
+    expect(s).toMatchObject({ note: PATH, from: "Claude", why: "You said three" });
+    expect(s?.change && applyChange(PIE, s.change)).toEqual({
+      ok: true,
+      text: PIE.replace("2 app", "3 app"),
+    });
+    // Asking twice is one suggestion.
+    await change("2 apples", "3 apples");
+    expect(suggestions()).toHaveLength(1);
+  });
+
+  it("never deletes, and stages every change to a pinned note", async () => {
+    expect(await library.remove({ path: PATH, from: "Claude" })).toMatchObject({
+      value: { status: "suggested" },
+    });
+    expect(await change("Eats fish.", "Eats fish.\n\nNo dairy.", "memory/Vegetarian.md")).toMatchObject({
+      value: { status: "suggested" },
+    });
+    expect(notes.has(PATH)).toBe(true);
+  });
+
+  it("leaves the person's own switches alone", async () => {
+    expect(await change("always_know: true", "always_know: false", "memory/Vegetarian.md")).toMatchObject({
+      ok: false,
+    });
+    expect(await change("kibako: recipe", "kibako: memory")).toMatchObject({ ok: false });
+    expect(await change("rating: 4", "rating: 9")).toMatchObject({
+      ok: false,
+      message: expect.stringContaining("Line 3"),
+    });
+    expect(suggestions()).toHaveLength(0);
+  });
+
+  it("says when the text is missing, ambiguous or just changed", async () => {
+    expect(await change("3 apples", "4")).toMatchObject({
+      message: expect.stringContaining("not in the note"),
+    });
+    expect(await change("a", "b")).toMatchObject({ message: expect.stringContaining("times") });
+    stale = true;
+    expect(await change("- 2 apples", "- 2 apples\n- 1 lemon")).toMatchObject({
+      message: expect.stringContaining("changed just now"),
+    });
+  });
+});
+
+describe("what counts as adding", () => {
+  const recipe = typeOf("recipe");
+  const edit = (from: string, to: string) => isAddition(recipe, PIE, PIE.replace(from, to));
+  it.each([
+    ["a list value", "[pie]", "[pie, autumn]"],
+    ["a new section", "1. Bake.", "1. Bake.\n\n## My tweaks\nMore sugar."],
+  ])("yes: %s", (_what, from, to) => expect(edit(from, to)).toBe(true));
+  it.each([
+    ["a lost list value", "[pie]", "[autumn]"],
+    ["a removed line", "- 2 apples\n", ""],
+    ["a comment around old text", "- 2 apples", "%%\n- 2 apples\n%%"],
+    ["a code block around old text", "- 2 apples", "```\n- 2 apples\n```"],
+    ["a heading that moves old lines", "- 2 apples", "- salt\n\n## Old\n- 2 apples"],
+    ["a new value", "rating: 4", "rating: 5"],
+    ["an html tag that hides what follows", "1. Bake.", "1. Bake.\n<div>"],
+    ["an html tag in a list", "- 2 apples", "- <style>\n- 2 apples"],
+    ["a title, which renames the note", "rating: 4", "rating: 4\ntitle: Pear pie"],
+  ])("no: %s", (_what, from, to) => expect(edit(from, to)).toBe(false));
+});
+
+describe("suggestion files", () => {
+  it("can only name an ordinary note", () => {
+    const file = (note: string) => `---\nsuggestion: delete\nnote: ${JSON.stringify(note)}\n---\n`;
+    expect(parseSuggestion(file("cooking/Pie.md"))).not.toBeNull();
+    for (const path of ["_types/recipe.md", ".obsidian/app.json", "../x.md", "a/../../x.md", ".git/x.md"])
+      expect(parseSuggestion(file(path))).toBeNull();
+  });
+
+  it("a deletion is refused once the note says something else", async () => {
+    await library.remove({ path: PATH, from: "Claude" });
+    const s = parseSuggestion(suggestions()[0]?.[1] ?? "");
+    if (!s) throw new Error("no suggestion");
+    expect(canDelete(PIE, s).ok).toBe(true);
+    expect(canDelete(PIE.replaceAll("\n", "\r\n"), s).ok).toBe(true);
+    expect(canDelete(`${PIE}My own words\n`, s)).toMatchObject({ ok: false });
+  });
+
+  it("taking a line out leaves no empty one, and mixed line endings stay as they are", async () => {
+    const pie = PIE.replace("1. Bake.\n", "1. Bake.\r\n");
+    notes.set(PATH, pie.replace("- 2 apples\n", "- 2 apples\n- 1 egg\n- salt\n"));
+    await change("- 1 egg\n", "");
+    const s = parseSuggestion(suggestions()[0]?.[1] ?? "");
+    expect(applyChange(notes.get(PATH) ?? "", s?.change ?? { before: "", after: "" })).toEqual({
+      ok: true,
+      text: pie.replace("- 2 apples\n", "- 2 apples\n- salt\n"),
+    });
+  });
+
+  it("is refused once the lines have changed, or stand there twice", () => {
+    const c = { before: "- a", after: "- b" };
+    expect(applyChange("- a\n- ab\n", c)).toEqual({ ok: true, text: "- b\n- ab\n" });
+    expect(applyChange("- a\n- a\n", c).ok).toBe(false);
+    expect(applyChange("- c\n", c).ok).toBe(false);
+  });
+});
+
+describe("a change in a person's words", () => {
+  const words = (before: string, after: string) => {
+    const said = changeInWords({ before, after }, typeOf("person").fields);
+    return [said.before, said.after];
+  };
+
+  it("leaves out the list marks both sides share, and names a property as the type does", () => {
+    expect(words("- 1 tbsp tamarind", "- 2 tbsp tamarind")).toEqual(["1 tbsp tamarind", "2 tbsp tamarind"]);
+    expect(words("- [ ] Send it", "- [ ] Send it\n- [ ] Call")).toEqual(["Send it", "Send it\nCall"]);
+    expect(words('location: "Bristol, UK"', 'location: "Bath, UK"')).toEqual([
+      "Lives in: Bristol, UK",
+      "Lives in: Bath, UK",
+    ]);
+    expect(words("interests: [chess]", "interests: [chess, go]")).toEqual([
+      "Interests: chess",
+      "Interests: chess, go",
+    ]);
+  });
+
+  it("shows the lines as they are when the marks are what changes, or the sides differ in kind", () => {
+    for (const [a, b] of [
+      ["- [ ] Send it", "- [x] Send it"],
+      ["1. Bake", "2. Bake"],
+      ["- a", "## Notes\n- a"],
+      ['company: "Acme"', "company: Acme"],
+      ["company: Acme", "role: CTO"],
+    ] as const)
+      expect(words(a, b)).toEqual([a, b]);
+  });
+});
