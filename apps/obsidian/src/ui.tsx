@@ -15,6 +15,7 @@ import {
   ViewHostContext,
   type ViewRecord,
 } from "@core/views";
+import { cn } from "cn";
 import { type App, Keymap, Notice, type PaneType, TFile, type WorkspaceLeaf } from "obsidian";
 import { Component, type MouseEvent, type ReactNode, useEffect, useRef } from "react";
 import { NoteContext } from "./context.ts";
@@ -59,7 +60,6 @@ const NOTE = "kibako-note:";
 const FILE = "kibako-file:";
 const COLLECTION = "kibako-type:";
 const CATEGORY = "kibako-category:";
-/** Where the wordmark links. */
 export const HOME_HREF = "/";
 export const SUGGESTIONS_HREF = "kibako-suggestions:";
 export const OTHER_HREF = "kibako-other:";
@@ -217,8 +217,13 @@ export function Collection({
   const filed = own
     ? (host.store.collections().find((c) => c.type.id === own.id)?.files.length ?? 0)
     : skipped;
+  // Kibako puts these in order itself, so Obsidian's own Sort and Group would do nothing or undo it.
+  const { browse, sections } = own?.view.collection ?? {};
+  const ordered = (browse || sections?.rest.letters) && groups.every((g) => g.heading === null);
   return (
     <div
+      data-own={own ? "" : undefined}
+      data-ordered={ordered ? "" : undefined}
       className={
         own
           ? "mx-auto flex max-w-[84rem] flex-col gap-9 px-4 pt-6 pb-16 sm:px-8"
@@ -323,6 +328,9 @@ export function NotePage({
   const { type, record } = note;
   const { cards } = type.view.collection;
   const suggested: WaitingSuggestion[] = host.store.suggestions.filter((s) => s.note === record.id);
+  // One column holds words and code alike, as wide as Obsidian's own readable line.
+  const { sidebar, sidebar_position } = note.detail;
+  const oneColumn = !cards?.cover && (!sidebar || sidebar_position === "top");
   const page = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // The button that brought the person here went with the page before.
@@ -333,7 +341,10 @@ export function NotePage({
     <div
       ref={page}
       tabIndex={-1}
-      className="mx-auto max-w-[70rem] outline-none px-4 py-6 min-[26rem]:px-6 sm:px-8 sm:py-8"
+      className={cn(
+        "mx-auto px-4 py-6 outline-none min-[26rem]:px-6 sm:px-8 sm:py-8",
+        oneColumn ? "max-w-[48rem] [--measure:none]" : "max-w-[70rem]",
+      )}
     >
       <Problems problems={note.problems} open={edit} />
       <Suggestions host={host} items={suggested} className="mb-7" />
@@ -349,11 +360,6 @@ export function NotePage({
         }
         now={now()}
         timeZone={timeZone()}
-        meta={
-          <a href={`${COLLECTION}${type.id}`} className="link">
-            {type.name}
-          </a>
-        }
         toolbar={
           <>
             <ElementList
@@ -362,16 +368,12 @@ export function NotePage({
               actions={host.actions}
               now={now()}
               timeZone={timeZone()}
-              className="mr-1"
             />
             {type.view.collection.browse?.practice ? (
               <button type="button" className={buttonClass.outline} onClick={() => host.pick(type)}>
                 Pick another
               </button>
             ) : null}
-            <button type="button" className={buttonClass.outline} onClick={() => edit()}>
-              Edit note
-            </button>
           </>
         }
       />

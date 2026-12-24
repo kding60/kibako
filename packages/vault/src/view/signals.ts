@@ -93,6 +93,8 @@ export function relativeDays(days: number): string {
   return rtf.format(Math.round(days / 365) || Math.sign(days), "year");
 }
 
+/** Half a year: the nearest "Jan 9" is the one meant. */
+const NEAR = 182;
 const weekday = new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" });
 const monthDay = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const monthDayYear = new Intl.DateTimeFormat("en-US", {
@@ -104,7 +106,7 @@ const monthDayYear = new Intl.DateTimeFormat("en-US", {
 
 /**
  * A day as people say it, relative to today: "today", "tomorrow", "yesterday", the weekday within the
- * coming week ("Friday"), otherwise the date ("Dec 19", with the year when it is not this year's).
+ * coming week ("Friday"), otherwise the date ("Dec 19", with its year once the day alone could mean another).
  */
 export function dayPhrase(days: number, today: number): string {
   if (days === 0) return "today";
@@ -113,7 +115,7 @@ export function dayPhrase(days: number, today: number): string {
   const date = new Date((today + days) * DAY_MS);
   if (days > 1 && days < 7) return weekday.format(date);
   const sameYear = date.getUTCFullYear() === new Date(today * DAY_MS).getUTCFullYear();
-  return (sameYear ? monthDay : monthDayYear).format(date);
+  return (sameYear || Math.abs(days) <= NEAR ? monthDay : monthDayYear).format(date);
 }
 
 function dateTokens(days: number, today: number): Record<string, string> {

@@ -1,4 +1,3 @@
-import { BrandMark } from "@core/views";
 import { cn } from "cn";
 import { Fragment, type ReactNode } from "react";
 import { byCategory } from "./categories.ts";
@@ -133,11 +132,12 @@ function Sidebar({ host }: { host: Host }) {
   const { folders, loose } = topLevel(others);
   const { alone, categories } = byCategory(store.collections());
   return (
-    <nav aria-label="Kibako" className="flex min-h-full flex-col px-3 pt-3 pb-3 text-sidebar-foreground">
-      <div className="px-2.5 pb-5">
-        <BrandMark />
-      </div>
+    <nav aria-label="Kibako" className="flex min-h-full flex-col px-3 pt-2 pb-3 text-sidebar-foreground">
       <div className="flex flex-col gap-px">
+        <button type="button" onClick={host.newNote} className={ITEM}>
+          <Icon name="square-pen" className="opacity-80" />
+          New note
+        </button>
         <Item href={HOME_HREF} icon="house" current={current === "home"}>
           Home
         </Item>
@@ -203,16 +203,6 @@ function Sidebar({ host }: { host: Host }) {
           </ul>
         </>
       ) : null}
-      <div className="mt-auto flex flex-col gap-px pt-6">
-        <button type="button" onClick={host.newNote} className={ITEM}>
-          <Icon name="square-pen" className="opacity-80" />
-          New note
-        </button>
-        <button type="button" onClick={host.openSettings} className={ITEM}>
-          <Icon name="settings" className="opacity-80" />
-          Settings
-        </button>
-      </div>
     </nav>
   );
 }

@@ -75,6 +75,8 @@
 :root {
   color-scheme: light dark;
   --radius: 0.625rem;
+  /* How long a line of prose may get. A page of one narrow column sets it to none. */
+  --measure: 62ch;
   /* Paper and ink */
   --background: light-dark(oklch(0.957 0.015 88), oklch(0.225 0.012 62));
   --foreground: light-dark(oklch(0.28 0.022 55), oklch(0.9 0.022 85));
@@ -282,7 +284,7 @@
   }
   /* Words keep to a readable line; code and tables take the width there is. */
   .prose-measure > :not(pre, table, :has(pre, table)) {
-    max-width: 62ch;
+    max-width: var(--measure);
   }
   .prose-note > * + * {
     margin-top: 0.625em;

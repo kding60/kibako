@@ -32,7 +32,7 @@ Then turn on Kibako in Settings → Community plugins. Run the same command agai
   <img src="images/home.webp" alt="Home: two changes waiting for review, the collections with those for Study under their own heading, recently changed notes, and promises, reviews and birthdays coming up.">
 </picture>
 
-The left sidebar has a **Kibako | Folders** switch at the top. Kibako lists Home, Suggestions and every type with its count; the plus beside a type starts a new note. Folders is Obsidian's own file list. "Kibako: Switch sidebar between Kibako and folders" does the same from the command palette, and can have a hotkey. Turning the plugin on in Obsidian's settings opens both the sidebar and Home, so turning it off and on brings them back if you have closed them.
+The left sidebar has a **Kibako | Folders** switch at the top. Kibako has New note, Home, Suggestions and every type with its count; the plus beside a type starts a note of that type. Folders is Obsidian's own file list. "Kibako: Switch sidebar between Kibako and folders" does the same from the command palette, and can have a hotkey. Turning the plugin on in Obsidian's settings opens both the sidebar and Home, so turning it off and on brings them back if you have closed them.
 
 Collections that belong together can share a category: put `category: Study` in each of their type files, and the sidebar lists them under **Study** instead of under Collections. The heading opens a page with those collections, what is coming up in them and what changed last. Only the listing changes; the notes stay in their folders.
 
@@ -40,7 +40,7 @@ Home and the sidebar are built from your types, so a new file in `_types/` appea
 
 The path in the bar above a note or a collection stays in Kibako too: in `study / problems`, **problems** opens Problems and **study** opens the Study page. A folder Kibako has no page for is shown in Obsidian's file list, and so is every folder while the sidebar is on Folders.
 
-A collection opens as cards. The menu at its top left ("Cards") switches to **Table**, Obsidian's own table, where you can sort, group and edit values in place. Its headings and columns are set when the collection is first opened and are yours to change after that; delete the `.base` file to get the starting table back.
+A collection opens as cards or, where the names matter most, as a list. Notes with something to do, such as a review or a promise, stand above the list with the reason. The menu at its top left ("Cards") switches to **Table**, Obsidian's own table, where you can sort, group and edit values in place. Its headings and columns are set when the collection is first opened and are yours to change after that; delete the `.base` file to get the starting table back. Above the cards, Obsidian's bar has only the buttons that do something there.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/table-dark.webp">

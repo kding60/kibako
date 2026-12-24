@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-label="Kibako: a wooden box from above, four boards joined around a green card">
+  <rect width="96" height="96" rx="17" fill="#33271f"/>
+  <path fill="#d8b384" d="M17 5h50v20H5v-8A12 12 0 0 1 17 5Z"/>
+  <path fill="#c1935c" d="M71 5h8a12 12 0 0 1 12 12v50H71Z"/>
+  <path fill="#d8b384" d="M29 71h62v8a12 12 0 0 1-12 12H29Z"/>
+  <path fill="#c1935c" d="M5 29h20v62h-8A12 12 0 0 1 5 79Z"/>
+  <rect x="33" y="33" width="30" height="30" rx="4" fill="#f7f3e6"/>
+  <path fill="none" stroke="#3b5f43" stroke-width="4" stroke-linecap="round" d="M40 43h16M40 53h9"/>
+</svg>

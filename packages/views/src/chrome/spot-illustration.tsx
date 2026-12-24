@@ -3,7 +3,7 @@ import { cn } from "cn";
 export type SpotIllustrationVariant = "cards" | "caught-up" | "search" | "connect";
 
 /**
- * Single-weight ink and woodcut spot illustrations matching `BrandMark`:
+ * Single-weight ink and woodcut spot illustrations matching the plugin's icon:
  * rounded rectilinear wooden box and index cards, uniform 1.5px strokes, token-only fills so light
  * and dark ("desk by lamplight") work identically without a second asset.
  */

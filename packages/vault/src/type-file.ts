@@ -309,7 +309,7 @@ function sectionBlock(s: SectionDef): DetailBlock {
 function signalRules(
   fields: FieldDef[],
   sections: SectionDef[],
-): Record<"tasks" | "all" | "soon", SignalRule[]> {
+): Record<"tasks" | "dates" | "all" | "soon", SignalRule[]> {
   const tasks = sections
     .filter((s) => s.type === "tasks" && s.remind)
     .flatMap((s): SignalRule[] => {
@@ -343,7 +343,7 @@ function signalRules(
     if (rule.when !== "open_item" || rule.due === "undated") return [];
     return [rule.due === "upcoming" ? { ...rule, within_days: 7 } : rule];
   });
-  return { tasks, all: [...tasks, ...dates], soon: [...soon, ...dates] };
+  return { tasks, dates, all: [...tasks, ...dates], soon: [...soon, ...dates] };
 }
 
 type TypeFile = z.infer<typeof typeFileSchema>;
@@ -510,7 +510,8 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
           },
         ]
       : []),
-    ...(signals.all.length > 0 ? [{ type: "signals" as const, rules: signals.all }] : []),
+    // Not the tasks: they are on the page themselves, to be ticked.
+    ...(signals.dates.length > 0 ? [{ type: "signals" as const, rules: signals.dates }] : []),
   ];
 
   const twoColumn = side.length > 0 && main.length > 0;

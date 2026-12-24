@@ -204,15 +204,20 @@ describe("collections", () => {
     );
   };
 
-  it("people: open promises as cards, then everyone A to Z under letters", () => {
+  it("people: open promises a line each, then everyone A to Z under letters", () => {
     sectioned(person, [tom, priya, elodie]);
     const promises = screen.getByRole("region", { name: /Things I said I'd do/ });
-    expect(within(promises).getAllByRole("article")).toHaveLength(1);
+    expect(within(promises).getAllByRole("listitem")[0]).toHaveTextContent(
+      "Priya RamanIntroduce her to Dev · was due 2 days ago",
+    );
     const everyone = screen.getByRole("region", { name: /Everyone/ });
     const names = within(everyone).getAllByRole("link");
     expect(names.map((a) => a.textContent)).toEqual(["Élodie", "Priya Raman", "Tom Okafor"]);
     const letters = within(everyone).getAllByRole("heading", { level: 3 });
     expect(letters.map((h) => h.textContent)).toEqual(["E", "P", "T"]);
+    // Said once, above. A birthday is not.
+    expect(within(everyone).queryByText(/Introduce her/)).not.toBeInTheDocument();
+    expect(within(everyone).getByText("Birthday tomorrow")).toBeInTheDocument();
   });
 
   it("memories: the pinned ones lead and each is shown once", () => {
@@ -291,6 +296,7 @@ describe("pages", () => {
       "Book the table",
       "Return the drill",
     ]);
+    expect(screen.getAllByText(/Introduce her to Dev/)).toHaveLength(1);
     expect(screen.getByText("was due 2 days ago").className).toContain("text-pending-foreground");
     await act(async () => {
       fireEvent.click(screen.getByRole("checkbox", { name: /Introduce her/ }));

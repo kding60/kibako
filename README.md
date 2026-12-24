@@ -1,3 +1,5 @@
+<img src="docs/images/logo.svg" width="72" alt="">
+
 # Kibako
 
 Kibako (木箱, "wooden box") is a second brain in your Obsidian vault. Your recipes, the people you care about, the books you read and what you are studying are plain markdown notes, and Kibako draws them as cards and pages. Your AI assistant files new ones for you by writing the same notes.

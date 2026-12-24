@@ -26,13 +26,13 @@ export function ListBlock({ block, data, level }: ListBlockProps) {
   const size = level === 3 ? "text-sm leading-6" : "text-base leading-7";
   return (
     <BlockFrame level={level} title={block.title}>
-      {/* text-base on the list itself: its 62ch is measured in the items' font, like the markdown block. */}
-      <ul className={quote ? "space-y-5" : "max-w-[62ch] divide-y divide-border text-base"}>
+      {/* text-base on the list itself: its measure is counted in the items' font, like the markdown block. */}
+      <ul className={quote ? "space-y-5" : "max-w-(--measure) divide-y divide-border text-base"}>
         {items.map((item, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: items are positional
           <li key={i} className={quote ? undefined : "py-2.5 first:pt-0 last:pb-0"}>
             {quote ? (
-              <figure className="max-w-[62ch] border-foreground/25 border-l-2 pl-4">
+              <figure className="max-w-(--measure) border-foreground/25 border-l-2 pl-4">
                 <blockquote className="font-heading text-[1.0625rem] italic leading-7">{item}</blockquote>
               </figure>
             ) : (
