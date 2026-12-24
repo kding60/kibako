@@ -1,21 +1,22 @@
 // What a pane or a Bases view draws: the shared Kibako views around notes from the vault.
 import type { Problem, VaultType } from "@core/vault";
+import type { BrowseState } from "@core/vault/view";
 import {
   buttonClass,
-  CardsView,
+  CollectionView,
   coverFace,
   DetailPageRenderer,
+  ElementList,
   EmptyState,
   PageHeader,
   RecordMark,
-  SectionedCardsView,
   type ViewActions,
   type ViewHost,
   ViewHostContext,
   type ViewRecord,
 } from "@core/views";
 import { type App, Keymap, Notice, type PaneType, TFile, type WorkspaceLeaf } from "obsidian";
-import { Component, type MouseEvent, type ReactNode } from "react";
+import { Component, type MouseEvent, type ReactNode, useEffect, useRef } from "react";
 import { NoteContext } from "./context.ts";
 import { Markdown } from "./markdown.tsx";
 import type { LoadedNote, Store, WaitingSuggestion } from "./store.ts";
@@ -35,13 +36,19 @@ export interface Host {
   openHome: (pane?: PaneType | boolean) => void;
   /** `folder`: one folder at the top of the vault; without it, every other note. */
   openOther: (pane?: PaneType | boolean, folder?: string) => void;
+  /** The page of one category of collections. */
+  openCategory: (name: string, pane: PaneType | boolean) => void;
   openSettings: () => void;
   /** Ask which type, then make this ordinary note one of it. */
   turnInto: (file: TFile) => void;
   /** Ask which type, then start a note of it. */
   newNote: () => void;
   newNoteOf: (type: VaultType) => void;
-  /** Where the main pane is, for the sidebar: "home", "suggestions", "other", "folder:<name>", "note:<path>", "type:<id>" or nowhere of ours. */
+  /** What is chosen above each collection, by type, until Obsidian closes. */
+  browse: Map<string, BrowseState>;
+  /** Opens one of these notes by chance; without them, one of what is chosen above the type's collection. */
+  pick: (type: VaultType, from?: readonly ViewRecord[]) => void;
+  /** Where the main pane is, for the sidebar: "home", "suggestions", "other", "folder:<name>", "category:<name>", "note:<path>", "type:<id>" or nowhere of ours. */
   current: string | null;
   /** Whether the Kibako sidebar is in sight. */
   railShown: boolean;
@@ -51,6 +58,7 @@ const NOTE = "kibako-note:";
 /** Any file, opened the way Obsidian opens it. */
 const FILE = "kibako-file:";
 const COLLECTION = "kibako-type:";
+const CATEGORY = "kibako-category:";
 /** Where the wordmark links. */
 export const HOME_HREF = "/";
 export const SUGGESTIONS_HREF = "kibako-suggestions:";
@@ -58,6 +66,7 @@ export const OTHER_HREF = "kibako-other:";
 export const folderHref = (name: string) => `${OTHER_HREF}${encodeURIComponent(name)}`;
 export const fileHref = (file: TFile) => `${FILE}${encodeURIComponent(file.path)}`;
 export const noteHref = (record: ViewRecord) => `${NOTE}${encodeURIComponent(record.id)}`;
+export const categoryHref = (name: string) => `${CATEGORY}${encodeURIComponent(name)}`;
 export const collectionHref = (type: VaultType) => `${COLLECTION}${type.id}`;
 /** The time in steps of a quarter of an hour, the same object within one: what a card says follows the day. */
 let clock = new Date(0);
@@ -91,7 +100,9 @@ export function Root({ host, path, children }: { host: Host; path: string; child
     } else if (href.startsWith(COLLECTION)) {
       const type = host.store.types.get(href.slice(COLLECTION.length));
       if (type) host.openCollection(type, pane);
-    } else if (href === HOME_HREF) host.openHome(pane);
+    } else if (href.startsWith(CATEGORY))
+      host.openCategory(decodeURIComponent(href.slice(CATEGORY.length)), pane);
+    else if (href === HOME_HREF) host.openHome(pane);
     else if (href === SUGGESTIONS_HREF) host.openSuggestions(pane);
     else if (href.startsWith(OTHER_HREF))
       host.openOther(pane, decodeURIComponent(href.slice(OTHER_HREF.length)));
@@ -148,31 +159,32 @@ class Boundary extends Component<{ children: ReactNode }, { error: unknown }> {
   }
 }
 
-/** One type's notes in the order given (a Bases view sorts and filters), or its A to Z index. */
+/** One type's notes: in the order given (a Bases view sorts and filters), or as its whole collection. */
 function TypeCards({
   host,
   type,
   notes,
-  index,
+  as,
 }: {
   host: Host;
   type: VaultType;
   notes: LoadedNote[];
-  index: boolean;
+  /** "part": beside other groups. "embed": the only one, but inside something else. */
+  as: "page" | "embed" | "part";
 }) {
-  const { cards, sections } = type.view.collection;
-  const records = notes.map((n) => n.record);
-  const shared = {
-    records,
-    config: cards,
-    actions: host.actions,
-    now: now(),
-    timeZone: timeZone(),
-  };
-  return index && sections ? (
-    <SectionedCardsView {...shared} sections={sections} />
-  ) : (
-    <CardsView {...shared} />
+  const { collection } = type.view;
+  const { browse: _, ...plain } = collection;
+  return (
+    <CollectionView
+      records={notes.map((n) => n.record)}
+      config={as === "page" ? collection : as === "embed" ? plain : { cards: collection.cards }}
+      actions={host.actions}
+      now={now()}
+      timeZone={timeZone()}
+      browse={host.browse.get(type.id)}
+      onBrowse={(state) => host.browse.set(type.id, state)}
+      onPick={(records) => host.pick(type, records)}
+    />
   );
 }
 
@@ -215,7 +227,11 @@ export function Collection({
     >
       {own ? (
         <div className="-mb-9">
-          <PageHeader title={own.name} count={shown.size} countLabel="notes" description={own.about}>
+          <PageHeader
+            title={own.name}
+            // What it is for, until there is something in it to show that.
+            description={shown.size === 0 && filed === 0 ? own.about : undefined}
+          >
             <button type="button" onClick={() => host.newNoteOf(own)} className={buttonClass.outline}>
               New {own.noun}
             </button>
@@ -232,7 +248,12 @@ export function Collection({
       {blocks.map(({ type, notes, heading }) => (
         <section key={`${heading}/${type.id}`} className="min-w-0">
           {heading === null ? null : <h2 className="t-section mb-4">{heading}</h2>}
-          <TypeCards host={host} type={type} notes={notes} index={blocks.length === 1 && heading === null} />
+          <TypeCards
+            host={host}
+            type={type}
+            notes={notes}
+            as={blocks.length > 1 || heading !== null ? "part" : own ? "page" : "embed"}
+          />
         </section>
       ))}
       {blocks.length === 0 ? <NothingHere own={own} filed={filed} /> : null}
@@ -302,8 +323,18 @@ export function NotePage({
   const { type, record } = note;
   const { cards } = type.view.collection;
   const suggested: WaitingSuggestion[] = host.store.suggestions.filter((s) => s.note === record.id);
+  const page = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // The button that brought the person here went with the page before.
+    const doc = page.current?.ownerDocument;
+    if (doc && doc.activeElement === doc.body) page.current?.focus({ preventScroll: true });
+  }, []);
   return (
-    <div className="mx-auto max-w-[70rem] px-4 py-6 min-[26rem]:px-6 sm:px-8 sm:py-8">
+    <div
+      ref={page}
+      tabIndex={-1}
+      className="mx-auto max-w-[70rem] outline-none px-4 py-6 min-[26rem]:px-6 sm:px-8 sm:py-8"
+    >
       <Problems problems={note.problems} open={edit} />
       <Suggestions host={host} items={suggested} className="mb-7" />
       <DetailPageRenderer
@@ -324,9 +355,24 @@ export function NotePage({
           </a>
         }
         toolbar={
-          <button type="button" className={buttonClass.outline} onClick={() => edit()}>
-            Edit note
-          </button>
+          <>
+            <ElementList
+              elements={cards?.header.right}
+              record={record}
+              actions={host.actions}
+              now={now()}
+              timeZone={timeZone()}
+              className="mr-1"
+            />
+            {type.view.collection.browse?.practice ? (
+              <button type="button" className={buttonClass.outline} onClick={() => host.pick(type)}>
+                Pick another
+              </button>
+            ) : null}
+            <button type="button" className={buttonClass.outline} onClick={() => edit()}>
+              Edit note
+            </button>
+          </>
         }
       />
       {children}

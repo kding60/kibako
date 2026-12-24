@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./check": "./cli/check.ts",
     "./disk": "./cli/disk.ts",
     "./view": "./src/view/index.ts"
   },

@@ -11,12 +11,22 @@ import {
 import { cn } from "cn";
 import type { TFile } from "obsidian";
 import { type ReactNode, useId } from "react";
+import { byCategory } from "./categories.ts";
 import { Icon } from "./icon.tsx";
 import type { LoadedNote, TypeCollection } from "./store.ts";
 import { titleOf } from "./suggestions.tsx";
-import { collectionHref, fileHref, type Host, noteHref, OTHER_HREF, SUGGESTIONS_HREF } from "./ui.tsx";
+import {
+  categoryHref,
+  collectionHref,
+  fileHref,
+  type Host,
+  noteHref,
+  OTHER_HREF,
+  SUGGESTIONS_HREF,
+} from "./ui.tsx";
 
 const WAITING_SHOWN = 4;
+const TWO_ACROSS = "grid sm:grid-cols-2 sm:gap-x-10";
 export const ROW =
   "-mx-3 flex items-center gap-3 rounded-md px-3 outline-none transition-colors hover:bg-foreground/4 focus-visible:ring-2 focus-visible:ring-ring";
 
@@ -41,6 +51,7 @@ export function Home({
   recent: Recent[];
 }) {
   const waiting = host.store.suggestions;
+  const { alone, categories } = byCategory(collections);
   const empty = collections.every((c) => c.files.length === 0) && waiting.length === 0;
   return (
     <div className="mx-auto max-w-[70rem] px-4 pt-7 pb-16 sm:px-8 sm:pt-10">
@@ -60,61 +71,37 @@ export function Home({
       >
         {waiting.length > 0 ? <Waiting host={host} /> : null}
 
-        {highlights.length > 0 ? (
-          <Section
-            title="Coming up"
-            className="lg:col-start-2 lg:row-span-3 lg:row-start-1"
-            // Two across on a middling pane, where one column would leave half the page blank.
-            listClassName="sm:max-lg:grid sm:max-lg:grid-cols-2 sm:max-lg:gap-x-10"
-          >
-            {highlights.map(({ record, signal }) => (
-              <li key={`${record.id}/${signal.text}`} className="border-rule border-b">
-                <a href={noteHref(record)} className={cn(ROW, "py-3")}>
-                  <Mark host={host} record={record} />
-                  <span className="flex min-w-0 flex-col gap-0.5">
-                    <span className="truncate font-semibold">{record.title}</span>
-                    <span
-                      className={cn(
-                        "flex items-start gap-1.5 text-sm",
-                        signal.tone === "warn" ? "text-pending-foreground" : "text-muted-foreground",
-                      )}
-                    >
-                      <LineIcon name={signal.icon} />
-                      <span className="line-clamp-3 first-letter:uppercase">{signal.text}</span>
-                    </span>
-                  </span>
-                </a>
-              </li>
-            ))}
-          </Section>
-        ) : null}
+        <ComingUp host={host} highlights={highlights} />
 
         {/* The Kibako sidebar already lists these; with folders there, or no sidebar, they are here. */}
         {collections.length > 0 && (!host.railShown || empty) ? (
-          <Section
-            title="Collections"
-            className="lg:col-start-1"
-            listClassName="grid sm:grid-cols-2 sm:gap-x-10"
-          >
-            {collections.map(({ type, files }) => (
-              <li key={type.id} className="border-rule border-b">
-                <a href={collectionHref(type)} className={cn(ROW, "py-2.5")}>
-                  <Icon name={type.icon} className="text-primary" />
-                  <span className="min-w-0 flex-1 truncate font-semibold">{type.name}</span>
-                  <span className="tabular text-muted-foreground text-sm">{files.length}</span>
-                </a>
-              </li>
-            ))}
-            {others > 0 ? (
-              <li className="border-rule border-b">
-                <a href={OTHER_HREF} className={cn(ROW, "py-2.5")}>
-                  <Icon name="files" className="text-muted-foreground" />
-                  <span className="min-w-0 flex-1 truncate font-semibold">Other notes</span>
-                  <span className="tabular text-muted-foreground text-sm">{others}</span>
-                </a>
-              </li>
+          <>
+            {alone.length > 0 || others > 0 ? (
+              <Section title="Collections" className="lg:col-start-1" listClassName={TWO_ACROSS}>
+                <CollectionRows collections={alone} />
+                {others > 0 ? (
+                  <li className="border-rule border-b">
+                    <a href={OTHER_HREF} className={cn(ROW, "py-2.5")}>
+                      <Icon name="files" className="text-muted-foreground" />
+                      <span className="min-w-0 flex-1 truncate font-semibold">Other notes</span>
+                      <span className="tabular text-muted-foreground text-sm">{others}</span>
+                    </a>
+                  </li>
+                ) : null}
+              </Section>
             ) : null}
-          </Section>
+            {categories.map((category) => (
+              <Section
+                key={category.name}
+                title={category.name}
+                href={categoryHref(category.name)}
+                className="lg:col-start-1"
+                listClassName={TWO_ACROSS}
+              >
+                <CollectionRows collections={category.collections} />
+              </Section>
+            ))}
+          </>
         ) : null}
 
         {empty ? (
@@ -132,40 +119,93 @@ export function Home({
           </EmptyState>
         ) : null}
 
-        {recent.length > 0 ? (
-          <Section title="Recently changed" className="lg:col-start-1">
-            {recent.map(({ file, note }) => (
-              <li key={file.path} className="border-rule border-b">
-                <a href={note ? noteHref(note.record) : fileHref(file)} className={cn(ROW, "py-2")}>
-                  {note ? <Mark host={host} record={note.record} /> : <IconMark name="file-text" />}
-                  <span className="min-w-0 flex-1 truncate font-semibold">
-                    {note?.record.title ?? file.basename}
-                  </span>
-                  <span className="hidden w-20 shrink-0 truncate text-muted-foreground text-xs sm:block">
-                    {note?.type.name ?? "Other notes"}
-                  </span>
-                  <RelativeTime
-                    value={new Date(file.stat.mtime)}
-                    className="tabular w-24 shrink-0 whitespace-nowrap text-right text-muted-foreground text-xs"
-                  />
-                </a>
-              </li>
-            ))}
-          </Section>
-        ) : null}
+        <RecentlyChanged host={host} recent={recent} />
       </div>
     </div>
   );
 }
 
+function CollectionRows({ collections }: { collections: TypeCollection[] }) {
+  return collections.map(({ type, files }) => (
+    <li key={type.id} className="border-rule border-b">
+      <a href={collectionHref(type)} className={cn(ROW, "py-2.5")}>
+        <Icon name={type.icon} className="text-primary" />
+        <span className="min-w-0 flex-1 truncate font-semibold">{type.name}</span>
+        <span className="tabular text-muted-foreground text-sm">{files.length}</span>
+      </a>
+    </li>
+  ));
+}
+
+/** Beside the rest on a wide pane. */
+export function ComingUp({ host, highlights }: { host: Host; highlights: Highlight<ViewRecord>[] }) {
+  if (highlights.length === 0) return null;
+  return (
+    <Section
+      title="Coming up"
+      className="lg:col-start-2 lg:row-span-3 lg:row-start-1"
+      // Two across on a middling pane, where one column would leave half the page blank.
+      listClassName="sm:max-lg:grid sm:max-lg:grid-cols-2 sm:max-lg:gap-x-10"
+    >
+      {highlights.map(({ record, signal }) => (
+        <li key={`${record.id}/${signal.text}`} className="border-rule border-b">
+          <a href={noteHref(record)} className={cn(ROW, "py-3")}>
+            <Mark host={host} record={record} />
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="truncate font-semibold">{record.title}</span>
+              <span
+                className={cn(
+                  "flex items-start gap-1.5 text-sm",
+                  signal.tone === "warn" ? "text-pending-foreground" : "text-muted-foreground",
+                )}
+              >
+                <LineIcon name={signal.icon} />
+                <span className="line-clamp-3 first-letter:uppercase">{signal.text}</span>
+              </span>
+            </span>
+          </a>
+        </li>
+      ))}
+    </Section>
+  );
+}
+
+export function RecentlyChanged({ host, recent }: { host: Host; recent: Recent[] }) {
+  if (recent.length === 0) return null;
+  return (
+    <Section title="Recently changed" className="lg:col-start-1">
+      {recent.map(({ file, note }) => (
+        <li key={file.path} className="border-rule border-b">
+          <a href={note ? noteHref(note.record) : fileHref(file)} className={cn(ROW, "py-2")}>
+            {note ? <Mark host={host} record={note.record} /> : <IconMark name="file-text" />}
+            <span className="min-w-0 flex-1 truncate font-semibold">
+              {note?.record.title ?? file.basename}
+            </span>
+            <span className="hidden w-20 shrink-0 truncate text-muted-foreground text-xs sm:block">
+              {note?.type.name ?? "Other notes"}
+            </span>
+            <RelativeTime
+              value={new Date(file.stat.mtime)}
+              className="tabular w-24 shrink-0 whitespace-nowrap text-right text-muted-foreground text-xs"
+            />
+          </a>
+        </li>
+      ))}
+    </Section>
+  );
+}
+
 export function Section({
   title,
+  href,
   className,
   listClassName,
   bare = false,
   children,
 }: {
   title: string;
+  /** The page this is a part of. */
+  href?: string;
   className?: string;
   listClassName?: string;
   /** No heading: the page header right above names the list, and its rule is the list's first. */
@@ -174,7 +214,17 @@ export function Section({
 }) {
   return (
     <section aria-label={title} className={cn("min-w-0", className)}>
-      {bare ? null : <h2 className="t-section mb-2">{title}</h2>}
+      {bare ? null : (
+        <h2 className="t-section mb-2">
+          {href ? (
+            <a href={href} className="link">
+              {title}
+            </a>
+          ) : (
+            title
+          )}
+        </h2>
+      )}
       <ul className={cn(bare ? "-mt-8" : "border-rule border-t", listClassName)}>{children}</ul>
     </section>
   );

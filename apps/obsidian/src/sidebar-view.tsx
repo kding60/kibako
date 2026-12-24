@@ -1,10 +1,13 @@
 import { BrandMark } from "@core/views";
 import { cn } from "cn";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
+import { byCategory } from "./categories.ts";
 import { Icon, KIBAKO_ICON } from "./icon.tsx";
 import { topLevel } from "./other-notes.ts";
 import { ReactView } from "./react-view.tsx";
+import type { TypeCollection } from "./store.ts";
 import {
+  categoryHref,
   collectionHref,
   fileHref,
   folderHref,
@@ -68,11 +71,67 @@ function Item({
   );
 }
 
+/** Names the list under it, and opens the page of all of it. */
+function Heading({
+  href,
+  count,
+  current,
+  children,
+}: {
+  href: string;
+  count: number;
+  current: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <h2 className="mt-5 text-xs">
+      <a
+        href={href}
+        aria-current={current ? "page" : undefined}
+        className={cn(
+          "flex items-center gap-3 rounded-md px-2.5 py-1.5 font-medium text-rail-muted outline-none transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-ring",
+          current && "bg-sidebar-accent text-sidebar-accent-foreground shadow-(--shadow-card)",
+        )}
+      >
+        <span className="min-w-0 flex-1 truncate">{children}</span>
+        <span className="tabular font-normal">{count}</span>
+      </a>
+    </h2>
+  );
+}
+
+function Collections({ host, collections }: { host: Host; collections: TypeCollection[] }) {
+  return (
+    <ul className="flex flex-col gap-px">
+      {collections.map(({ type, files }) => (
+        <li key={type.id} className="group/type relative">
+          <Item href={collectionHref(type)} icon={type.icon} current={host.current === `type:${type.id}`}>
+            <span className="min-w-0 flex-1 truncate">{type.name}</span>
+            <span className="tabular text-rail-muted text-xs group-focus-within/type:opacity-0 group-hover/type:opacity-0">
+              {files.length}
+            </span>
+          </Item>
+          {/* Beside the link, not in it: the count gives way to "add one" under the pointer. */}
+          <button
+            type="button"
+            aria-label={`New ${type.noun}`}
+            onClick={() => host.newNoteOf(type)}
+            className="kibako-rail-add absolute top-1 right-1 flex size-7 items-center justify-center rounded-md text-rail-muted opacity-0 outline-none hover:bg-foreground/8 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-hover/type:opacity-100"
+          >
+            <Icon name="plus" />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Sidebar({ host }: { host: Host }) {
   const { store, current } = host;
   const waiting = store.suggestions.length;
   const others = store.otherNotes();
   const { folders, loose } = topLevel(others);
+  const { alone, categories } = byCategory(store.collections());
   return (
     <nav aria-label="Kibako" className="flex min-h-full flex-col px-3 pt-3 pb-3 text-sidebar-foreground">
       <div className="px-2.5 pb-5">
@@ -92,47 +151,32 @@ function Sidebar({ host }: { host: Host }) {
           ) : null}
         </Item>
       </div>
-      <h2 className="mt-6 px-2.5 pb-1.5 font-medium text-rail-muted text-xs">Collections</h2>
-      <ul className="flex flex-col gap-px">
-        {store.collections().map(({ type, files }) => (
-          <li key={type.id} className="group/type relative">
-            <Item href={collectionHref(type)} icon={type.icon} current={current === `type:${type.id}`}>
-              <span className="min-w-0 flex-1 truncate">{type.name}</span>
-              <span className="tabular text-rail-muted text-xs group-focus-within/type:opacity-0 group-hover/type:opacity-0">
-                {files.length}
-              </span>
-            </Item>
-            {/* Beside the link, not in it: the count gives way to "add one" under the pointer. */}
-            <button
-              type="button"
-              aria-label={`New ${type.noun}`}
-              onClick={() => host.newNoteOf(type)}
-              className="kibako-rail-add absolute top-1 right-1 flex size-7 items-center justify-center rounded-md text-rail-muted opacity-0 outline-none hover:bg-foreground/8 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-hover/type:opacity-100"
-            >
-              <Icon name="plus" />
-            </button>
-          </li>
-        ))}
-      </ul>
+      {alone.length > 0 || categories.length === 0 ? (
+        <>
+          <h2 className="mt-6 px-2.5 pb-1.5 font-medium text-rail-muted text-xs">Collections</h2>
+          <Collections host={host} collections={alone} />
+        </>
+      ) : null}
       {store.types.size === 0 ? (
         <p className="px-2.5 text-rail-muted text-sm">No types yet. Add one to the _types folder.</p>
       ) : null}
+      {categories.map(({ name, collections }) => (
+        <Fragment key={name}>
+          <Heading
+            href={categoryHref(name)}
+            count={collections.reduce((sum, c) => sum + c.files.length, 0)}
+            current={current === `category:${name}`}
+          >
+            {name}
+          </Heading>
+          <Collections host={host} collections={collections} />
+        </Fragment>
+      ))}
       {others.length > 0 ? (
         <>
-          <h2 className="mt-5 text-xs">
-            <a
-              href={OTHER_HREF}
-              aria-current={current === "other" ? "page" : undefined}
-              className={cn(
-                "flex items-center gap-3 rounded-md px-2.5 py-1.5 font-medium text-rail-muted outline-none transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-ring",
-                current === "other" &&
-                  "bg-sidebar-accent text-sidebar-accent-foreground shadow-(--shadow-card)",
-              )}
-            >
-              <span className="flex-1">Other notes</span>
-              <span className="tabular font-normal">{others.length}</span>
-            </a>
-          </h2>
+          <Heading href={OTHER_HREF} count={others.length} current={current === "other"}>
+            Other notes
+          </Heading>
           <ul className="flex flex-col gap-px">
             {folders.map(({ name, count }) => (
               <li key={name}>

@@ -88,8 +88,6 @@ export class OtherView extends ReactView {
               </a>
             ) : undefined
           }
-          count={files.length}
-          countLabel={files.length === 1 ? "note" : "notes"}
           description={only ? undefined : "Everything in this vault that isn’t in a collection."}
         />
         {files.length === 0 ? (

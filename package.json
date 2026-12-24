@@ -12,7 +12,8 @@
     "lint": "biome check .",
     "format": "biome format --write .",
     "check": "biome check . && pnpm typecheck && pnpm test",
-    "obsidian:install": "pnpm --filter @app/obsidian install:vault"
+    "obsidian:install": "pnpm --filter @app/obsidian install:vault",
+    "pictures": "pnpm --filter @tooling/pictures shoot"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

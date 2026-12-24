@@ -1,5 +1,6 @@
 // @core/vault/view: how a type's cards and page look, as data (ViewConfig), and the pure rules for
 // drawing them. All the views may know of the vault, so nothing here imports from outside this folder.
+export * from "./browse.ts";
 export { getField } from "./get-field.ts";
 export { isPlainObject, type JsonObject } from "./json.ts";
 export { type PhotoValue, readPhoto } from "./photo.ts";

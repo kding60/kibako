@@ -4,12 +4,12 @@ import {
   newNoteText,
   noteTypeOf,
   parseNote,
-  setCheckbox,
   setNoteType,
+  setProperty,
   setTaskDone,
   wordsAround,
 } from "../src/index.ts";
-import { typeOf } from "./helpers.ts";
+import { typeFile, typeOf } from "./helpers.ts";
 
 const recipe = typeOf("recipe");
 const person = typeOf("person");
@@ -198,18 +198,55 @@ describe("writes change one line", () => {
     expect(setTaskDone(person, SARAH, key, 1, "Send the training plan", true).ok).toBe(false);
     expect(setTaskDone(person, SARAH, key, 7, "Send the training plan", true).ok).toBe(false);
   });
+});
 
-  it("sets a checkbox property, adding it when it is not there", () => {
+describe("setProperty", () => {
+  const card = typeOf(
+    "flash",
+    typeFile(
+      "name: Cards\nfolder: cards\nfields:\n  known: { type: rating, practice: true }\n  score: rating",
+    ),
+  );
+  const flash = (properties: string) => `---\nkibako: flash\n${properties}\n---\nWords\n`;
+
+  it("sets a checkbox, adding it when it is not there", () => {
     const text = note("rating: 4");
-    const added = setCheckbox(text, "bookmarked", true);
+    const added = setProperty(recipe, text, "bookmarked", true);
     expect(added).toEqual({ ok: true, text: text.replace("rating: 4\n", "rating: 4\nbookmarked: true\n") });
-    if (added.ok) {
-      expect(setCheckbox(added.text, "bookmarked", false)).toEqual({
+    if (added.ok)
+      expect(setProperty(recipe, added.text, "bookmarked", false)).toEqual({
         ok: true,
         text: added.text.replace("true", "false"),
       });
-    }
-    expect(setCheckbox("no properties", "bookmarked", true).ok).toBe(false);
+    expect(setProperty(recipe, "no properties", "bookmarked", true).ok).toBe(false);
+  });
+
+  it.each([
+    ["known: 2 # after a week", 4, "known: 4 # after a week"],
+    ["known:", 1, "known: 1"],
+    ["known: 5", null, "known:"],
+    ["score: 3", 2, "score: 3\nknown: 2"],
+  ])("a practice rating: %j set to %j", (before, value, after) => {
+    expect(setProperty(card, flash(before), "known", value)).toEqual({ ok: true, text: flash(after) });
+  });
+
+  it("keeps Windows line endings", () => {
+    const text = flash("score: 3").replaceAll("\n", "\r\n");
+    expect(setProperty(card, text, "known", 2)).toEqual({
+      ok: true,
+      text: flash("score: 3\nknown: 2").replaceAll("\n", "\r\n"),
+    });
+  });
+
+  it.each([
+    ["a rating that is not for practice", "score: 3", "score", 4],
+    ["more than the highest", "known: 3", "known", 6],
+    ["part of a star", "known: 3", "known", 2.5],
+    ["a value over two lines", "known:\n  3", "known", 4],
+    ["the property twice", "known: 3\nknown: 4", "known", 5],
+    ["a quoted name", '"known": 3', "known", 4],
+  ])("refuses %s", (_why, properties, key, value) => {
+    expect(setProperty(card, flash(properties), key, value).ok).toBe(false);
   });
 });
 

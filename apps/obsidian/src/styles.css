@@ -3,6 +3,11 @@
   container: kibako / inline-size;
   min-height: 100%;
 }
+/* Code in a note's page, on the page's own paper. */
+.kibako-pane {
+  --code-background: var(--kibako-card);
+  --code-normal: var(--kibako-ink);
+}
 /* A base in its own tab: the page colour reaches the bottom, however few cards there are. */
 .workspace-leaf-content[data-type="bases"] .bases-view:has(> .kibako-pane) {
   display: grid;

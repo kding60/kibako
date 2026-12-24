@@ -12,8 +12,8 @@ import {
   parseTypeFile,
   SUGGESTIONS_FOLDER,
   type Suggestion,
-  setCheckbox,
   setNoteType,
+  setProperty,
   setTaskDone,
   TYPE_PROPERTY,
   typeIdAt,
@@ -306,7 +306,7 @@ export class Store {
     return result;
   }
 
-  /** The views' one write: a checkbox property, or (with `index`) one task of a list ticked or unticked. */
+  /** The views' writes: one property, or (with `index`) one task of a list ticked or unticked. */
   async patch(record: ViewRecord, fieldRef: string, value: unknown, index?: number): Promise<EditResult> {
     const key = fieldRef.slice("data.".length);
     const type = this.types.get(record.type);
@@ -314,8 +314,7 @@ export class Store {
       const { what, done } = (value ?? {}) as { what?: unknown; done?: unknown };
       if (typeof what === "string" && typeof done === "boolean")
         return this.edit(record.id, (text) => setTaskDone(type, text, key, index, what, done));
-    } else if (typeof value === "boolean" && type?.fields.some((f) => f.key === key && f.type === "checkbox"))
-      return this.edit(record.id, (text) => setCheckbox(text, key, value));
+    } else if (type) return this.edit(record.id, (text) => setProperty(type, text, key, value));
     return { ok: false, message: "That can only be changed in the note itself." };
   }
 }
