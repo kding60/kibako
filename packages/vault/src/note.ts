@@ -29,8 +29,6 @@ export interface VaultNote {
   data: JsonObject;
   /** The type's page, plus anything in the note the type does not name, so nothing is hidden. */
   detail: DetailSpec;
-  /** `publish: true`: the person wants this note on their public site. Never true for a private type. */
-  publish: boolean;
   problems: Problem[];
 }
 
@@ -140,7 +138,6 @@ export function parseNote(type: VaultType, text: string, options: ParseOptions):
     problems.push({ line, message, severity });
   const { yaml, bodyStart, lines } = splitNote(text);
   const data: JsonObject = {};
-  let publish = false;
   /** 1-based line of each top-level value, for the schema's complaints. */
   const lineOfKey = new Map<string, number>();
 
@@ -164,14 +161,6 @@ export function parseNote(type: VaultType, text: string, options: ParseOptions):
         if (key === "title") {
           if (value !== null && value !== "") data.title = typeof value === "number" ? String(value) : value;
           lineOfKey.set(key, line);
-          continue;
-        }
-        if (key === "publish") {
-          if (value !== true && value !== false && value !== null)
-            report(line, "publish: write true or false");
-          else if (value === true && type.private)
-            report(line, `publish: ${type.name} are private, so this note can't go on the site`);
-          else publish = value === true;
           continue;
         }
         const field = type.fields.find((f) => f.key === key);
@@ -277,7 +266,6 @@ export function parseNote(type: VaultType, text: string, options: ParseOptions):
     title,
     data,
     detail: withLeftovers(type.view.detail, prose, extra, data),
-    publish,
     problems: problems.sort((a, b) => a.line - b.line),
   };
 }

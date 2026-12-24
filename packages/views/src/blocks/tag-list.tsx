@@ -1,4 +1,4 @@
-import { getField } from "@core/domain/client";
+import { getField } from "@core/domain";
 import { BadgeField } from "../fields/badge.tsx";
 import { toStringList } from "../utils/format.ts";
 import { BlockFrame } from "./block-frame.tsx";

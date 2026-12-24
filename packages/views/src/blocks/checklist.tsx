@@ -1,4 +1,4 @@
-import { dayPhrase, getField, relativeDays, todayNumber } from "@core/domain/client";
+import { dayPhrase, getField, relativeDays, todayNumber } from "@core/domain";
 import { cn } from "cn";
 import { CheckIcon } from "lucide-react";
 import { useContext, useId, useState, useTransition } from "react";
@@ -114,7 +114,7 @@ export function ChecklistBlock({ block, data, level, patchField, now, timeZone }
             className={cn(
               "tabular h-9 min-w-10 rounded-sm px-2 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring sm:h-7 sm:min-w-9",
               factor === f
-                ? "bg-foreground/8 font-semibold text-foreground"
+                ? "bg-foreground font-semibold text-background"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
@@ -164,7 +164,7 @@ export function ChecklistBlock({ block, data, level, patchField, now, timeZone }
                 <span
                   aria-hidden
                   className={cn(
-                    "mt-[0.1875rem] flex size-4 shrink-0 items-center justify-center rounded-sm border border-input bg-card peer-focus-visible:ring-2 peer-focus-visible:ring-ring",
+                    "mt-[0.1875rem] flex size-4 group-data-[follow=on]/follow:mt-1.5 shrink-0 items-center justify-center rounded-sm border border-input bg-card peer-focus-visible:ring-2 peer-focus-visible:ring-ring",
                     checked && "border-primary bg-primary text-primary-foreground",
                   )}
                 >

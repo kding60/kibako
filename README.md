@@ -2,18 +2,68 @@
 
 Kibako (木箱, "wooden box") is a second brain in your Obsidian vault. Your recipes, the people you care about, articles and books are plain markdown notes, and Kibako draws them as cards and pages. Your AI assistant files new ones for you by writing the same notes.
 
-There is no server to run and no account to make. The notes in your vault are the only copy.
+The notes in your vault are the only copy. There is no database, no account, and nothing to host unless you want to reach your notes from claude.ai or ChatGPT.
 
-## What it does
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.webp">
+  <img src="docs/images/hero.webp" alt="Recipes in an Obsidian vault as photo cards with time, calories, rating and tags, beside a sidebar of articles, memory, people, recipes and shelf.">
+</picture>
 
-- **Cards and pages from markdown.** A note that says `kibako: recipe` opens as a recipe, with its photo, times, scalable ingredients and a cooking mode. The pencil shows the markdown.
-- **A home page.** Suggestions waiting for you, promises and birthdays coming up, and what changed last.
-- **Your own kinds of notes.** Each kind is one file in `_types/` that names its fields and sections. Recipes, people, articles, books and films, and memories come with it; edit them or write another. No code.
-- **Room for ordinary notes.** Notes without a kind are listed under Other notes and open in the editor. "Turn into…" makes one a recipe, a person or anything else.
-- **Assistants that write safely.** Claude Code works in the folder with a skill and a checker. Claude Desktop, claude.ai and ChatGPT connect through a small server. They add notes freely; anything that changes or deletes waits for your approval.
-- **A public site if you want one.** Mark notes `publish: true` and Kibako writes plain files for any static host. People and memories can never be published.
+## Your notes stay markdown
 
-People is a memory aid, not a contact manager. It only knows what you wrote down, and it never tells you how long it has been since you spoke to someone.
+A note that says `kibako: recipe` opens as a recipe, with its photo, times, scalable ingredients and a cooking mode. The pencil shows the markdown. Notes without a kind are listed under Other notes and open in the editor as always.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/markdown-dark.webp">
+  <img src="docs/images/markdown.webp" alt="The same pad thai note twice: plain markdown on the left, and on the right a recipe page with its photo, times and ingredients.">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/recipe-dark.webp">
+  <img src="docs/images/recipe.webp" alt="A risotto recipe in cooking mode, scaled to serve four, with two ingredients and the first step ticked off and the second step marked as next.">
+</picture>
+
+## A page for the people you care about
+
+What you said you'd do, what you talked about, a birthday coming up, the book they would like. It is a memory aid, not a contact manager: it only knows what you wrote down, and it never tells you how long it has been since you spoke to someone.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/person-dark.webp">
+  <img src="docs/images/person.webp" alt="A page for a friend, Hannah Moore: her birthday next week, things you said you would do, past conversations, her interests and gift ideas.">
+</picture>
+
+## Assistants write, you decide
+
+Say "save this recipe" or "remember that Hannah got the library job", and your assistant writes the note.
+
+- **Claude Desktop, claude.ai and ChatGPT** connect through a small server. They add notes freely, and anything that changes or deletes one waits in Suggestions for you to approve. Claude Desktop's server runs on your computer; claude.ai and ChatGPT need one you host, which works on the vault's private GitHub repo.
+- **Claude Code** works in the vault's folder with a skill, which tells it to ask you before it changes or removes anything, and a checker for what it wrote.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/suggestions-dark.webp">
+  <img src="docs/images/suggestions.webp" alt="Two changes suggested by ChatGPT and Claude, each with the text now, the suggested text, and Approve and Reject buttons.">
+</picture>
+
+## Your own kinds of notes
+
+Recipes, people, articles, books and films, and memories come with it. Each kind is one file in `_types/` that names its fields and sections; edit them or write another. A `_types/tea.md` with this block is enough for a collection of teas, with cards, a page, a table and a place in the sidebar:
+
+```yaml
+name: Teas
+noun: tea
+folder: teas
+icon: leaf
+
+fields:
+  origin: text
+  steep: minutes
+  rating: rating
+
+sections:
+  Tasting notes: list
+```
+
+[The guide](docs/obsidian.md) shows the rest: Home, the table, types, connecting an assistant and hosting the server.
 
 ## Install
 
@@ -24,14 +74,14 @@ pnpm install
 pnpm obsidian:install /path/to/vault
 ```
 
-Then turn on Kibako in Settings → Community plugins. [The guide](docs/obsidian.md) covers notes, types, connecting an assistant, hosting the server and the public site.
+Then turn on Kibako in Settings → Community plugins.
 
 ## Work on it
 
 `pnpm check` runs formatting, types and every test. [CLAUDE.md](CLAUDE.md) says how the code is laid out, and [DESIGN.md](DESIGN.md) holds the visual judgment calls.
 
-Kibako began as a web app with its own database. That version is in the history: `git show da803a9:README.md`.
+Kibako began as a web app with its own database. That version is in the history: `git show faf8434:README.md`.
 
 ## Status
 
-A personal project under active development. License: not yet chosen.
+A personal project under active development. License: not yet chosen. The people and notes in the pictures are made up; the food photos are from Wikimedia Commons, [credited here](docs/images/CREDITS.md).

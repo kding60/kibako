@@ -1,6 +1,6 @@
 import { type ComponentType, createContext } from "react";
 
-/** What the place drawing the views does its own way: Obsidian, or a page of the public site. */
+/** What Obsidian does for the views, which know nothing of it. */
 export interface ViewHost {
   /** Draws a note's prose. */
   Markdown: ComponentType<{ value: string; className?: string }>;

@@ -1,5 +1,5 @@
 import type { ViewAction, ViewElement } from "@core/domain";
-import { evaluateSignals, getField } from "@core/domain/client";
+import { evaluateSignals, getField } from "@core/domain";
 import { cn } from "cn";
 import { useContext, useState } from "react";
 import { BadgeField } from "./fields/badge.tsx";

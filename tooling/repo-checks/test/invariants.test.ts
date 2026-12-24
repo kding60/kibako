@@ -30,7 +30,6 @@ describe("network", () => {
       ...walk("packages/vault/cli"),
       ...walk("packages/views/src"),
       ...walk("apps/obsidian/src"),
-      ...walk("apps/vault-site/src"),
       ...walk("apps/vault-server/src"),
     ];
     const speaks = files.filter(
@@ -51,10 +50,6 @@ describe("dependencies", () => {
     const pkg = JSON.parse(read(file)) as Pkg;
     return pkg.dependencies?.[dep] ?? pkg.devDependencies?.[dep];
   };
-
-  it("sharp (a native module) belongs to the site's build alone", () => {
-    expect(packages.filter((p) => rangeOf(p, "sharp"))).toEqual(["apps/vault-site/package.json"]);
-  });
 
   it("TypeScript stays on 5.x: the checks here use its JS API, which TS 7 does not ship", () => {
     expect(

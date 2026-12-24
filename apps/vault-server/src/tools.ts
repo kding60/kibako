@@ -232,4 +232,4 @@ Properties go between two --- lines and start with the type: \`kibako: <type>\`.
 
 - list: \`tags: [weeknight, air-fryer]\` (no spaces inside a tag); minutes: \`25\`; date: \`2026-12-23\`, or \`--04-12\` without a year; choice: one of its options; link: a full https:// address; image: leave it out.
 - checklist: \`- 200 g rice noodles (soaked)\`; tasks: \`- [ ] Send the plan (due 2026-12-28)\`; steps: \`1. Soak the noodles.\`; list: \`- One thing\`; log: \`- 2026-12-01: Lunch in town (in person)\`, ending optionally in: in person, call, video, message, email or event; text: any markdown.
-- Every section except text is one flat list. Never set \`publish\` or a field marked \`pin\`: those are the user's own.`;
+- Every section except text is one flat list. Never set a field marked \`pin\`: it is the user's own.`;

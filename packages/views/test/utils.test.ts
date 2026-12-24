@@ -86,6 +86,9 @@ describe("dates", () => {
   it("relative instants use minutes/hours", () => {
     expect(formatDateValue(new Date("2026-12-06T11:55:00Z"), "relative", now)?.text).toBe("5 minutes ago");
     expect(formatDateValue("2026-12-06T09:00:00Z", "relative", now)?.text).toBe("3 hours ago");
+    // Late in the evening, yesterday morning is yesterday, wherever the viewer is.
+    const evening = new Date(2026, 11, 6, 23, 0);
+    expect(formatDateValue(new Date(2026, 11, 5, 9, 0), "relative", evening)?.text).toBe("yesterday");
   });
 });
 

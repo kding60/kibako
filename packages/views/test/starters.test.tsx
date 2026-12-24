@@ -32,7 +32,7 @@ const memory = starter("memory");
 function note(type: VaultType, title: string, text: string): ViewRecord {
   const parsed = parseNote(type, text, {
     fileName: title,
-    resolveImage: (t) => (t.includes("missing") ? null : { src: `/photos/${t}`, thumb: `/photos/s-${t}` }),
+    resolveImage: (t) => (t.includes("missing") ? null : { src: `/photos/${t}` }),
   });
   return { id: title, type: type.id, title, data: parsed.data };
 }

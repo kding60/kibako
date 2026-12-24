@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   applyChange,
   canDelete,
+  changeInWords,
   isAddition,
   parseSuggestion,
   StaleFileError,
@@ -70,7 +71,6 @@ describe("adding", () => {
     ["a hidden file", ".obsidian", text, "another name"],
     ["a note with mistakes", "Salt", text.replace("- salt", ""), "## Ingredients"],
     ["another type", "Salt", text.replace("recipe", "memory"), "kibako: recipe"],
-    ["putting it on the site", "Salt", text.replace("recipe", "recipe\npublish: true"), "Only the user"],
   ])("refuses %s", async (_what, name, body, message) => {
     const before = new Map(notes);
     expect(await create(name, body)).toMatchObject({ ok: false, message: expect.stringContaining(message) });
@@ -122,22 +122,17 @@ describe("changing what is there", () => {
     expect(suggestions()).toHaveLength(1);
   });
 
-  it("never deletes, and stages every change to a pinned or published note", async () => {
+  it("never deletes, and stages every change to a pinned note", async () => {
     expect(await library.remove({ path: PATH, from: "Claude" })).toMatchObject({
       value: { status: "suggested" },
     });
     expect(await change("Eats fish.", "Eats fish.\n\nNo dairy.", "memory/Vegetarian.md")).toMatchObject({
       value: { status: "suggested" },
     });
-    notes.set(PATH, PIE.replace("rating", "publish: true\nrating"));
-    expect(await change("- 2 apples", "- 2 apples\n- 1 lemon")).toMatchObject({
-      value: { status: "suggested" },
-    });
     expect(notes.has(PATH)).toBe(true);
   });
 
   it("leaves the person's own switches alone", async () => {
-    expect(await change("rating: 4", "rating: 4\npublish: true")).toMatchObject({ ok: false });
     expect(await change("always_know: true", "always_know: false", "memory/Vegetarian.md")).toMatchObject({
       ok: false,
     });
@@ -214,5 +209,36 @@ describe("suggestion files", () => {
     expect(applyChange("- a\n- ab\n", c)).toEqual({ ok: true, text: "- b\n- ab\n" });
     expect(applyChange("- a\n- a\n", c).ok).toBe(false);
     expect(applyChange("- c\n", c).ok).toBe(false);
+  });
+});
+
+describe("a change in a person's words", () => {
+  const words = (before: string, after: string) => {
+    const said = changeInWords({ before, after }, typeOf("person").fields);
+    return [said.before, said.after];
+  };
+
+  it("leaves out the list marks both sides share, and names a property as the type does", () => {
+    expect(words("- 1 tbsp tamarind", "- 2 tbsp tamarind")).toEqual(["1 tbsp tamarind", "2 tbsp tamarind"]);
+    expect(words("- [ ] Send it", "- [ ] Send it\n- [ ] Call")).toEqual(["Send it", "Send it\nCall"]);
+    expect(words('location: "Bristol, UK"', 'location: "Bath, UK"')).toEqual([
+      "Lives in: Bristol, UK",
+      "Lives in: Bath, UK",
+    ]);
+    expect(words("interests: [chess]", "interests: [chess, go]")).toEqual([
+      "Interests: chess",
+      "Interests: chess, go",
+    ]);
+  });
+
+  it("shows the lines as they are when the marks are what changes, or the sides differ in kind", () => {
+    for (const [a, b] of [
+      ["- [ ] Send it", "- [x] Send it"],
+      ["1. Bake", "2. Bake"],
+      ["- a", "## Notes\n- a"],
+      ['company: "Acme"', "company: Acme"],
+      ["company: Acme", "role: CTO"],
+    ] as const)
+      expect(words(a, b)).toEqual([a, b]);
   });
 });

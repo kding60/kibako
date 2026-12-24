@@ -1,4 +1,4 @@
-// Reading a vault folder, for what runs on a computer: the checker, the local server and the site.
+// Reading a vault folder, for what runs on a computer: the checker and the local server.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { VaultSnapshot } from "../src/index.ts";

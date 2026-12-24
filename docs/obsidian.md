@@ -5,8 +5,6 @@ A plugin that draws typed markdown notes as Kibako cards and pages. The notes ar
 - [Install](#install-into-a-vault), [Home and the sidebar](#home-and-the-sidebar), [notes](#notes), [types](#types)
 - [Assistants](#assistants): in the vault, on this computer, or on your phone
 - [Suggestions](#suggestions): approving what an assistant wants to change
-- [A public site](#a-public-site) from the notes you choose
-- [Moving from the Kibako web app](#moving-from-the-kibako-web-app)
 
 ## Install into a vault
 
@@ -29,11 +27,23 @@ Then turn on Kibako in Settings → Community plugins. Run the same command agai
 
 **Home** shows suggestions waiting for you, promises and birthdays coming up, and the notes that changed last. Open it from the box icon in the ribbon. It opens by itself when no other tab is open, or every time with "Start at Home" in Kibako's settings.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/home-dark.webp">
+  <img src="images/home.webp" alt="Home: two changes waiting for review, the collections, recently changed notes, and promises and birthdays coming up.">
+</picture>
+
 The left sidebar has a **Kibako | Folders** switch at the top. Kibako lists Home, Suggestions and every type with its count; the plus beside a type starts a new note. Folders is Obsidian's own file list. "Kibako: Switch sidebar between Kibako and folders" does the same from the command palette, and can have a hotkey.
 
 Home and the sidebar are built from your types, so a new file in `_types/` appears there by itself. The line under a collection's title is the first sentence of its type file.
 
-The left sidebar keeps one colour in both, and notes in the editor have the same paper, ink and type as the pages. "Use my theme's colours" in Kibako's settings turns all of it off and keeps your Obsidian theme.
+A collection opens as cards. The menu at its top left ("Cards") switches to **Table**, Obsidian's own table, where you can sort, group and edit values in place. Its headings and columns are set when the collection is first opened and are yours to change after that; delete the `.base` file to get the starting table back.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/table-dark.webp">
+  <img src="images/table.webp" alt="The recipes as an Obsidian table with small photos, cuisine, servings, times, calories and tags.">
+</picture>
+
+The sidebars, the row of tabs and the status bar share one colour, and tables and notes in the editor have the same paper, ink and type as the pages. "Use my theme's colours" in Kibako's settings turns all of it off and keeps your Obsidian theme.
 
 ### Other notes
 
@@ -91,11 +101,11 @@ It lists every line it could not read, dates that don't exist and photos that ar
 
 **Phone and web apps** (claude.ai, ChatGPT) need a server they can reach. It reads and writes the vault's private GitHub repo; see [Hosting the server](#hosting-the-server).
 
-Through either server an assistant sees only notes that have a type and are saved as UTF-8. It is told your ticked `always_know` memories at the start of each conversation. New notes and additions are saved at once. Changes and deletions wait for you. It can never set `publish` or `always_know`.
+Through either server an assistant sees only notes that have a type and are saved as UTF-8. It is told your ticked `always_know` memories at the start of each conversation. New notes and additions are saved at once. Changes and deletions wait for you. It can never set `always_know`.
 
 ## Suggestions
 
-A change or deletion that waits is a file in `_suggestions/`. Obsidian's status bar shows how many there are; click it, or run "Kibako: Review suggestions", to approve or reject each one. If the note has changed since, the suggestion can't be approved, so newer words are never overwritten or deleted.
+A change or deletion that waits is a file in `_suggestions/`. Obsidian's status bar shows how many there are; click it, or run "Kibako: Review suggestions", to approve or reject each one. If the lines it is about have changed since, or for a deletion anything in the note, it can't be approved, so newer words are never overwritten or deleted.
 
 ## Hosting the server
 
@@ -116,40 +126,8 @@ A change or deletion that waits is a file in `_suggestions/`. Obsidian's status 
 
 Each write is one commit. Obsidian has to pull to show it and push for the assistant to see your edits; the Obsidian Git plugin can do both on a timer. Changing `KIBAKO_KEY` disconnects every assistant.
 
-## A public site
-
-Add `publish: true` to a note, then:
-
-```bash
-pnpm vault:site /path/to/vault --out ./site --serve
-```
-
-This writes plain files you can put on any static host, and shows them on this computer first. Use `--base /kitchen/` if the site will live under a path.
-
-- Only typed notes that say `publish: true` are included. A type with `private: true` (People and Memory) never is, whatever its notes say.
-- Comments (`%% … %%`) are left out. A link to a note that isn't published keeps its words and loses the link.
-- Only the photo on a note's card is copied. It is re-encoded, which removes where and when it was taken. If two photos have the same name, write the folder too.
-- `_site.md` holds the site's `title` and `description` as properties, and the words for its first page.
-
-The site changes only when you run the command again and upload the result.
-
-## Moving from the Kibako web app
-
-The web app and its export are no longer in this branch. Run the export from the last commit that has them, in a folder of its own:
-
-```bash
-git worktree add ../kibako-web da803a9
-cd ../kibako-web && pnpm install
-set -a; . /path/to/the/.env.local; set +a    # the database and photo settings of the copy to export
-pnpm vault:export /path/to/vault --email you@example.com
-```
-
-It writes each active record as a note, with its photo in `attachments/`. It only reads the database, and never overwrites a file, so it is safe to run again. Try an empty folder first.
-
-Links between records become a **Related** section, and anything the starter type has no field for goes under **Also saved**. Left out: archived records, changes still waiting for review (it says how many of each), revision history, book and film covers, dashboard layout, and the date each promise was made.
-
 ## Code
 
 - `packages/vault` turns text into records and holds every rule about what an assistant may write. It has no file or Obsidian access (its `cli/` reads the disk).
-- `packages/views` draws records as cards and pages, for the plugin and the site alike. `packages/domain` says what a view may contain.
-- `apps/obsidian` is the plugin, `apps/vault-server` the two assistant servers, `apps/vault-site` the site.
+- `packages/views` draws records as cards and pages, for the plugin. `packages/domain` says what a view may contain.
+- `apps/obsidian` is the plugin, `apps/vault-server` the two assistant servers.

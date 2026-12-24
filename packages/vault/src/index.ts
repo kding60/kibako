@@ -23,10 +23,10 @@ export {
   TYPE_PROPERTY,
   type VaultNote,
 } from "./note.ts";
-export { publicLinks, withoutComments } from "./public.ts";
 export {
   applyChange,
   canDelete,
+  changeInWords,
   parseSuggestion,
   SUGGESTIONS_FOLDER,
   type Suggestion,

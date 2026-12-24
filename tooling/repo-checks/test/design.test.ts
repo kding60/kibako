@@ -4,7 +4,7 @@ import { code, read, walk } from "../src/files.ts";
 
 const TSX = /\.tsx?$/;
 const views = walk("packages/views/src", TSX);
-const drawn = [...views, ...walk("apps/obsidian/src", TSX), ...walk("apps/vault-site/src", TSX)];
+const drawn = [...views, ...walk("apps/obsidian/src", TSX)];
 const sheets = [...walk("packages/views/css", /\.css$/), ...walk("apps/obsidian/src", /\.css$/)];
 const grep = (files: string[], re: RegExp) => files.filter((f) => re.test(code(f)));
 
@@ -76,7 +76,7 @@ describe("the views know no particular type", () => {
     const rest = ["packages/vault/src", "packages/vault/cli", "apps/obsidian/src", "apps/vault-server/src"];
     expect(
       grep(
-        [...rest, "apps/vault-site/src"].flatMap((d) => walk(d)),
+        rest.flatMap((d) => walk(d)),
         re,
       ),
     ).toEqual([]);

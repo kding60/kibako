@@ -1,4 +1,4 @@
-import { getField, isPlainObject } from "@core/domain/client";
+import { getField, isPlainObject } from "@core/domain";
 import { ExternalLinkIcon, LinkIcon, MailIcon, PhoneIcon } from "lucide-react";
 import { linkLabel, SAFE_LINK_REL, safeHref } from "../utils/links.ts";
 import { BlockFrame } from "./block-frame.tsx";

@@ -1,5 +1,5 @@
 import type { FieldDisplay } from "@core/domain";
-import { getField } from "@core/domain/client";
+import { getField } from "@core/domain";
 import { FieldRenderer } from "../fields/field-renderer.tsx";
 import { isPresent } from "../utils/format.ts";
 import { BlockFrame } from "./block-frame.tsx";

@@ -1,4 +1,4 @@
-import { getField } from "@core/domain/client";
+import { getField } from "@core/domain";
 import { cn } from "cn";
 import { RatingField } from "../fields/rating.tsx";
 import { formatNumber, toFiniteNumber } from "../utils/format.ts";

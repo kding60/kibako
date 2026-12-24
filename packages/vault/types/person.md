@@ -17,7 +17,6 @@ name: People
 noun: person
 folder: people
 icon: users
-private: true
 
 fields:
   relationship:

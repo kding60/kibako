@@ -1,4 +1,4 @@
-// Dependency direction: domain ← vault, views ← the plugin, the assistant server and the public site.
+// Dependency direction: domain ← vault, views ← the plugin and the assistant server.
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -35,11 +35,6 @@ const rules: Record<string, Rule> = {
     allow: (pkg) => ["@core/vault", "@modelcontextprotocol/server", "zod"].includes(pkg) || node(pkg),
     why: "the assistant server is a thin door to @core/vault: every rule about writes lives there",
   },
-  "@app/vault-site": {
-    dir: "apps/vault-site/src",
-    allow: (pkg) => !["obsidian", "sharp", "@modelcontextprotocol/server"].includes(pkg),
-    why: "the public site is made from markdown; photos are resized in scripts/, outside the page's code",
-  },
 };
 
 describe.each(Object.entries(rules))("%s imports", (_name, rule) => {
@@ -54,7 +49,6 @@ describe.each(Object.entries(rules))("%s imports", (_name, rule) => {
 });
 
 describe("zod", () => {
-  // Whether any of it reaches a reader's browser is measured on the built site, in apps/vault-site.
   it("is imported as a namespace, so its translations are left out of the bundles", () => {
     const files = ["packages", "apps"].flatMap((d) => walk(d));
     expect(files.filter((f) => /import (?!type\b|\* as )[^;]*from "zod"/.test(read(f)))).toEqual([]);

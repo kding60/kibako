@@ -102,7 +102,7 @@ describe("CardRenderer", () => {
     expect(screen.queryByText("Prep")).not.toBeInTheDocument();
   });
 
-  it("escapes what a note says in static markup (the public site)", () => {
+  it("escapes what a note says", () => {
     const html = renderToStaticMarkup(
       <Card
         data={{ ...record, data: { ...record.data, title: "<script>alert(1)</script>" } }}

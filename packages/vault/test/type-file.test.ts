@@ -17,6 +17,8 @@ describe("starter types", () => {
       servings_field: "data.servings",
     });
     expect(view.collection.cards?.cover?.photo_field).toBe("data.photo");
+    // The cuisine is written on the cover, so the page doesn't say it again.
+    expect(JSON.stringify(view.detail)).not.toContain("data.cuisine");
   });
 
   it("person puts open promises first, then everyone A to Z", () => {
@@ -117,15 +119,9 @@ describe("the other starter types", () => {
     expect(typeOf(id).view.collection.cards?.body?.some((e) => e.type === "excerpt")).toBe(true);
   });
 
-  it("memory leads with what every assistant is told, and people and memories stay private", () => {
+  it("memory leads with what every assistant is told", () => {
     const { view } = typeOf("memory");
     expect(view.collection.sections?.groups[0]?.title).toBe("Always know");
     expect(view.collection.sections?.rest).toEqual({ title: "When it comes up", layout: "cards" });
-    expect(["memory", "person", "recipe", "article"].map((id) => typeOf(id).private)).toEqual([
-      true,
-      true,
-      false,
-      false,
-    ]);
   });
 });

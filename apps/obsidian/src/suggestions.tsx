@@ -1,5 +1,6 @@
 // Changes assistants want to make to what is already there, each to approve or reject.
 
+import { changeInWords } from "@core/vault";
 import { buttonClass } from "@core/views";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { WaitingSuggestion } from "./store.ts";
@@ -55,6 +56,7 @@ function Item({
       setBusy(false);
     }
   };
+  const shown = change && changeInWords(change, host.store.typeAt(item.note)?.fields);
   const what = change ? "suggests a change" : "suggests deleting this note";
   return (
     <li
@@ -71,13 +73,13 @@ function Item({
             </button>
           </>
         ) : null}
-        <span className="text-muted-foreground text-sm"> {day(item.made)}</span>
+        <span className="text-muted-foreground text-sm"> · {day(item.made)}</span>
       </p>
       {item.why ? <p className="mt-1 text-sm">{item.why}</p> : null}
-      {change ? (
+      {shown ? (
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <Lines label="Now" text={change.before} old />
-          <Lines label="Suggested" text={change.after} />
+          <Lines label="Now" text={shown.before} old />
+          <Lines label="Suggested" text={shown.after} />
         </div>
       ) : null}
       {refused ? (

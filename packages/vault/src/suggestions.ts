@@ -3,6 +3,7 @@
 // it in Obsidian. Approving looks for the same lines again, so an old suggestion never undoes newer work.
 import type { EditResult } from "./note.ts";
 import { slug, splice, splitNote } from "./text.ts";
+import type { FieldDef } from "./type-file.ts";
 import { readProperties } from "./yaml.ts";
 
 export const SUGGESTIONS_FOLDER = "_suggestions";
@@ -138,6 +139,40 @@ export function applyChange(text: string, change: { before: string; after: strin
         "These lines have changed since this was suggested, so it no longer fits. Reject it, or edit the note yourself.",
     };
   return { ok: true, text: splice(text, at, change.before.length, change.after) };
+}
+
+const MARKERS = [/^- \[ \] /, /^- \[[xX]\] /, /^[-*+] (?!\[[ xX]\] )/, /^\d+[.)] /];
+
+/** A property's line in the type's words, e.g. `location: "Bath, UK"` as "Lives in: Bath, UK". */
+function propertyInWords(line: string, fields: readonly FieldDef[]): string | null {
+  const field = fields.find((f) => line.startsWith(`${f.key}:`));
+  const value = field && !line.includes("\n") ? readProperties(line)?.[field.key] : undefined;
+  if (!field || value === undefined || value === null) return null;
+  const words = [value].flat();
+  return words.every((w) => typeof w !== "object") ? `${field.label}: ${words.join(", ")}` : null;
+}
+
+/**
+ * A change as a person reads it: without the list marks and property names that both sides share. When
+ * nothing but those differ, the lines are shown as they are, so no change looks like none.
+ */
+export function changeInWords(
+  { before, after }: { before: string; after: string },
+  fields: readonly FieldDef[] = [],
+): { before: string; after: string } {
+  const [a, b] = [propertyInWords(before, fields), propertyInWords(after, fields)];
+  if (a !== null && b !== null && a !== b && a.split(":")[0] === b.split(":")[0])
+    return { before: a, after: b };
+  const lines = [before, after].flatMap((part) => part.split("\n")).filter((l) => l !== "");
+  const mark = MARKERS.find((m) => lines.every((l) => m.test(l)));
+  if (!mark) return { before, after };
+  const [from, to] = [before, after].map((part) =>
+    part
+      .split("\n")
+      .map((l) => l.replace(mark, ""))
+      .join("\n"),
+  ) as [string, string];
+  return from === to ? { before, after } : { before: from, after: to };
 }
 
 /** Whether the note a deletion is about is still the one the assistant saw. */

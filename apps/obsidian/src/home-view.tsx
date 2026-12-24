@@ -1,4 +1,4 @@
-import { collectHighlights } from "@core/domain/client";
+import { collectHighlights } from "@core/domain";
 import type { ReactNode } from "react";
 import { Home } from "./home.tsx";
 import { KIBAKO_ICON } from "./icon.tsx";

@@ -1,4 +1,4 @@
-// Which file a note means by "[[pie.jpg]]": one answer for the checker, the servers and the public site.
+// Which file a note means by "[[pie.jpg]]": one answer for the checker and the servers.
 
 const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 

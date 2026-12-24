@@ -1,4 +1,4 @@
-import type { Highlight } from "@core/domain/client";
+import type { Highlight } from "@core/domain";
 import {
   buttonClass,
   EmptyState,
@@ -68,7 +68,7 @@ export function Home({
             listClassName="sm:max-lg:grid sm:max-lg:grid-cols-2 sm:max-lg:gap-x-10"
           >
             {highlights.map(({ record, signal }) => (
-              <li key={record.id} className="border-rule border-b">
+              <li key={`${record.id}/${signal.text}`} className="border-rule border-b">
                 <a href={noteHref(record)} className={cn(ROW, "py-3")}>
                   <Mark host={host} record={record} />
                   <span className="flex min-w-0 flex-col gap-0.5">

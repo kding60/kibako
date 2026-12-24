@@ -1,4 +1,4 @@
-import { getField } from "@core/domain/client";
+import { getField } from "@core/domain";
 import { cn } from "cn";
 import { CheckIcon } from "lucide-react";
 import { useState } from "react";
@@ -70,7 +70,9 @@ export function NumberedStepsBlock({ block, data, level }: NumberedStepsBlockPro
                   onClick={() => toggle(i)}
                   className={cn(
                     "-mx-3 grid w-[calc(100%+1.5rem)] grid-cols-[2.5rem_minmax(0,1fr)] gap-4 rounded-lg border border-transparent px-3 py-3 text-left outline-none transition-[background-color,border-color,box-shadow] focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2",
-                    i === current ? "border-border bg-card shadow-(--shadow-card)" : "hover:bg-foreground/4",
+                    i === current
+                      ? "border-foreground/25 bg-card shadow-(--shadow-card)"
+                      : "hover:bg-foreground/4",
                   )}
                 >
                   <span className="sr-only">{`Step ${i + 1}${done.has(i) ? ", done" : ""}: `}</span>

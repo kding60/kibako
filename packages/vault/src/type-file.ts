@@ -6,13 +6,13 @@ import {
   type DetailBlock,
   type FieldDisplay,
   lintView,
+  parseDay,
   resolveViewConfig,
   type SectionsSpec,
   type SignalRule,
   type ViewConfig,
   type ViewElement,
 } from "@core/domain";
-import { parseDay } from "@core/domain/client";
 import { isMap, LineCounter, parseDocument } from "yaml";
 import * as z from "zod";
 import { firstParagraph, labelOf, type Problem, plain, slug, splitNote } from "./text.ts";
@@ -96,8 +96,6 @@ export const typeFileSchema = z.strictObject({
   /** Where new notes go. */
   folder: z.string().trim().min(1),
   icon: z.string().optional(),
-  /** Notes of this type can never be put on the public site. */
-  private: z.boolean().optional(),
   fields: z.record(keySchema, z.union([z.enum(FIELD_KINDS), fieldObject])).default({}),
   sections: z.record(z.string().min(1), z.union([z.enum(SECTION_KINDS), sectionObject])).default({}),
   card: z
@@ -158,7 +156,6 @@ export interface VaultType {
   about: string;
   folder: string;
   icon: string;
-  private: boolean;
   fields: FieldDef[];
   sections: SectionDef[];
   /** What a note's values must be. */
@@ -171,7 +168,7 @@ export type TypeResult = { type: VaultType | null; problems: Problem[] };
 
 const ref = (key: string) => `data.${key}`;
 /** Keys the note format itself uses. */
-const RESERVED = new Set(["title", "kibako", "publish"]);
+const RESERVED = new Set(["title", "kibako"]);
 
 export const isoOrYearly = z
   .string()
@@ -204,12 +201,7 @@ function fieldSchema(f: FieldDef): z.ZodType {
     case "link":
       return z.url({ protocol: /^https?$/, error: "Use a web link starting with http:// or https://" });
     case "image":
-      return z.strictObject({
-        src: z.string(),
-        alt: z.string(),
-        srcSet: z.string().optional(),
-        thumb: z.string().optional(),
-      });
+      return z.strictObject({ src: z.string(), alt: z.string() });
   }
 }
 
@@ -448,7 +440,14 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
       .filter((f) => f.type === "minutes" || f.type === "number")
       .slice(0, 5)
       .map((f) => f.key);
-  const placed = new Set([...badges, ...stats, ...subtitleKeys, ...(image ? [image] : [])]);
+  const placed = new Set([
+    ...badges,
+    ...stats,
+    ...subtitleKeys,
+    ...(image ? [image] : []),
+    // Written on the cover, which opens the page too.
+    ...(coverSpec?.label ? [coverSpec.label] : []),
+  ]);
   if (card.bookmark) placed.add(card.bookmark);
 
   const sideNames = page.side ?? sections.filter((s) => s.type === "checklist").map((s) => s.heading);
@@ -742,7 +741,6 @@ export function parseTypeFile(id: string, text: string): TypeResult {
       about: aboutOf(text),
       folder: file.folder.replace(/^\/+|\/+$/g, ""),
       icon: file.icon ?? "file-text",
-      private: file.private ?? false,
       fields,
       sections,
       schema,

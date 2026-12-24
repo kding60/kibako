@@ -6,7 +6,7 @@ Judgment calls only. Tokens live in `packages/views/css/views.css`; mechanical r
 
 - A recipe box, not an admin console: warm paper and walnut ink, one bay-green accent. No cream-and-terracotta, pills, rounded display face, paper textures, stickers or emoji.
 - Dark mode is the same desk by lamplight (warm umber, cream ink), an equal of light, not a second palette.
-- Inside Obsidian it is a guest: the sidebar, editor and pages share one look, "Use my theme's colours" gives all of it back, and nothing outside Kibako's own panes changes shape.
+- Inside Obsidian it is a guest: the sidebar, editor, tables and pages share one look, "Use my theme's colours" gives all of it back, and nothing outside Kibako's own panes changes shape.
 
 ## Colour has one meaning each
 

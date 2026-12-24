@@ -300,7 +300,7 @@ export function NotePage({
   const { cards } = type.view.collection;
   const suggested: WaitingSuggestion[] = host.store.suggestions.filter((s) => s.note === record.id);
   return (
-    <div className="mx-auto max-w-[70rem] px-4 py-6 sm:px-8 sm:py-8">
+    <div className="mx-auto max-w-[70rem] px-4 py-6 min-[26rem]:px-6 sm:px-8 sm:py-8">
       <Problems problems={note.problems} open={edit} />
       <Suggestions host={host} items={suggested} className="mb-7" />
       <DetailPageRenderer

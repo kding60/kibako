@@ -70,7 +70,7 @@ it("finds the vault from a folder inside it", () => {
   expect(findVault(join(vault, "daily"))).toBe(vault);
 });
 
-it("finds a photo by its name, by its folder and name, or beside the note, as the site and servers do", () => {
+it("finds a photo by its name, by its folder and name, or beside the note, as the servers do", () => {
   write("attachments/pies/Apple.jpg", "");
   for (const photo of [
     "apple.jpg",

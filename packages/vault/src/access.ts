@@ -1,6 +1,6 @@
 // What an assistant that reaches the vault through a server may do to a note on its own. Adding is
-// fine; anything that changes or removes what is there waits as a suggestion for the person, and two
-// choices are theirs alone: what goes on the public site, and what every assistant is told.
+// fine; anything that changes or removes what is there waits as a suggestion for the person, and one
+// choice is theirs alone: what every assistant is told.
 import { sameValue } from "./equal.ts";
 import { noteTypeOf, parseNote } from "./note.ts";
 import { splitNote } from "./text.ts";
@@ -71,10 +71,8 @@ export function isAddition(type: VaultType, before: string, after: string): bool
   );
 }
 
-/** Properties only the person sets: `publish`, and the type's pin checkboxes. */
-export function ownKeys(type: VaultType): string[] {
-  return ["publish", ...type.fields.filter((f) => f.pin).map((f) => f.key)];
-}
+/** Properties only the person sets: the type's pin checkboxes. */
+const ownKeys = (type: VaultType): string[] => type.fields.filter((f) => f.pin).map((f) => f.key);
 
 /** `before` is null for a new note. */
 export function judge(type: VaultType, before: string | null, after: string): Verdict {
@@ -91,7 +89,6 @@ export function judge(type: VaultType, before: string | null, after: string): Ve
       return { kind: "refuse", message: `Only the user sets "${key}", in Obsidian. Leave it as it is.` };
   }
   if (before === null) return { kind: "apply" };
-  if (old.publish === true) return { kind: "suggest", because: "the note is on the public site" };
   if (ownKeys(type).some((key) => old[key] === true))
     return { kind: "suggest", because: "every assistant is told this note" };
   if (!isAddition(type, before, after))

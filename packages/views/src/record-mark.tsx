@@ -49,13 +49,7 @@ export function RecordMark({
       )}
     >
       {face.photo ? (
-        <img
-          src={face.photo.thumb ?? face.photo.src}
-          alt=""
-          decoding="async"
-          loading="lazy"
-          className="size-full object-cover"
-        />
+        <img src={face.photo.src} alt="" decoding="async" loading="lazy" className="size-full object-cover" />
       ) : face.icon ? (
         <CoverIconGlyph icon={face.icon} className={cn("cover-icon opacity-70", s.icon)} />
       ) : null}

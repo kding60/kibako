@@ -1,5 +1,5 @@
 // Pure checklist helpers: item normalization, persisted toggles and recipe scaling math.
-import { isPlainObject } from "@core/domain/client";
+import { isPlainObject } from "@core/domain";
 
 export const SCALE_FACTORS = [0.5, 1, 2, 4] as const;
 export type ScaleFactor = (typeof SCALE_FACTORS)[number];

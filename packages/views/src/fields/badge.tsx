@@ -6,7 +6,7 @@ export function Pill({ children, className }: { children: React.ReactNode; class
   return (
     <span
       className={cn(
-        "inline-block h-[1.375rem] min-w-0 max-w-full truncate rounded-sm bg-secondary px-2 align-middle text-secondary-foreground text-xs leading-[1.375rem] first-letter:uppercase",
+        "inline-block h-[1.375rem] min-w-0 max-w-full truncate rounded-sm bg-foreground/7 px-2 align-middle text-secondary-foreground text-xs leading-[1.375rem] first-letter:uppercase",
         className,
       )}
     >

@@ -25,7 +25,7 @@ Notes whose pin property is on (`always_know: true` in memory) are what the user
 ## Being careful with what is there
 
 - Adding is fine. Before you overwrite, remove or reword something already in a note, or delete, move or rename one, show the user the change and wait for a yes.
-- `publish` (puts a note on the user's public site) and a type's pin property are the user's alone to set. Leave them as they are, and offer to explain them if asked.
+- A type's pin property is the user's alone to set. Leave it as it is, and offer to explain it if asked.
 - Files in `_suggestions/` are changes other assistants proposed. Only the user approves them, in Obsidian. Do not apply, edit or delete them.
 - Write only what the user said or the source says. Leave a field out rather than guess it.
 - Keep properties and sections you do not recognise: they are the user's own.
@@ -82,6 +82,5 @@ Only when the user asks. Copy the shape of an existing `_types/*.md`: a short de
 - Field types: text, number, rating (`max`, 5 unless you say), minutes, checkbox, date (`yearly: true` for a birthday), list, choice (with `options`), link, image. Long form: `{ type: number, label: Calories, unit: kcal, icon: flame, required: true }`.
 - Section types: checklist (`scalable: true` for quantities, with `servings` naming the number field they are for), tasks (`remind: true` to show open ones on the card), steps, list (`style: quote`), log, text (`style: note`). `also: [Directions]` reads other headings as the same section.
 - A checkbox with `pin: true` marks notes every assistant is told about; one per type, ticked by the user.
-- `private: true` at the top level keeps a type's notes off the public site for good. Use it for anything about people, health or money.
 - `card`: `cover` (an image field, or `image`, `tint`, `label` and `icon`), `avatar`, `subtitle`, `excerpt` (a text section to show the start of), `show` (fields, or a `sum` of some), `bookmark`. `page`: `badges`, `stats`, `side`, `side_title`, `side_first`, `mode`. `collection`: `style: cards` or `index`, and `title` for the heading over the index.
 - `advanced` changes the finished card or page directly. Leave it out: it follows Kibako's code, not this guide.

@@ -1,4 +1,5 @@
-import { getField } from "@core/domain/client";
+import { getField } from "@core/domain";
+import { cn } from "cn";
 import { PencilLineIcon } from "lucide-react";
 import { useContext } from "react";
 import { ViewHostContext } from "../host.ts";
@@ -14,7 +15,7 @@ export interface MarkdownBlockProps {
 /**
  * Markdown text. `style: "note"` sets it as the person's own note: a quiet box of the page's own
  * paper, a shade deeper (like "Things to remember"), under a serif italic title with a pencil, so
- * their words read as theirs beside what was gathered for them.
+ * their words read as theirs beside what was gathered for them. Inside that box a rule sets it apart.
  */
 export function MarkdownBlock({ block, data, level }: MarkdownBlockProps) {
   const { Markdown } = useContext(ViewHostContext);
@@ -26,7 +27,10 @@ export function MarkdownBlock({ block, data, level }: MarkdownBlockProps) {
       <section
         aria-label={block.title}
         data-style="note"
-        className="min-w-0 rounded-xl bg-foreground/[0.035] px-5 py-4 sm:px-6"
+        className={cn(
+          "min-w-0",
+          level === 3 ? "border-rule border-t pt-5" : "rounded-xl bg-foreground/[0.035] px-5 py-4 sm:px-6",
+        )}
       >
         {block.title ? (
           <Heading className="mb-2 flex items-center gap-2 font-heading text-[1.1875rem] text-muted-foreground italic">

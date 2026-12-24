@@ -12,11 +12,11 @@
 .workspace-leaf-content[data-type^="kibako-"] .view-content.kibako-pane {
   padding: 0;
 }
-/* The left side is one surface: the switch, the tabs around it, and the rail or Obsidian's folders, search
-   or bookmarks, so switching between them changes only the list. The build takes these colours from the
-   views' tokens. */
-.kibako-paper .workspace-split:is(.mod-left-split, .mod-primary-split),
-.kibako-paper .workspace-ribbon:is(.mod-left, .mod-primary) {
+/* Everything around the pages is one surface: both sides, whichever list is in them, the row of tabs and the
+   status bar. Switching between lists changes only the list. The build takes these colours from the views'
+   tokens. */
+.kibako-paper :is(.workspace-split.mod-sidedock, .workspace-ribbon, .status-bar, .titlebar),
+.kibako-paper .mod-root .workspace-tab-header-container {
   --sidebar-tab-container-background: var(--kibako-rail-surface);
   --background-secondary: var(--kibako-rail-surface);
   --tab-container-background: var(--kibako-rail-surface);
@@ -26,6 +26,14 @@
   --ribbon-background-collapsed: var(--kibako-rail-surface);
   --divider-color: var(--kibako-rail-line);
   --tab-outline-color: var(--kibako-rail-line);
+  --tab-text-color: var(--kibako-rail-muted);
+  --tab-text-color-active: var(--kibako-rail-muted);
+  --tab-text-color-focused: var(--kibako-rail-muted);
+  --tab-text-color-focused-active: var(--kibako-rail-muted);
+  --tab-text-color-focused-active-current: var(--kibako-ink);
+  --status-bar-background: var(--kibako-rail-surface);
+  --status-bar-border-color: var(--kibako-rail-line);
+  --status-bar-text-color: var(--kibako-rail-muted);
   --background-modifier-border: var(--kibako-rail-line);
   --text-normal: var(--kibako-ink);
   --text-muted: var(--kibako-rail-muted);
@@ -51,10 +59,11 @@
   --search-result-background: var(--kibako-rail-current);
   --vault-profile-color: var(--kibako-ink);
 }
-/* Notes in Obsidian's own editor and reading view, on the same paper and in the same type as the pages.
+/* Notes in Obsidian's own editor and reading view, and its tables, on the same paper and in the same type as
+   the pages.
    Obsidian works most of these out on `body`, so the ones built from others are said again here. A text
    font chosen in Obsidian's settings still wins. */
-.kibako-paper .mod-root .workspace-leaf-content[data-type="markdown"] {
+.kibako-paper .mod-root .workspace-leaf-content:is([data-type="markdown"], [data-type="bases"]) {
   --background-primary: var(--kibako-paper);
   --background-primary-alt: var(--kibako-card);
   --background-secondary: var(--kibako-wash);
@@ -83,6 +92,12 @@
   --table-border-color: var(--kibako-edge);
   --table-header-border-color: var(--kibako-edge);
   --table-header-color: var(--kibako-ink);
+  --table-row-background-hover: var(--kibako-wash);
+  --background-modifier-border-focus: var(--kibako-accent);
+  --background-modifier-hover: var(--kibako-wash);
+  --icon-color: var(--kibako-ink-muted);
+  --icon-color-hover: var(--kibako-ink);
+  --icon-color-active: var(--kibako-accent);
   --tag-color: var(--kibako-ink-muted);
   --tag-color-hover: var(--kibako-ink);
   --tag-background: var(--kibako-wash);
@@ -94,6 +109,7 @@
   --metadata-label-text-color: var(--kibako-ink-muted);
   --metadata-label-text-color-hover: var(--kibako-ink);
   --metadata-input-text-color: var(--kibako-ink);
+  --metadata-input-font: var(--font-text-override), var(--kibako-sans);
   --font-text: var(--font-text-override), var(--kibako-sans);
   --h1-font: var(--kibako-serif);
   --h2-font: var(--kibako-serif);
@@ -113,11 +129,77 @@
 .kibako-paper
   .mod-root
   .workspace-tabs:has(
-    > .workspace-tab-container > .workspace-leaf:not([style*="none"]) > [data-type="markdown"]
+    > .workspace-tab-container
+      > .workspace-leaf:not([style*="none"])
+      > :is([data-type="markdown"], [data-type="bases"])
   ) {
   --tab-background-active: var(--kibako-paper);
 }
-.kibako-paper .workspace-split:is(.mod-left-split, .mod-primary-split) .workspace-leaf-content {
+/* A base's table: ruled rows, names set like a card's title, and tags like a page's. Obsidian reads the
+   row height from here when it places the rows. */
+.kibako-paper .mod-root .workspace-leaf-content:is([data-type="markdown"], [data-type="bases"]) {
+  --bases-table-border-color: var(--kibako-rule);
+  --bases-table-column-border-width: 0;
+  --bases-table-row-height: 44px;
+  --bases-table-header-background: var(--kibako-paper);
+  --bases-table-header-color: var(--kibako-ink-muted);
+  --bases-table-header-icon-display: none;
+  --bases-table-group-background: var(--kibako-paper);
+  --bases-table-summary-background: var(--kibako-paper);
+  --bases-table-cell-background-active: var(--kibako-card);
+  --bases-table-cell-radius-active: 6px;
+  --bases-table-cell-radius-focus: 6px;
+  --bases-table-cell-shadow-active: inset 0 0 0 1.5px var(--kibako-accent);
+  --bases-table-cell-shadow-focus: inset 0 0 0 1.5px var(--kibako-accent);
+  --bases-group-heading-property-display: none;
+  --bases-group-heading-value-size: 1.25rem;
+  --bases-group-heading-value-weight: 500;
+}
+.kibako-paper .mod-root .bases-view[data-view-type="table"] {
+  --table-border-color: var(--kibako-rule);
+  font-family: var(--font-text-override), var(--kibako-sans);
+}
+.kibako-paper .mod-root .bases-td[data-property="file.name"] {
+  --link-color: var(--kibako-ink);
+  --link-color-hover: var(--kibako-accent);
+  --link-decoration: none;
+  --link-weight: 500;
+  --bases-table-font-size: 1.0625rem;
+  font-family: var(--kibako-serif);
+}
+.kibako-paper .mod-root .bases-td[data-property="file.name"] .internal-link {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Obsidian drops the fraction of a pixel when it fits a column to its words, which cuts the longest one. */
+.kibako-paper .mod-root .bases-td.is-measuring > .bases-metadata-value {
+  padding-inline-end: 4px;
+}
+.kibako-paper .mod-root .bases-table .bases-group-value {
+  font-family: var(--kibako-serif);
+}
+/* A number's heading stands over its digits. */
+.kibako-paper .mod-root .bases-thead .bases-td:has(.lucide-binary) .bases-table-header {
+  justify-content: flex-end;
+}
+.kibako-paper .mod-root .bases-table-cell .multi-select-pill {
+  --pill-color: var(--kibako-ink);
+  --pill-radius: 6px;
+}
+/* The cross on a tag comes when its cell is being edited. */
+.kibako-paper .mod-root .bases-td:not(:focus-within) .multi-select-pill-remove-button {
+  display: none;
+}
+.kibako-paper .mod-root .bases-td:not(:focus-within) .multi-select-pill-content {
+  margin-inline-end: var(--pill-padding-x);
+}
+.kibako-paper .mod-root .bases-table-cell img {
+  width: 48px;
+  height: 32px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+.kibako-paper .workspace-split.mod-sidedock .workspace-leaf-content {
   font-family: var(--font-interface-override), var(--kibako-sans);
 }
 /* Obsidian's bars above a Kibako view join its page: the tab, the breadcrumb and a base's toolbar. */

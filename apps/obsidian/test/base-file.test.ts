@@ -3,11 +3,38 @@ import { expect, it } from "vitest";
 import { parse } from "yaml";
 import { baseFileText } from "../src/base-file.ts";
 
-it("writes a base that lists the type's notes as cards and as a table", () => {
-  const { type } = parseTypeFile("tea", "```yaml\nname: Teas\nfolder: teas\nfields:\n  origin: text\n```\n");
+function base(fields: string) {
+  const { type } = parseTypeFile("tea", `\`\`\`yaml\nname: Teas\nfolder: teas\nfields:\n${fields}\n\`\`\`\n`);
   if (!type) throw new Error("the type should be usable");
-  expect(parse(baseFileText(type, "kibako-cards"))).toMatchObject({
+  return parse(baseFileText(type, "kibako-cards"));
+}
+
+it("writes a base that lists the type's notes as cards and as a table", () => {
+  const made = base("  origin: text");
+  expect(made).toMatchObject({
     filters: { and: ['kibako == "tea"'] },
-    views: [{ type: "kibako-cards" }, { type: "table", order: ["file.name", "origin"] }],
+    views: [{ type: "kibako-cards" }, { type: "table", order: ["file.name", "note.origin"] }],
   });
+  expect(made.formulas).toBeUndefined();
+});
+
+it("heads the table's columns with the type's words", () => {
+  expect(
+    base('  steep: { type: minutes, label: "Steep: first" }\n  heat: { type: number, unit: °C }').properties,
+  ).toEqual({
+    "file.name": { displayName: "Name" },
+    "note.steep": { displayName: "Steep: first (min)" },
+    "note.heat": { displayName: "Heat (°C)" },
+  });
+});
+
+it("puts the picture first, and links and lists last", () => {
+  const made = base("  tags: list\n  shop: link\n  origin: text\n  tin: image");
+  expect(made.views[1].order).toEqual(["formula.tin", "file.name", "note.origin", "note.shop", "note.tags"]);
+  expect(made.formulas).toEqual({ tin: "if(note.tin, image(note.tin))" });
+});
+
+it("spells out a yearly day, which may have no year", () => {
+  const made = base("  picked: { type: date, yearly: true }\n  bought: date");
+  expect(made.views[1].order).toEqual(["file.name", "formula.picked", "note.bought"]);
 });

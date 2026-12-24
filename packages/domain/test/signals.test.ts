@@ -7,7 +7,6 @@ import {
   groupBySignals,
   latestDate,
   openItems,
-  projectForCollection,
   relativeDays,
   type SignalRule,
   signalRuleSchema,
@@ -351,6 +350,21 @@ describe("groupBySignals and collectHighlights over every record", () => {
     ]);
     const first = collectHighlights([{ rules: [overdue, soon, birthday], records: people }], utc, 1);
     expect(first.map((h) => h.record.id)).toEqual(["p7"]);
+    const both = {
+      id: "both",
+      data: {
+        birthday: "--12-10",
+        follow_ups: [
+          { what: "Late", due: "2026-12-01" },
+          { what: "Soon", due: "2026-12-09" },
+        ],
+      },
+    };
+    const lines = collectHighlights([{ rules: [overdue, soon, birthday], records: [both] }], utc, 6);
+    expect(lines.map((h) => h.signal.text)).toEqual([
+      "Follow up: Late · was due 6 days ago",
+      "Birthday Thursday",
+    ]);
   });
 });
 
@@ -393,34 +407,5 @@ describe("view schema: new rule kinds, checklist due_key, links block, highlight
       viewConfigSchema.safeParse({ ...view, collection: { ...view.collection, highlights: { rules: [] } } })
         .success,
     ).toBe(false);
-  });
-});
-
-describe("projectForCollection", () => {
-  it("keeps only the fields a collection reads; arrays read through item keys keep only those keys", () => {
-    const collection = {
-      cards: {
-        type: "card" as const,
-        header: { title: "data.name" },
-        body: [{ type: "signal" as const, rules: [overdue, lastNoted] }],
-      },
-    };
-    const data = {
-      name: "Sarah",
-      notes: "long private notes",
-      last_contact_date: "2026-11-01",
-      touchpoints: [{ date: "2026-11-20", summary: "Lunch", channel: "in_person" }, "odd"],
-      follow_ups: [{ what: "Send", due: "2026-12-01", done: false, created: "2026-11-20" }],
-    };
-    expect(projectForCollection(data, collection)).toEqual({
-      name: "Sarah",
-      last_contact_date: "2026-11-01",
-      touchpoints: [{ date: "2026-11-20" }, "odd"],
-      follow_ups: [{ what: "Send", due: "2026-12-01", done: false }],
-    });
-    // The projection evaluates exactly like the full record.
-    expect(
-      evaluateSignals([overdue, lastNoted], { data: projectForCollection(data, collection) }, utc),
-    ).toEqual(evaluateSignals([overdue, lastNoted], { data }, utc));
   });
 });

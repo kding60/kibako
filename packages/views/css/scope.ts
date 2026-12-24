@@ -1,4 +1,4 @@
-// The views' stylesheet, made safe to load inside another page (Obsidian, the public site): every
+// The views' stylesheet, made safe to load inside Obsidian: every
 // rule applies only under `.kibako`, cascade layers are flattened (the page's own unlayered rules would
 // otherwise win), and breakpoints follow the pane's width instead of the window's.
 import postcss, { type AtRule, type ChildNode, type Container, type Rule } from "postcss";

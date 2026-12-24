@@ -4,10 +4,6 @@ import { isPlainObject } from "../json.ts";
 export interface PhotoValue {
   src: string;
   alt: string;
-  /** Other sizes of it, as an `<img srcset>`. */
-  srcSet?: string;
-  /** A small one for swatches; without it `src` is used. */
-  thumb?: string;
 }
 
 /** The value as a photo, or undefined when it is not one. */

@@ -17,7 +17,6 @@ name: Memory
 noun: memory
 folder: memory
 icon: brain
-private: true
 
 fields:
   kind: { type: choice, options: [fact, preference, project, decision] }

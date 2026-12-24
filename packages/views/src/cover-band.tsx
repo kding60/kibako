@@ -6,12 +6,8 @@ import { humanize } from "./utils/format.ts";
 import { useImageFailure } from "./utils/use-image-failure.ts";
 
 const VARIANT = {
-  // `sizes` are for the public site (max 74rem wide, padding 1rem, 2rem from sm) and follow the grid in
-  // cards-view: 1 column, 2 from sm, 3 from lg, 4 from xl.
   card: {
     box: "aspect-[3/2]",
-    sizes:
-      "(min-width: 1280px) 268px, (min-width: 1024px) calc(33.33vw - 32px), (min-width: 640px) calc(50vw - 40px), calc(100vw - 32px)",
     label: "bottom-2.5 left-4 text-base",
     // The label's legibility shade: only the label's corner of the cover.
     scrim: "h-[30%]",
@@ -21,8 +17,6 @@ const VARIANT = {
   // The page's slot: across the page on a phone, from md beside the title (detail-page-renderer).
   hero: {
     box: "aspect-[3/2]",
-    sizes:
-      "(min-width: 1280px) 593px, (min-width: 768px) calc(52.4vw - 50px), (min-width: 640px) calc(100vw - 64px), calc(100vw - 32px)",
     label: "bottom-4 left-5 text-[1.1875rem] sm:bottom-5 sm:left-6",
     scrim: "h-20 sm:h-24",
     icon: "w-[17%]",
@@ -69,15 +63,14 @@ export function CoverBand({
         <>
           <img
             src={photo.src}
-            srcSet={photo.srcSet}
-            sizes={photo.srcSet ? v.sizes : undefined}
             alt={face.alt}
             decoding="async"
             loading={variant === "hero" || eager || priority ? "eager" : "lazy"}
             fetchPriority={variant === "hero" || priority ? "high" : undefined}
             ref={image.ref}
             onError={image.onError}
-            className="absolute inset-0 -z-10 size-full object-cover object-center"
+            // A pixel over on every side, or the tint shows as a line when the box ends between two.
+            className="absolute -inset-px -z-10 size-[calc(100%+2px)] max-w-none object-cover object-center"
           />
           {label ? (
             <span

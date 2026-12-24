@@ -5,7 +5,6 @@ import {
   coverIcon,
   coverPhoto,
   lintView,
-  projectForCollection,
   resolveViewConfig,
   viewConfigSchema,
 } from "../src/index.ts";
@@ -107,20 +106,6 @@ describe("cover photo_field and icon", () => {
     expect(coverPhoto(cover, { photo: "pie.jpg" })).toBeUndefined();
     expect(coverPhoto(cover, { photo: { src: "pie.jpg" } })).toBeUndefined();
     expect(coverPhoto({ field: "data.title" }, { photo })).toBeUndefined();
-  });
-
-  it("a collection page keeps the photo and the icon rule fields (projectForCollection)", () => {
-    const type = withCover({
-      field: "data.title",
-      photo_field: "data.photo",
-      icon: { rules: [{ field: "data.notes", any_of: ["x"], icon: "bowl" }], fallback: "dish" },
-    });
-    const projected = projectForCollection(
-      { title: "T", photo, notes: "x", events: [{ date: "2026-12-01" }] },
-      type.view.collection,
-    );
-    expect(projected).toMatchObject({ photo, notes: "x" });
-    expect(projected).not.toHaveProperty("events");
   });
 
   it("advanced settings can drop the photo or the icon (null deletes)", () => {

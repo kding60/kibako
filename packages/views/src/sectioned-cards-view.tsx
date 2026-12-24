@@ -1,5 +1,5 @@
 import type { CardSpec, SectionsSpec } from "@core/domain";
-import { getField, groupBySignals } from "@core/domain/client";
+import { getField, groupBySignals } from "@core/domain";
 import { cn } from "cn";
 import { memo, useId } from "react";
 import { CardRenderer } from "./card-renderer.tsx";

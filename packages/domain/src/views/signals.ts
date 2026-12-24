@@ -450,7 +450,8 @@ export interface Highlight<R extends SignalRecord> {
 }
 
 /**
- * Home's "Coming up" across types: each record's first matching `collection.highlights` rule,
+ * Home's "Coming up" across types: each record's first matching `collection.highlights` rule of each
+ * kind (a promise due on Saturday doesn't hide a birthday on Tuesday),
  * ordered by date (the longest overdue first, then the soonest; undated lines after), at most `limit`.
  */
 export function collectHighlights<R extends SignalRecord>(
@@ -463,11 +464,12 @@ export function collectHighlights<R extends SignalRecord>(
   for (const { rules, records } of sources) {
     if (!rules || rules.length === 0) continue;
     for (const record of records) {
+      const kinds = new Set<string>();
       for (const rule of rules) {
-        const m = match(rule, record, today, zoneOf(clock));
+        const m = kinds.has(rule.when) ? null : match(rule, record, today, zoneOf(clock));
         if (!m) continue;
+        kinds.add(rule.when);
         found.push({ record, signal: signalOf(m), days: m.days, i: found.length });
-        break;
       }
     }
   }

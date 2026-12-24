@@ -1,5 +1,4 @@
-/* Dark is a class on the page around the views: Obsidian's own, or the public site's (set before the first
-   paint from the reader's preference). */
+/* Dark is a class on the page around the views: Obsidian's own. */
 @custom-variant dark (&:where(.theme-dark, .theme-dark *));
 
 /* Fallback faces with the web fonts' proportions, shown until the real files arrive (font-display:
@@ -21,7 +20,7 @@
 }
 
 @theme inline {
-  /* Two self-hosted OFL variable fonts (where they are served from: build.ts). Newsreader (optical sizes) is the notebook voice: titles, headings, and in
+  /* Two self-hosted OFL variable fonts (inside the stylesheet: build.ts). Newsreader (optical sizes) is the notebook voice: titles, headings, and in
      italic the "note in the margin" (leads, cover labels). Source Sans 3 is the working text: UI,
      body, data. System stacks are the fallbacks. */
   --font-sans:

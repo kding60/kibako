@@ -1,5 +1,5 @@
 import type { DetailBlock } from "@core/domain";
-import { getField } from "@core/domain/client";
+import { getField } from "@core/domain";
 import type { PatchFieldFn } from "../types.ts";
 import { normalizeChecklist } from "../utils/checklist.ts";
 import { isPresent, toFiniteNumber, toStringList } from "../utils/format.ts";

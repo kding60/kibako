@@ -1,6 +1,6 @@
 // Date parsing/formatting for the `date` renderer, the timeline and lists of notes. Pure.
 // Calendar dates ("YYYY-MM-DD") are treated as UTC days so they never shift with the viewer's zone.
-import { parseDay, relativeDays } from "@core/domain/client";
+import { parseDay, relativeDays } from "@core/domain";
 
 export type DateStyle = "short" | "medium" | "long" | "relative";
 
@@ -63,11 +63,10 @@ function relative(p: ParsedDate, now: Date): string {
     if (abs < 3600) return rtf.format(Math.round(diffSec / 60), "minute");
     if (abs < DAY_MS / 1000) return rtf.format(Math.round(diffSec / 3600), "hour");
   }
-  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  const day =
-    p.kind === "date"
-      ? p.date.getTime()
-      : Date.UTC(p.date.getUTCFullYear(), p.date.getUTCMonth(), p.date.getUTCDate());
+  // Days turn at the viewer's own midnight, not in Greenwich.
+  const dayOf = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  const today = dayOf(now);
+  const day = p.kind === "date" ? p.date.getTime() : dayOf(p.date);
   const days = Math.round((day - today) / DAY_MS);
   return relativeDays(days);
 }
