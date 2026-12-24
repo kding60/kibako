@@ -1,4 +1,4 @@
-import { getField } from "@core/domain";
+import { getField } from "@core/vault/view";
 import { cn } from "cn";
 import { CheckIcon } from "lucide-react";
 import { useState } from "react";

@@ -1,7 +1,12 @@
 // A type file (`_types/recipe.md`): prose for people and assistants, plus one ```yaml block that says
 // which fields and sections a note of this type has and how its card and page look. The block is turned
 // into a Zod schema that notes are checked against and a ViewConfig that the shared views draw.
+
+import { isMap, LineCounter, parseDocument } from "yaml";
+import * as z from "zod";
+import { firstParagraph, labelOf, type Problem, plain, slug, splitNote } from "./text.ts";
 import {
+  type BrowseSpec,
   type CardSpec,
   COVER_ICONS,
   type DetailBlock,
@@ -13,10 +18,7 @@ import {
   type StripBlock,
   type ViewConfig,
   type ViewElement,
-} from "@core/domain";
-import { isMap, LineCounter, parseDocument } from "yaml";
-import * as z from "zod";
-import { firstParagraph, labelOf, type Problem, plain, slug, splitNote } from "./text.ts";
+} from "./view/index.ts";
 
 /** The vault folder that holds the type files. */
 export const TYPES_FOLDER = "_types";
@@ -65,6 +67,11 @@ const fieldObject = z.strictObject({
    * conversation, and the collection leads with them.
    */
   pin: z.boolean().optional(),
+  /**
+   * A rating of how well the person knows this: they set it from the collection too, notes without one are
+   * new, and the collection offers one by chance.
+   */
+  practice: z.boolean().optional(),
   required: z.boolean().optional(),
 });
 
@@ -93,6 +100,8 @@ export const typeFileSchema = z.strictObject({
   name: labelSchema,
   /** One of them, lowercase, e.g. "recipe". */
   noun: labelSchema.optional(),
+  /** What the collection is listed under, with others that say the same, e.g. "Study". */
+  category: labelSchema.optional(),
   /** Where new notes go. */
   folder: z.string().trim().min(1),
   icon: z.string().optional(),
@@ -129,6 +138,8 @@ export const typeFileSchema = z.strictObject({
       side: z.array(z.string().min(1)).max(20).optional(),
       side_title: labelSchema.optional(),
       side_first: z.boolean().optional(),
+      /** The side as a band above the main column, which then has the whole width. */
+      side_top: z.boolean().optional(),
       /** Name of the big-text mode for pages with steps, e.g. "Cooking mode". */
       mode: z.string().trim().min(1).max(40).optional(),
     })
@@ -138,6 +149,10 @@ export const typeFileSchema = z.strictObject({
       style: z.enum(["cards", "index"]).default("cards"),
       /** index: the heading over the A to Z list, e.g. "Everyone". */
       title: labelSchema.optional(),
+      /** Fields to narrow the collection by. */
+      filter: z.array(keySchema).max(4).optional(),
+      /** Fields to order it by, besides the title; it opens in the order of the first. */
+      sort: z.array(keySchema).max(5).optional(),
     })
     .default({ style: "cards" }),
 });
@@ -150,6 +165,8 @@ export interface VaultType {
   id: string;
   name: string;
   noun: string;
+  /** What the collection is listed under; null when it stands on its own. */
+  category: string | null;
   /** The first sentence under the file's heading: what these notes are, in the person's words. */
   about: string;
   folder: string;
@@ -335,6 +352,13 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
   const byKey = new Map(fields.map((f) => [f.key, f]));
   const { card, page, collection } = file;
   const signals = signalRules(fields, sections);
+  const known = fields.find((f) => f.practice);
+  const practice = known && {
+    type: "practice" as const,
+    field: ref(known.key),
+    label: known.label,
+    max: known.max ?? 5,
+  };
 
   const image = fields.find((f) => f.type === "image")?.key;
   const coverSpec =
@@ -374,7 +398,7 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
       continue;
     }
     const f = byKey.get(item);
-    if (!f) continue;
+    if (!f || f === known) continue;
     if (f.type === "list") {
       badgeLists.push({ type: "badge_list", field: ref(f.key), max: 3 });
       continue;
@@ -416,18 +440,20 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
       ...(facts.length > 0 ? [{ type: "facts", items: facts } as const] : []),
       ...(card.excerpt ? [{ type: "excerpt", field: ref(slug(card.excerpt)) } as const] : []),
       ...badgeLists,
+      ...(practice ? [practice] : []),
       ...(signals.all.length > 0 ? [{ type: "signal", rules: signals.all } as const] : []),
     ],
   };
 
   // ---- Page: everything the type names is placed somewhere, so nothing a note holds is hidden. ----
   const badges = page.badges ?? fields.filter((f) => f.key === "tags" && f.type === "list").map((f) => f.key);
-  const stats =
+  const stats = (
     page.stats ??
     fields
       .filter((f) => f.type === "minutes" || f.type === "number")
       .slice(0, 5)
-      .map((f) => f.key);
+      .map((f) => f.key)
+  ).filter((key) => key !== known?.key);
   const placed = new Set([
     ...badges,
     ...stats,
@@ -437,6 +463,7 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
     ...(coverSpec?.label ? [coverSpec.label] : []),
   ]);
   if (card.bookmark) placed.add(card.bookmark);
+  if (known) placed.add(known.key);
 
   const sideNames = page.side ?? sections.filter((s) => s.type === "checklist").map((s) => s.heading);
   const side: DetailBlock[] = [];
@@ -459,12 +486,13 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
     if (section) {
       sideSections.add(section.key);
       side.push(sectionBlock(section));
-    } else if (field) addField(field, side);
+    } else if (field && field !== known) addField(field, side);
   }
   for (const s of sections) if (!sideSections.has(s.key)) main.push(sectionBlock(s));
   for (const f of fields) if (!placed.has(f.key) && f.type !== "image") addField(f, side);
 
   const strip: StripBlock[] = [
+    ...(practice ? [practice] : []),
     ...(stats.length > 0
       ? [
           {
@@ -509,9 +537,31 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
         }
       : undefined;
 
+  const ordered = (f: FieldDef) => (f.options ? { order: f.options } : {});
+  const named = (keys: string[] | undefined) => (keys ?? []).flatMap((key) => byKey.get(key) ?? []);
+  const browse: BrowseSpec | undefined =
+    known || collection.filter || collection.sort
+      ? {
+          ...(known ? { practice: { field: ref(known.key), label: known.label } } : {}),
+          filters: named(collection.filter).map((f) => ({
+            field: ref(f.key),
+            label: f.label,
+            ...ordered(f),
+            ...(f.type === "checkbox" ? { ticked: true as const } : {}),
+          })),
+          sorts: named(collection.sort).map((f) => ({
+            field: ref(f.key),
+            label: f.label,
+            by: f.type === "text" || f.type === "choice" ? "value" : "number",
+            ...ordered(f),
+          })),
+        }
+      : undefined;
+
   return {
     collection: {
       cards,
+      ...(browse ? { browse } : {}),
       // Groups need at least one rule; a type with nothing to remind about is a plain A to Z list.
       ...(sectionsSpec?.groups[0]?.rules.length ? { sections: sectionsSpec } : {}),
       ...(signals.soon.length > 0 ? { highlights: { rules: signals.soon } } : {}),
@@ -526,6 +576,7 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
       main: twoColumn ? main : [...main, ...side],
       ...(twoColumn ? { sidebar: side } : {}),
       ...(twoColumn && page.side_first ? { sidebar_position: "start" as const } : {}),
+      ...(twoColumn && page.side_top ? { sidebar_position: "top" as const } : {}),
       ...(twoColumn && page.side_title ? { sidebar_title: page.side_title } : {}),
       ...(page.mode ? { follow_along: { label: page.mode } } : {}),
     },
@@ -575,6 +626,12 @@ function referenceProblems(
       out.push({ path: ["page", "side"], message: `"${name}" is not a field or a section of this type` });
     }
   }
+  for (const key of file.collection.filter ?? [])
+    need(key, ["collection", "filter"], ["text", "choice", "list", "checkbox"]);
+  for (const key of file.collection.sort ?? [])
+    need(key, ["collection", "sort"], ["text", "choice", "number", "rating", "minutes"]);
+  if (page.side_first && page.side_top)
+    out.push({ path: ["page", "side_top"], message: "Choose one of side_first and side_top" });
   if (page.mode && !sections.some((s) => s.type === "steps")) {
     out.push({ path: ["page", "mode"], message: "A mode needs a section of type steps" });
   }
@@ -592,6 +649,9 @@ function referenceProblems(
     if (f.type === "choice" && !f.options) out.push({ path, message: "A choice needs options" });
     if (f.type !== "choice" && f.options) out.push({ path, message: "options is for choices" });
     if (f.yearly && f.type !== "date") out.push({ path, message: "yearly is for dates" });
+    if (f.practice && f.type !== "rating") out.push({ path, message: "practice is for ratings" });
+    if (f.practice && fields.find((other) => other.practice) !== f)
+      out.push({ path, message: "Only one rating can have practice" });
     if (f.pin && f.type !== "checkbox") out.push({ path, message: "pin is for checkboxes" });
     if (RESERVED.has(f.key)) out.push({ path, message: `"${f.key}" is reserved; choose another name` });
   }
@@ -702,6 +762,7 @@ export function parseTypeFile(id: string, text: string): TypeResult {
       id,
       name: file.name,
       noun: file.noun ?? id.replace(/_/g, " "),
+      category: file.category ?? null,
       about: aboutOf(text),
       folder: file.folder.replace(/^\/+|\/+$/g, ""),
       icon: file.icon ?? "file-text",

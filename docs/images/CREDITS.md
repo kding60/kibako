@@ -1,6 +1,6 @@
 # Photo credits
 
-The food photos in these screenshots come from Wikimedia Commons. Each was cropped and resized. On cards and pages Kibako draws a dark shade and the name of the cuisine over the lower part of the photo; nothing else was changed.
+The food photos in these screenshots, and in `tooling/pictures/demo/attachments`, come from Wikimedia Commons. Each was cropped and resized. On cards and pages Kibako draws a dark shade and the name of the cuisine over the lower part of the photo; nothing else was changed.
 
 The people and the notes are made up. The titles of books, films, shows, games and articles are real, and so are the names of who made them.
 
@@ -11,7 +11,7 @@ The people and the notes are made up. The titles of books, films, shows, games a
 | Pad thai | `hero`, `markdown`, `home` | Chainwit. | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [Commons](https://commons.wikimedia.org/wiki/File:Ang_Thong_(2024)_-_%22ancient%22_pad_thai_%E0%B8%9C%E0%B8%B1%E0%B8%94%E0%B9%84%E0%B8%97%E0%B8%A2%E0%B9%82%E0%B8%9A%E0%B8%A3%E0%B8%B2%E0%B8%93.jpg) |
 | Mushroom and leek risotto | `hero`, `recipe`, `home` | spurekar | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) | [Commons](https://commons.wikimedia.org/wiki/File:Mushroom_and_Leek_Risotto_(49535206656).jpg) |
 | Shakshuka | `hero`, `home` | Joe Mahoney | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) | [Commons](https://commons.wikimedia.org/wiki/File:Shakshuka1.jpg) |
-| Banana blueberry pancakes | `hero`, `home` | Andy Li | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Commons](https://commons.wikimedia.org/wiki/File:American_Pancakes_with_banana_and_blueberries_-_Jonny%27s_Goring_Bar_%26_Kitchen_2026-01-29.jpg) |
+| Banana blueberry pancakes | `hero` | Andy Li | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Commons](https://commons.wikimedia.org/wiki/File:American_Pancakes_with_banana_and_blueberries_-_Jonny%27s_Goring_Bar_%26_Kitchen_2026-01-29.jpg) |
 | Pork katsu curry | `hero` | Ocdp | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Commons](https://commons.wikimedia.org/wiki/File:Katsu-curry_002.jpg) |
 | Beef pho | `hero` | Andy Li | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Commons](https://commons.wikimedia.org/wiki/File:Beef_Pho_(M)_-_Milk_No_Sugar.jpg) |
 | Beef ragù | `hero` | wordridden | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) | [Commons](https://commons.wikimedia.org/wiki/File:Tagliatelle_rag%C3%B9_bolognese_01.jpg) |

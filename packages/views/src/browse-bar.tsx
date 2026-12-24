@@ -1,0 +1,171 @@
+import { type BrowseSpec, type BrowseState, choicesOf, countSeen, isNarrowed } from "@core/vault/view";
+import { cn } from "cn";
+import { ChevronDownIcon, ShuffleIcon } from "lucide-react";
+import { useRef } from "react";
+import { buttonClass } from "./chrome/button.ts";
+import type { ViewRecord } from "./types.ts";
+import { humanize } from "./utils/format.ts";
+
+export interface BrowseBarProps {
+  spec: BrowseSpec;
+  state: BrowseState;
+  onChange: (state: BrowseState) => void;
+  /** Every record of the collection, chosen or not. */
+  records: readonly ViewRecord[];
+  /** How many are left. */
+  shown: number;
+  /** Opens one of those by chance. */
+  onPick?: () => void;
+}
+
+/** Above a collection: what to show, in which order, and one by chance. */
+export function BrowseBar({ spec, state, onChange, records, shown, onPick }: BrowseBarProps) {
+  const bar = useRef<HTMLDivElement>(null);
+  const filterBy = (field: string, value: string | null) => {
+    const { [field]: _, ...others } = state.filters;
+    onChange({ ...state, filters: value === null ? others : { ...others, [field]: value } });
+  };
+  const filters = spec.filters
+    .map((filter) => ({ ...filter, choices: choicesOf(records, spec, state, filter) }))
+    .filter((f) => f.choices.length > 0);
+  const seen = countSeen(records, spec, state);
+  return (
+    <div
+      ref={bar}
+      tabIndex={-1}
+      className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm outline-none"
+    >
+      {/* Words on a line, not boxes: what is chosen is the only thing that stands out. */}
+      <div className="-ml-2 flex flex-wrap items-center gap-x-1 gap-y-1">
+        {spec.practice ? (
+          <Menu
+            label={spec.practice.label}
+            value={state.seen === "all" ? "" : state.seen}
+            onChange={(value) =>
+              onChange({ ...state, seen: value === "new" || value === "seen" ? value : "all" })
+            }
+            options={[
+              { value: "new", name: "Not seen yet", count: seen.new },
+              { value: "seen", name: "Seen before", count: seen.seen },
+            ]}
+          />
+        ) : null}
+        {filters.map(({ field, label, ticked, choices }) =>
+          ticked ? (
+            <button
+              key={field}
+              type="button"
+              aria-pressed={state.filters[field] !== undefined}
+              onClick={() => filterBy(field, state.filters[field] === undefined ? "true" : null)}
+              className={cn(
+                QUIET,
+                "outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                state.filters[field] !== undefined && CHOSEN,
+              )}
+            >
+              {label}{" "}
+              <span className="tabular font-normal text-muted-foreground text-xs">{choices[0]?.count}</span>
+            </button>
+          ) : (
+            <Menu
+              key={field}
+              label={label}
+              value={state.filters[field] ?? ""}
+              onChange={(value) => filterBy(field, value === "" ? null : value)}
+              options={choices.map(({ value, count }) => ({ value, name: capital(humanize(value)), count }))}
+            />
+          ),
+        )}
+      </div>
+      {isNarrowed(state) ? (
+        <span className="flex items-center gap-3 text-muted-foreground">
+          <span role="status" className="tabular">
+            {shown} of {records.length}
+          </span>
+          <button
+            type="button"
+            className="link rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => {
+              onChange({ ...state, seen: "all", filters: {} });
+              // This button is about to go.
+              bar.current?.focus();
+            }}
+          >
+            Show all
+          </button>
+        </span>
+      ) : null}
+      <div className="-ml-2 flex flex-wrap items-center gap-x-3 gap-y-1 sm:ml-auto">
+        {spec.sorts.length > 0 ? (
+          <Menu
+            label="Sort by"
+            order
+            value={state.sort}
+            onChange={(sort) => onChange({ ...state, sort })}
+            options={[
+              ...spec.sorts.map(({ field, label }) => ({ value: field, name: label })),
+              { value: "", name: "Name" },
+            ]}
+          />
+        ) : null}
+        {spec.practice && onPick ? (
+          <button type="button" className={buttonClass.primary} disabled={shown === 0} onClick={onPick}>
+            <ShuffleIcon aria-hidden />
+            Pick one at random
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+const QUIET =
+  "relative inline-flex h-10 items-center gap-1.5 rounded-md px-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:h-8";
+const CHOSEN = "bg-foreground/8 font-semibold text-foreground";
+
+const capital = (text: string) => text.charAt(0).toLocaleUpperCase("en-US") + text.slice(1);
+
+/** The menu's name until something is chosen in it, then the choice. The browser's own menu lies over it. */
+function Menu({
+  label,
+  order = false,
+  value,
+  onChange,
+  options,
+}: {
+  label: string;
+  /** An order always has a value, and is never "All". */
+  order?: boolean;
+  value: string;
+  onChange: (value: string) => void;
+  options: { value: string; name: string; count?: number }[];
+}) {
+  const chosen = options.find((o) => o.value === value)?.name;
+  return (
+    <span
+      className={cn(
+        QUIET,
+        "max-w-full has-[select:focus-visible]:ring-2 has-[select:focus-visible]:ring-ring",
+        !order && chosen !== undefined && CHOSEN,
+      )}
+    >
+      <span aria-hidden className="truncate">
+        {order ? `${label} ${chosen?.toLowerCase() ?? ""}` : (chosen ?? label)}
+      </span>
+      <ChevronDownIcon aria-hidden className="size-3.5 shrink-0 opacity-70" />
+      <select
+        aria-label={label}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="absolute inset-0 size-full cursor-pointer appearance-none opacity-0"
+      >
+        {order ? null : <option value="">All</option>}
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.count === undefined ? o.name : `${o.name} (${o.count})`}
+          </option>
+        ))}
+      </select>
+    </span>
+  );
+}

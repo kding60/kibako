@@ -1,4 +1,4 @@
-import { getField } from "@core/domain";
+import { getField } from "@core/vault/view";
 import { BlockFrame } from "./block-frame.tsx";
 
 export interface ListBlockProps {
@@ -22,6 +22,8 @@ export function ListBlock({ block, data, level }: ListBlockProps) {
   const items = listItems(getField(data, block.field));
   if (items.length === 0) return null;
   const quote = block.style === "quote";
+  // Beside the note it is as quiet as the other blocks there.
+  const size = level === 3 ? "text-sm leading-6" : "text-base leading-7";
   return (
     <BlockFrame level={level} title={block.title}>
       {/* text-base on the list itself: its 62ch is measured in the items' font, like the markdown block. */}
@@ -35,7 +37,7 @@ export function ListBlock({ block, data, level }: ListBlockProps) {
               </figure>
             ) : (
               <div>
-                <p className="text-base leading-7">{item}</p>
+                <p className={size}>{item}</p>
               </div>
             )}
           </li>

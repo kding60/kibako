@@ -1,12 +1,12 @@
-import type { ViewElement } from "@core/domain";
-import { firstSignal, getField } from "@core/domain";
+import type { ViewElement } from "@core/vault/view";
+import { firstSignal, getField } from "@core/vault/view";
 import { cn } from "cn";
-import { useContext, useState } from "react";
 import { BadgeField } from "./fields/badge.tsx";
 import { FieldRenderer } from "./fields/field-renderer.tsx";
-import { ViewHostContext } from "./host.ts";
+import { PracticeStars } from "./fields/practice.tsx";
 import { LineIcon, ViewIcon } from "./icons.tsx";
 import type { ViewActions, ViewRecord } from "./types.ts";
+import { usePress } from "./use-press.ts";
 import { factValue, initialsOf, tintStyle } from "./utils/card.ts";
 import { formatNumber, humanize, scalarText, toFiniteNumber } from "./utils/format.ts";
 
@@ -32,19 +32,12 @@ function Toggle({
   record: ViewRecord;
   actions: ViewActions;
 }) {
-  const { notify } = useContext(ViewHostContext);
-  // What a press makes of it, shown until the note itself changes.
-  const [optimistic, setOptimistic] = useState<{ from: ViewRecord; on: boolean } | null>(null);
-  const saved = getField(record.data, element.field) === true;
-  const pressed = optimistic?.from === record ? optimistic.on : saved;
   const { patchField } = actions;
-  const onClick = async () => {
-    setOptimistic({ from: record, on: !pressed });
-    const result = await patchField?.(record, element.field, !pressed);
-    if (result?.ok !== false) return;
-    setOptimistic(null);
-    notify(result.message);
-  };
+  const [pressed, press] = usePress(
+    record,
+    getField(record.data, element.field) === true,
+    patchField && ((on) => patchField(record, element.field, on)),
+  );
   return (
     <button
       type="button"
@@ -52,7 +45,7 @@ function Toggle({
       aria-pressed={pressed}
       disabled={!patchField}
       title={element.label}
-      onClick={() => void onClick()}
+      onClick={() => press(!pressed)}
     >
       <ViewIcon name={element.icon} filled={pressed} />
       <span className="sr-only">{element.label}</span>
@@ -175,7 +168,17 @@ function Excerpt({
 
 /** One card element. */
 export function ElementRenderer({ element, record, actions, now, timeZone }: ElementProps) {
+  const { patchField } = actions;
   switch (element.type) {
+    case "practice":
+      return (
+        <PracticeStars
+          spec={element}
+          data={record.data}
+          save={patchField && ((value) => patchField(record, element.field, value))}
+          className="-ml-0.5 w-fit"
+        />
+      );
     case "badge_list":
       return <BadgeField value={getField(record.data, element.field)} max={element.max} />;
     case "excerpt":

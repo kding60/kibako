@@ -280,6 +280,10 @@
   .prose-note {
     overflow-wrap: anywhere;
   }
+  /* Words keep to a readable line; code and tables take the width there is. */
+  .prose-measure > :not(pre, table, :has(pre, table)) {
+    max-width: 62ch;
+  }
   .prose-note > * + * {
     margin-top: 0.625em;
   }

@@ -3,6 +3,11 @@
   container: kibako / inline-size;
   min-height: 100%;
 }
+/* Code in a note's page, on the page's own paper. */
+.kibako-pane {
+  --code-background: var(--kibako-card);
+  --code-normal: var(--kibako-ink);
+}
 /* A base in its own tab: the page colour reaches the bottom, however few cards there are. */
 .workspace-leaf-content[data-type="bases"] .bases-view:has(> .kibako-pane) {
   display: grid;
@@ -258,6 +263,11 @@
 /* Obsidian gives links their own weight. */
 .kibako a {
   font-weight: inherit;
+}
+
+/* The reset above takes away the room Obsidian leaves for its outward arrow. */
+.kibako a.external-link {
+  padding-inline-end: 1.1em;
 }
 /* Obsidian pops up every aria-label on hover: useful on a button, noise on a whole section. */
 .kibako {

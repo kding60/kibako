@@ -25,7 +25,6 @@ describe("network", () => {
 
   it("only the hosted server listens, and only its GitHub store asks: notes never leave otherwise", () => {
     const files = [
-      ...walk("packages/domain/src"),
       ...walk("packages/vault/src"),
       ...walk("packages/vault/cli"),
       ...walk("packages/views/src"),

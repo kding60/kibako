@@ -19,22 +19,26 @@ This builds and copies three things, and prints each one:
 | --- | --- |
 | `.obsidian/plugins/kibako` | The plugin |
 | `.claude/skills/kibako` | Instructions for AI assistants, the checker, and a server for desktop apps |
-| `_types/` | Starter types (recipe, person, article, shelf, memory). A type that is already there is never overwritten |
+| `_types/` | Starter types (recipe, person, article, shelf, memory, and problem, pattern and topic for studying). A type that is already there is never overwritten |
 
 Then turn on Kibako in Settings → Community plugins. Run the same command again to update. Needs Obsidian 1.10.2 or later.
 
 ## Home and the sidebar
 
-**Home** shows suggestions waiting for you, promises and birthdays coming up, and the notes that changed last. Open it from the box icon in the ribbon. It opens by itself when no other tab is open, or every time with "Start at Home" in Kibako's settings.
+**Home** shows suggestions waiting for you, promises, reviews and birthdays coming up, and the notes that changed last. Open it from the box icon in the ribbon. It opens by itself when no other tab is open, or every time with "Start at Home" in Kibako's settings.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/home-dark.webp">
-  <img src="images/home.webp" alt="Home: two changes waiting for review, the collections, recently changed notes, and promises and birthdays coming up.">
+  <img src="images/home.webp" alt="Home: two changes waiting for review, the collections with those for Study under their own heading, recently changed notes, and promises, reviews and birthdays coming up.">
 </picture>
 
-The left sidebar has a **Kibako | Folders** switch at the top. Kibako lists Home, Suggestions and every type with its count; the plus beside a type starts a new note. Folders is Obsidian's own file list. "Kibako: Switch sidebar between Kibako and folders" does the same from the command palette, and can have a hotkey.
+The left sidebar has a **Kibako | Folders** switch at the top. Kibako lists Home, Suggestions and every type with its count; the plus beside a type starts a new note. Folders is Obsidian's own file list. "Kibako: Switch sidebar between Kibako and folders" does the same from the command palette, and can have a hotkey. Turning the plugin on in Obsidian's settings opens both the sidebar and Home, so turning it off and on brings them back if you have closed them.
 
-Home and the sidebar are built from your types, so a new file in `_types/` appears there by itself. The line under a collection's title is the first sentence of its type file.
+Collections that belong together can share a category: put `category: Study` in each of their type files, and the sidebar lists them under **Study** instead of under Collections. The heading opens a page with those collections, what is coming up in them and what changed last. Only the listing changes; the notes stay in their folders.
+
+Home and the sidebar are built from your types, so a new file in `_types/` appears there by itself. The first sentence of a type file says what the collection is for, on its category's page and while the collection is still empty.
+
+The path in the bar above a note or a collection stays in Kibako too: in `study / problems`, **problems** opens Problems and **study** opens the Study page. A folder Kibako has no page for is shown in Obsidian's file list, and so is every folder while the sidebar is on Folders.
 
 A collection opens as cards. The menu at its top left ("Cards") switches to **Table**, Obsidian's own table, where you can sort, group and edit values in place. Its headings and columns are set when the collection is first opened and are yours to change after that; delete the `.base` file to get the starting table back.
 
@@ -42,6 +46,12 @@ A collection opens as cards. The menu at its top left ("Cards") switches to **Ta
   <source media="(prefers-color-scheme: dark)" srcset="images/table-dark.webp">
   <img src="images/table.webp" alt="The recipes as an Obsidian table with small photos, cuisine, servings, times, calories and tags.">
 </picture>
+
+A type can put a line above its cards: menus to show only some of the notes, and one for the order. A menu says what you chose in it, and **Show all** clears them. What you choose stays until you close Obsidian.
+
+A type with a bookmark, such as "bookmarked" for recipes or "important" for things to learn, has it on every card and row and at the top of the page. Click it to set it.
+
+For something you practise, such as problems or flash cards, a type can have a rating of how well you know it. The stars are on every row and at the top of the page: click one to set it, click it again to take it away. The first menu has **Not seen yet** for the notes without a rating and **Seen before** for the rest, and **Pick one at random** opens one of those shown. **Pick another** on its page goes on from there.
 
 The sidebars, the row of tabs and the status bar share one colour, and tables and notes in the editor have the same paper, ink and type as the pages. "Use my theme's colours" in Kibako's settings turns all of it off and keeps your Obsidian theme.
 
@@ -70,7 +80,9 @@ servings: 2
 1. Soak the noodles.
 ```
 
-Kibako notes open as pages; the pencil switches to markdown. Ticking a task or a bookmark changes that one line of the file. Everything else is edited as markdown. Ticking ingredients and cooking steps is only for the moment and is not saved.
+Kibako notes open as pages; the pencil switches to markdown. Ticking a task or a bookmark, or setting a practice rating, changes that one line of the file. Everything else is edited as markdown. Ticking ingredients and cooking steps is only for the moment and is not saved.
+
+**Linked from**, at the bottom of a page, lists the notes that link to it, ordinary ones included, with the words around each link. A `[[Priya Raman]]` in a recipe or a journal entry is enough; there is nothing to write on Priya's own note. Notes in your templates folder and in the folders you hide are left out.
 
 ## Types
 
@@ -129,5 +141,5 @@ Each write is one commit. Obsidian has to pull to show it and push for the assis
 ## Code
 
 - `packages/vault` turns text into records and holds every rule about what an assistant may write. It has no file or Obsidian access (its `cli/` reads the disk).
-- `packages/views` draws records as cards and pages, for the plugin. `packages/domain` says what a view may contain.
+- `packages/views` draws records as cards and pages, for the plugin. What a view may contain is in `packages/vault/src/view`, the only part of the vault they use.
 - `apps/obsidian` is the plugin, `apps/vault-server` the two assistant servers.

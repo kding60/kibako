@@ -1,6 +1,6 @@
 // Date parsing/formatting for the `date` renderer, the timeline and lists of notes. Pure.
 // Calendar dates ("YYYY-MM-DD") are treated as UTC days so they never shift with the viewer's zone.
-import { parseDay, relativeDays } from "@core/domain";
+import { parseDay, relativeDays } from "@core/vault/view";
 
 export type DateStyle = "medium" | "long" | "relative";
 

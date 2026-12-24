@@ -1,4 +1,4 @@
-import type { CoverIcon } from "@core/domain";
+import type { CoverIcon } from "@core/vault/view";
 import {
   BowlChopsticksIcon,
   CakeSliceIcon,
@@ -37,7 +37,7 @@ function WrapIcon({ className, ...rest }: LucideProps) {
   );
 }
 
-// One icon per kind of dish (the closed set in @core/domain). All line icons in the
+// One icon per kind of dish (the closed set in @core/vault/view). All line icons in the
 // same stroke; the type picks one, "dish" is the generic fallback.
 const COVER_ICONS: Record<CoverIcon, ComponentType<LucideProps>> = {
   noodles: BowlChopsticksIcon,

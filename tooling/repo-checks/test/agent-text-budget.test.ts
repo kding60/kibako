@@ -9,6 +9,7 @@ import { ROOT, trackedFiles } from "../src/files.ts";
 const BUDGET: Record<string, number> = {
   "CLAUDE.md": 3200,
   "DESIGN.md": 4000,
+  ".claude/skills/pictures/SKILL.md": 1700,
 };
 
 /** Files that coding agents load or are pointed at as instructions. Case-insensitive. */

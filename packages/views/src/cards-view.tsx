@@ -1,4 +1,4 @@
-import type { CardSpec } from "@core/domain";
+import type { CardSpec } from "@core/vault/view";
 import { CardRenderer } from "./card-renderer.tsx";
 import type { CollectionProps } from "./types.ts";
 

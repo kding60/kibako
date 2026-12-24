@@ -1,5 +1,5 @@
-import type { DetailBlock, SignalClock, StripBlock } from "@core/domain";
-import { evaluateSignalStrip, getField } from "@core/domain";
+import type { DetailBlock, SignalClock, StripBlock } from "@core/vault/view";
+import { evaluateSignalStrip, getField } from "@core/vault/view";
 import type { PatchFieldFn } from "../types.ts";
 import { normalizeChecklist } from "../utils/checklist.ts";
 import { isPresent, toFiniteNumber, toStringList } from "../utils/format.ts";
@@ -41,6 +41,8 @@ export function stripHasContent(
   data: Record<string, unknown>,
   clock: SignalClock,
 ): boolean {
+  // Always: a note without a rating is one to rate.
+  if (block.type === "practice") return true;
   return block.type === "stat_row"
     ? block.stats.some((s) => toFiniteNumber(getField(data, s.field)) !== undefined)
     : evaluateSignalStrip(block.rules, { data }, clock).length > 0;

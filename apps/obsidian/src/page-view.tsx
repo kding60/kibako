@@ -1,14 +1,17 @@
 import { FileView, type TFile, type WorkspaceLeaf } from "obsidian";
 import { createRoot, type Root as ReactRoot } from "react-dom/client";
+import { LinkedFrom } from "./linked-from.tsx";
 import { Redraw } from "./redraw.ts";
 import { BrokenType, type Host, NotePage, Root } from "./ui.tsx";
 
 export const PAGE_VIEW = "kibako-page";
+const LINKED_SHOWN = 10;
 
 /** A note's page in place of its markdown. The file stays the same, so backlinks and history work. */
 export class PageView extends FileView {
   private root: ReactRoot | null = null;
   redraw = new Redraw();
+  private linkedShown = LINKED_SHOWN;
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -47,6 +50,7 @@ export class PageView extends FileView {
     // Another note: whatever this pane showed before is no reason to wait.
     this.redraw.stop();
     this.redraw = new Redraw();
+    this.linkedShown = LINKED_SHOWN;
     await this.refresh();
   }
 
@@ -55,13 +59,21 @@ export class PageView extends FileView {
     if (this.file) this.host().openMarkdown(this.leaf, this.file.path, line);
   }
 
+  private showAllLinked(): void {
+    this.linkedShown = Number.POSITIVE_INFINITY;
+    void this.refresh();
+  }
+
   async refresh(): Promise<void> {
     const file = this.file;
     if (!file) return;
     const host = this.host();
     const newest = host.store.ready ? this.redraw.start(this.contentEl) : null;
     if (!newest) return;
-    const note = await host.store.read(file);
+    const [note, linked] = await Promise.all([
+      host.store.read(file),
+      host.store.linkedTo(file, this.linkedShown),
+    ]);
     // Another note may have been opened here while this one was read.
     if (!newest() || this.file !== file || !this.root) return;
     // No longer of any type. The person may be working in another pane, so this one stays where it is.
@@ -71,7 +83,9 @@ export class PageView extends FileView {
         {note.type === null ? (
           <BrokenType typeId={note.typeId} problems={note.problems} />
         ) : (
-          <NotePage key={file.path} host={host} note={note} edit={(line) => this.edit(line)} />
+          <NotePage key={file.path} host={host} note={note} edit={(line) => this.edit(line)}>
+            <LinkedFrom host={host} {...linked} showAll={() => this.showAllLinked()} />
+          </NotePage>
         )}
       </Root>,
     );

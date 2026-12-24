@@ -1,4 +1,4 @@
-import type { FieldDisplay } from "@core/domain";
+import type { FieldDisplay } from "@core/vault/view";
 
 export interface FieldProps {
   value: unknown;

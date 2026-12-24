@@ -48,7 +48,40 @@ function vaultOf(texts: Map<string, string>) {
     texts.delete(file.path);
     files.delete(file.path);
   });
-  const metadataCache = { getFileCache: () => null, getFirstLinkpathDest: () => null };
+  // Obsidian's index, for `[[links]]` in the text and `key: "[[links]]"` in the properties.
+  const find = (link: string) => [...files.values()].find((f) => f.basename === link) ?? null;
+  const metadataCache = {
+    getFirstLinkpathDest: find,
+    getFileCache: ({ path }: { path: string }) => {
+      const lines = (texts.get(path) ?? "").split("\n");
+      const found = lines.flatMap((text, line) =>
+        [...text.matchAll(/\[\[(.+?)\]\]/g)].map((m) => ({
+          original: m[0],
+          link: m[1] ?? "",
+          position: { start: { line } },
+          key: /^(\w+): "/.exec(text)?.[1],
+        })),
+      );
+      return {
+        frontmatter: { kibako: /^kibako: (.+)$/m.exec(lines.join("\n"))?.[1] },
+        links: found.filter((l) => !l.key),
+        frontmatterLinks: found.filter((l) => l.key),
+      };
+    },
+    get resolvedLinks() {
+      return Object.fromEntries(
+        [...texts].map(([path, text]) => [
+          path,
+          Object.fromEntries(
+            [...text.matchAll(/\[\[(.+?)\]\]/g)].flatMap((m) => {
+              const to = find(m[1] ?? "");
+              return to ? [[to.path, 1]] : [];
+            }),
+          ),
+        ]),
+      );
+    },
+  };
   return { app: { vault, fileManager: { trashFile }, metadataCache } as unknown as App, vault, trashFile };
 }
 
@@ -130,4 +163,34 @@ it("a note is parsed again only when it changed, or when a photo came or went", 
   expect(await open()).toBe(first);
   store.forget("photos/priya.jpg");
   expect(await open()).not.toBe(first);
+});
+
+it("a note lists the notes that link to it, newest first, with what each says", async () => {
+  const notes: [string, string][] = [
+    [PRIYA, `${NOTE}\nMe: [[Priya]]\n`],
+    ["_suggestions/1.md", "[[Priya]]: a suggestion"],
+    ["templates/Person.md", "[[Priya]]: a template"],
+    ["people/Tom.md", '---\nkibako: person\nmet: "[[Priya]]"\n---\n'],
+    ["ideas.md", '---\nasked_by: "[[Priya]]"\n---\n'],
+    ["journal/Sunday.md", "Slow day.\n\n- [[Priya]]\n- Made [[Priya]] a mug\n"],
+    ["journal/Monday.md", "Nothing about anyone."],
+  ];
+  for (const [path, text] of notes) texts.set(path, text);
+  made = vaultOf(texts);
+  store = new Store(made.app);
+  store.hiddenFolders = ["templates"];
+  await store.loadTypes();
+  const priya = made.vault.getAbstractFileByPath(PRIYA) as InstanceType<typeof TFile>;
+  const read = vi.spyOn(made.vault, "cachedRead");
+  const { total, items } = await store.linkedTo(priya, 2);
+  expect(total).toBe(3);
+  expect(items.map((i) => [i.file.path, i.note?.type.id ?? null, i.words])).toEqual([
+    ["journal/Sunday.md", null, "Made Priya a mug"],
+    ["ideas.md", null, "Asked by"],
+  ]);
+  expect(read.mock.calls.some(([f]) => f.path === "people/Tom.md")).toBe(false);
+  expect((await store.linkedTo(priya, 9)).items[2]).toMatchObject({
+    note: { type: { id: "person" } },
+    words: "How you met",
+  });
 });
