@@ -38,9 +38,9 @@ export function byLetter<T>(
 }
 
 /**
- * Cards grouped by attention: each group (people: "Things I said I'd do") shows its records as full
- * cards, most urgent first; then the rest section lists everyone A–Z as a compact index, with kraft
- * letter tabs (the rail's divider) when `letters` is set.
+ * Notes grouped by attention: each group (people: "Things I said I'd do") lists its records most urgent
+ * first, a line each with the reason; then the rest section lists everyone A–Z as a compact index, with
+ * kraft letter tabs (the rail's divider) when `letters` is set. With `rest.layout: "cards"` both are cards.
  */
 export function SectionedCardsView({
   records,
@@ -74,28 +74,47 @@ export function SectionedCardsView({
   return (
     <div className="flex flex-col gap-12">
       {groups.length > 0 ? (
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,19rem),1fr))] gap-x-6 gap-y-10">
+        <div className="flex flex-col gap-10">
           {groups.map((group, gi) => (
             <section key={group.title} aria-labelledby={`${id}-${gi}`} className="min-w-0">
-              <h2 id={`${id}-${gi}`} className="t-section mb-3.5 flex items-baseline gap-2.5">
+              <h2
+                id={`${id}-${gi}`}
+                className={cn("t-section flex items-baseline gap-2.5", restCards ? "mb-3.5" : "mb-1.5")}
+              >
                 {group.title}
                 <span className="tabular font-normal font-sans text-muted-foreground text-sm">
                   {group.items.length}
                 </span>
               </h2>
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-4">
-                {group.items.map(({ record }) => (
-                  <CardRenderer
-                    key={record.id}
-                    data={record}
-                    config={config}
-                    actions={actions}
-                    now={now}
-                    timeZone={timeZone}
-                    titleAs="h3"
-                  />
-                ))}
-              </div>
+              {restCards ? (
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-4">
+                  {group.items.map(({ record }) => (
+                    <CardRenderer
+                      key={record.id}
+                      data={record}
+                      config={config}
+                      actions={actions}
+                      now={now}
+                      timeZone={timeZone}
+                      titleAs="h3"
+                    />
+                  ))}
+                </div>
+              ) : (
+                <ul className="grid gap-x-10 md:grid-cols-2 xl:grid-cols-3">
+                  {group.items.map(({ record }) => (
+                    <IndexRow
+                      key={record.id}
+                      record={record}
+                      says="why"
+                      config={config}
+                      actions={actions}
+                      now={now}
+                      timeZone={timeZone}
+                    />
+                  ))}
+                </ul>
+              )}
             </section>
           ))}
         </div>
@@ -150,6 +169,7 @@ export function SectionedCardsView({
                         key={record.id}
                         record={record}
                         under={heading}
+                        says={grouped.has(record) ? "what" : "both"}
                         config={config}
                         actions={actions}
                         now={now}
@@ -174,6 +194,7 @@ export function SectionedCardsView({
                       <IndexRow
                         key={record.id}
                         record={record}
+                        says={grouped.has(record) ? "what" : "both"}
                         config={config}
                         actions={actions}
                         now={now}
@@ -202,10 +223,11 @@ function Tab({ children }: { children: string }) {
   );
 }
 
-/** One line of the A to Z index. Drawn again only when its note, its type or the day changes. */
+/** One line of a list. Drawn again only when its note, its type or the day changes. */
 const IndexRow = memo(function IndexRow({
   record,
   under = null,
+  says,
   config,
   actions,
   now,
@@ -214,11 +236,13 @@ const IndexRow = memo(function IndexRow({
   record: ViewRecord;
   /** The heading it stands under, which it need not say again. */
   under?: string | null;
+  /** Under the title: what it is, why it matters now, or both. A reason given above is not given again. */
+  says: "what" | "why" | "both";
 }) {
   const parts = subtitleText(record.data, config.header.subtitle);
   const subtitle = parts === under ? undefined : parts;
-  const signal = config.body.find((el) => el.type === "signal");
-  const facts = config.body.find((el) => el.type === "facts");
+  const signal = says === "what" ? undefined : config.body.find((el) => el.type === "signal");
+  const facts = says === "why" ? undefined : config.body.find((el) => el.type === "facts");
   const practice = config.body.find((el) => el.type === "practice");
   return (
     <li
@@ -233,7 +257,7 @@ const IndexRow = memo(function IndexRow({
         >
           {titleOf(record, config)}
         </a>
-        {subtitle ? (
+        {subtitle && says !== "why" ? (
           <p className="truncate text-muted-foreground text-sm first-letter:uppercase">{subtitle}</p>
         ) : facts ? (
           <div className="text-muted-foreground [&_ul]:text-sm">
@@ -249,9 +273,10 @@ const IndexRow = memo(function IndexRow({
         {signal ? (
           <div
             className={cn(
-              "mt-0.5 text-xs",
+              "mt-0.5",
               // The card's signal line, without its card footer chrome.
-              "[&_ul]:mx-0 [&_ul]:mt-0 [&_ul]:border-0 [&_ul]:px-0 [&_ul]:pt-0 [&_ul]:text-xs [&_li]:font-normal",
+              "[&_ul]:mx-0 [&_ul]:mt-0 [&_ul]:border-0 [&_ul]:px-0 [&_ul]:pt-0 [&_li]:font-normal",
+              says === "both" && "[&_ul]:text-xs",
             )}
           >
             <ElementRenderer

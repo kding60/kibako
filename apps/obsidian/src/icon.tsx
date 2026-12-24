@@ -2,13 +2,14 @@ import { cn } from "cn";
 import { addIcon, setIcon } from "obsidian";
 import { useLayoutEffect, useRef } from "react";
 
-/** The box from the wordmark, for tabs and the ribbon. */
+/** A wooden box from above, four boards joined around what is kept: docs/images/logo.svg in one line. */
 export const KIBAKO_ICON = "kibako-box";
 
 export function addKibakoIcon(): void {
   addIcon(
     KIBAKO_ICON,
-    '<g transform="scale(4.5454)" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="2.75" y="5.75" width="16.5" height="12.5" rx="1.75"/><path d="M6.5 10.25h9M6.5 13.75h5.5"/><path d="M8.5 5.75V4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1.75"/></g>',
+    // Drawn on a grid of 24 with Obsidian's own weight of line, so it sits level with the icons beside it.
+    '<g transform="scale(4.1667)" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M8 8h8v8H8zM16 3v5M21 16h-5M8 21v-5M3 8h5"/></g>',
   );
 }
 

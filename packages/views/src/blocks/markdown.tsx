@@ -38,7 +38,10 @@ export function MarkdownBlock({ block, data, level }: MarkdownBlockProps) {
             {block.title}
           </Heading>
         ) : null}
-        <Markdown value={value} className="prose-measure text-base leading-7" />
+        <Markdown
+          value={value}
+          className={cn("prose-measure", level === 3 ? "text-sm leading-6" : "text-base leading-7")}
+        />
       </section>
     );
   }

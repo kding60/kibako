@@ -66,7 +66,8 @@ describe("dayPhrase / relativeDays", () => {
     expect(dayPhrase(-1, today)).toBe("yesterday");
     expect(dayPhrase(4, today)).toBe("Friday");
     expect(dayPhrase(12, today)).toBe("Dec 19");
-    expect(dayPhrase(30, today)).toBe("Jan 6, 2027");
+    expect(dayPhrase(30, today)).toBe("Jan 6");
+    expect(dayPhrase(300, today)).toBe("Oct 3, 2027");
     expect(relativeDays(-120)).toBe("4 months ago");
   });
 });

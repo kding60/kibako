@@ -18,10 +18,8 @@ export interface DetailPageRendererProps {
   config: DetailSpec;
   /** Saves a ticked task. Without it they can't be ticked. */
   patchField?: PatchFieldFn;
-  /** Page-level controls (Edit note). */
+  /** Page-level controls (the bookmark), beside the title or under it where there is no room. */
   toolbar?: React.ReactNode;
-  /** The way back to the collection, above the title. */
-  meta?: React.ReactNode;
   /** The card's avatar, left of the title. Ignored when `cover` is given. */
   leading?: React.ReactNode;
   /** The card's cover: the page opens with it (photo or tint), the title beside or under it. */
@@ -36,8 +34,7 @@ function isNote(block: DetailBlock): boolean {
 }
 
 /**
- * The record page. Order: the way back and the toolbar; the record's
- * face (a cover hero for types whose cards have a cover: the band, then the title on card stock;
+ * The record page. Order: the record's face and the toolbar (a cover hero for types whose cards have a cover: the band, then the title on card stock;
  * else the avatar beside the title);
  * the strip (`detail.strip`: compact numbers or "why now" lines); then the two columns, with the
  * sidebar leading (`sidebar_position: "start"`, sticky) or following, optionally under a title; with
@@ -49,7 +46,6 @@ export function DetailPageRenderer({
   config,
   patchField,
   toolbar,
-  meta,
   leading,
   cover,
   now,
@@ -104,18 +100,17 @@ export function DetailPageRenderer({
     </div>
   ) : null;
 
-  const topRow = (
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-      {meta ? (
-        <nav aria-label="Breadcrumb" className="min-w-0 text-muted-foreground text-sm">
-          {meta}
-        </nav>
-      ) : (
-        <span />
-      )}
-      {toolbar ? <div className="flex flex-wrap items-center gap-1 max-sm:-ml-2">{toolbar}</div> : null}
-    </div>
-  );
+  const heading = (title: React.ReactNode) =>
+    toolbar ? (
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
+        <div className="min-w-0 flex-[1_1_11rem]">{title}</div>
+        <div className="flex shrink-0 flex-wrap items-center gap-1 pt-1 empty:hidden max-sm:-ml-2">
+          {toolbar}
+        </div>
+      </div>
+    ) : (
+      title
+    );
 
   const stripBand = (inHeader: boolean) =>
     strip.length > 0 || followLabel ? (
@@ -180,9 +175,11 @@ export function DetailPageRenderer({
         className="min-w-0 rounded-xl border border-border shadow-(--shadow-card) md:self-start lg:row-span-2"
       />
       <div className="min-w-0 md:pt-1">
-        <h1 className="t-page max-w-[22ch] break-words text-[clamp(2.25rem,5cqi,3.5rem)] leading-[1.05] md:text-[clamp(1.875rem,1.4rem+1.2cqi,3rem)]">
-          {title}
-        </h1>
+        {heading(
+          <h1 className="t-page max-w-[22ch] break-words text-[clamp(2.25rem,5cqi,3.5rem)] leading-[1.05] md:text-[clamp(1.875rem,1.4rem+1.2cqi,3rem)]">
+            {title}
+          </h1>,
+        )}
         {coverSubtitle}
         {chips}
       </div>
@@ -196,8 +193,12 @@ export function DetailPageRenderer({
     <header className={"flex min-w-0 items-center gap-4 sm:gap-6"}>
       {leading ? <div className="shrink-0">{leading}</div> : null}
       <div className="min-w-0 flex-1">
-        <h1 className="t-page break-words">{title}</h1>
-        {subtitle ? <p className="t-lead mt-1.5 first-letter:uppercase">{subtitle}</p> : null}
+        {heading(
+          <>
+            <h1 className="t-page break-words">{title}</h1>
+            {subtitle ? <p className="t-lead mt-1.5 first-letter:uppercase">{subtitle}</p> : null}
+          </>,
+        )}
         {chips}
       </div>
     </header>
@@ -252,7 +253,6 @@ export function DetailPageRenderer({
 
   const body = (
     <article className="min-w-0">
-      {topRow}
       {face}
       {pageStrip}
       {topBand}

@@ -8,6 +8,11 @@
   --code-background: var(--kibako-card);
   --code-normal: var(--kibako-ink);
 }
+/* A long line is scrolled to: wrapped, code loses the shape it is read by. */
+.kibako-pane .prose-note pre :is(code, code *) {
+  white-space: pre;
+  overflow-wrap: normal;
+}
 /* A base in its own tab: the page colour reaches the bottom, however few cards there are. */
 .workspace-leaf-content[data-type="bases"] .bases-view:has(> .kibako-pane) {
   display: grid;
@@ -16,6 +21,14 @@
 }
 .workspace-leaf-content[data-type^="kibako-"] .view-content.kibako-pane {
   padding: 0;
+}
+/* Above a collection's cards, only what does something there: "New problem" files a note in its folder where
+   Obsidian's own New does not, a card's facts are its type's, and an ordered list has its own "Sort by". */
+.workspace-leaf-content[data-type="bases"]:has(.kibako [data-own])
+  .bases-toolbar-item:is(.bases-toolbar-new-item-menu, .bases-toolbar-properties-menu),
+.workspace-leaf-content[data-type="bases"]:has(.kibako [data-ordered])
+  .bases-toolbar-item:is(.bases-toolbar-sort-menu, .bases-toolbar-group-menu) {
+  display: none;
 }
 /* Everything around the pages is one surface: both sides, whichever list is in them, the row of tabs and the
    status bar. Switching between lists changes only the list. The build takes these colours from the views'
@@ -253,7 +266,7 @@
   pointer-events: auto;
 }
 /* On a phone the rail's rows are finger-sized, and "add one", which needs a pointer to appear, is only in
-   the footer's New note. */
+   New note at the top. */
 .is-mobile .kibako .kibako-rail-item {
   height: 2.75rem;
 }
@@ -295,8 +308,6 @@ body:not(.is-mobile) .kibako li:is(:hover, :has(> .kibako-turn :focus-visible)) 
   --link-color-hover: var(--primary);
   --text-normal: var(--foreground);
   font-family: inherit;
-  font-size: inherit;
-  line-height: inherit;
 }
 /* "Use my theme's colours": Kibako's roles, filled from the active Obsidian theme. */
 .kibako.kibako-match {
