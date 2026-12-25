@@ -183,6 +183,47 @@ describe("CollectionView", () => {
   });
 });
 
+describe("archived notes", () => {
+  const all = [...records, record("Old one", { number: 3, level: "hard", archived: true })];
+  const choose = (value: string) =>
+    fireEvent.change(screen.getByLabelText("Archived"), { target: { value } });
+
+  it("are out of sight, and of every count, until they are asked for", () => {
+    const onBrowse = vi.fn();
+    render(<View records={all} onBrowse={onBrowse} />);
+    expect(listed()).toEqual(["Two Sum", "Atoi", "Trie"]);
+    expect(within(screen.getByLabelText("Level")).queryByText(/Hard/)).toBeNull();
+    choose("with");
+    expect(listed()).toEqual(["Two Sum", "Old one", "Atoi", "Trie"]);
+    expect(screen.getAllByText("Archived", { selector: "p" })).toHaveLength(1);
+    expect(within(screen.getByLabelText("Level")).getByText("Hard (1)")).toBeInTheDocument();
+    choose("only");
+    expect(listed()).toEqual(["Old one"]);
+    expect(onBrowse).toHaveBeenLastCalledWith(expect.objectContaining({ archived: "only" }));
+    choose("");
+    expect(listed()).toEqual(["Two Sum", "Atoi", "Trie"]);
+  });
+
+  it("have no menu when there are none", () => {
+    render(<View browse={{ seen: "all", filters: {}, sort: "", archived: "only" }} />);
+    expect(screen.queryByLabelText("Archived")).toBeNull();
+    expect(listed()).toHaveLength(3);
+  });
+
+  it("can be asked for without anything else to choose, and from a page with nothing else", () => {
+    const { browse: _, ...plain } = config;
+    const { unmount } = render(<View records={all} config={plain} />);
+    expect(listed()).not.toContain("Old one");
+    choose("only");
+    expect(listed()).toEqual(["Old one"]);
+    unmount();
+    render(<View records={all.slice(-1)} />);
+    fireEvent.click(screen.getByRole("button", { name: "Show archived" }));
+    expect(listed()).toEqual(["Old one"]);
+    expect(document.body).not.toHaveFocus();
+  });
+});
+
 describe("the day to practise again", () => {
   const review = { field: "data.review", label: "Review" };
   const page = (data: Record<string, unknown>) => (

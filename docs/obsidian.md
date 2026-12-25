@@ -36,6 +36,8 @@ The left sidebar has a **Kibako | Folders** switch at the top. Kibako has New no
 
 Collections that belong together can share a category: put `category: Study` in each of their type files, and the sidebar lists them under **Study** instead of under Collections. The heading opens a page with those collections, what is coming up in them and what changed last. Only the listing changes; the notes stay in their folders.
 
+The arrow beside a heading closes that part of the sidebar and opens it again. Drag a collection, or **Notes**, to another place under its heading, or a heading to move all of it; on a phone, hold it for a moment first. With the keyboard, Alt (Option on a Mac) and the up or down arrow move the one you are on. Home and the category’s page follow the same order. A new type first stands where it would by name. Moving a collection to another heading is done with `category` in its type file.
+
 A note without a type can be in a category too, such as a cheat sheet that is neither a problem nor a topic: keep it in the folder that holds the category’s collections, here `study/`, or anywhere below it. This works while every type kept in that folder has the same category. The sidebar has **Notes** for these under the collections, and the category’s page lists them.
 
 Home and the sidebar are built from your types, so a new file in `_types/` appears there by itself. The first sentence of a type file says what the collection is for, on its category's page and while the collection is still empty.
@@ -50,6 +52,8 @@ A collection opens as cards, as a list where the names matter most, or as a tabl
 </picture>
 
 A type can put a line above its cards: menus to show only some of the notes, and one for the order. A menu says what you chose in it, and **Show all** clears them. Before those, a type can have a button for each kind of note, as the Shelf does: one press shows only that kind, and **All** shows the rest again. In the order of something with set options, such as a status, cards stand under a heading for each. What you choose stays until you close Obsidian.
+
+**Archive** puts a note away without deleting or moving it: it leaves its collection, the counts, Home and "Pick one at random". It is the box at the top of a note's page, and in the menu Obsidian has for a file. Once a collection has archived notes, a menu above it says **Archived**: **Show archived** puts them among the others, each marked, and **Only archived** shows just those. **Unarchive** on the note's page takes it out again. It is one property, `archived: true`, that works in every type. Links to the note, and searching for it in Obsidian, work as before, and Obsidian's own Table lists it like any other. An assistant on the server can only suggest archiving a note.
 
 A type with a bookmark, such as "bookmarked" for recipes or "important" for things to learn, has it on every card and row and at the top of the page. Click it to set it. On upright covers one that is not set shows when you point at the card.
 

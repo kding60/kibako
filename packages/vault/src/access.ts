@@ -2,7 +2,7 @@
 // fine; anything that changes or removes what is there waits as a suggestion for the person, and one
 // choice is theirs alone: what every assistant is told.
 import { sameValue } from "./equal.ts";
-import { noteTypeOf, parseNote } from "./note.ts";
+import { ARCHIVED_PROPERTY, noteTypeOf, parseNote } from "./note.ts";
 import { splitNote } from "./text.ts";
 import type { VaultType } from "./type-file.ts";
 import { readProperties } from "./yaml.ts";
@@ -89,6 +89,13 @@ export function judge(type: VaultType, before: string | null, after: string): Ve
       return { kind: "refuse", message: `Only the user sets "${key}", in Obsidian. Leave it as it is.` };
   }
   if (before === null) return { kind: "apply" };
+  // Nothing is lost, but the person would no longer come across it.
+  const away = next[ARCHIVED_PROPERTY] === true;
+  if (away !== (old[ARCHIVED_PROPERTY] === true))
+    return {
+      kind: "suggest",
+      because: away ? "it archives the note" : "it takes the note out of the archive",
+    };
   if (ownKeys(type).some((key) => old[key] === true))
     return { kind: "suggest", because: "every assistant is told this note" };
   if (!isAddition(type, before, after))

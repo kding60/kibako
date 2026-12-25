@@ -2,6 +2,7 @@ import type { CardSpec } from "@core/vault/view";
 import { getField } from "@core/vault/view";
 import { cn } from "cn";
 import { memo } from "react";
+import { ArchivedMark } from "./archived-mark.tsx";
 import { CoverBand } from "./cover-band.tsx";
 import { ElementList, ElementRenderer } from "./elements.tsx";
 import type { ViewActions, ViewRecord } from "./types.ts";
@@ -118,6 +119,7 @@ export const CardRenderer = memo(function CardRenderer({
               ) : null}
             </p>
           ) : null}
+          <ArchivedMark record={record} className="mt-1" />
         </div>
         {cover ? null : (
           <ElementList

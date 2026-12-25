@@ -1,7 +1,8 @@
 import type { Arranged, CardSpec, SectionsSpec } from "@core/vault/view";
-import { getField, groupBySignals } from "@core/vault/view";
+import { getField, groupBySignals, isArchived } from "@core/vault/view";
 import { cn } from "cn";
 import { memo, useId } from "react";
+import { ArchivedMark } from "./archived-mark.tsx";
 import { CardRenderer } from "./card-renderer.tsx";
 import { TALL_GRID } from "./cards-view.tsx";
 import { ElementList, ElementRenderer } from "./elements.tsx";
@@ -57,9 +58,9 @@ export function SectionedCardsView({
   groups?: Arranged<ViewRecord>[];
 }) {
   const id = useId();
-  const groups = groupBySignals(sections.groups, records, { now, timeZone }).filter(
-    (g) => g.items.length > 0,
-  );
+  // What was put away asks for nothing any more.
+  const active = records.filter((r) => !isArchived(r));
+  const groups = groupBySignals(sections.groups, active, { now, timeZone }).filter((g) => g.items.length > 0);
   // `rest.layout: "cards"`: only what no group holds, in the collection's own order.
   const grouped = new Set(groups.flatMap((g) => g.items.map((i) => i.record)));
   const restCards = sections.rest.layout === "cards" ? records.filter((r) => !grouped.has(r)) : undefined;
@@ -285,6 +286,7 @@ const IndexRow = memo(function IndexRow({
             />
           </div>
         ) : null}
+        <ArchivedMark record={record} className="mt-0.5" />
         {signal ? (
           <div
             className={cn(

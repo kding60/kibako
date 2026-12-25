@@ -7,6 +7,7 @@ import {
   countSeen,
   currentBrowse,
   firstBrowse,
+  inView,
   narrow,
   pickOne,
 } from "../src/view/index.ts";
@@ -134,5 +135,22 @@ describe("pickOne", () => {
   it("chooses the last one again only when it is alone", () => {
     expect(pickOne(records.slice(0, 1), "Trie")?.id).toBe("Trie");
     expect(pickOne([], null)).toBeNull();
+  });
+});
+
+describe("notes that were put away", () => {
+  const all = [
+    { id: "a", data: {} },
+    { id: "b", data: { archived: true } },
+    { id: "c", data: { archived: false } },
+  ];
+  const ids = (show?: "with" | "only", from = all) => inView(from, show).map((r) => r.id);
+
+  it("are left out until asked for, beside the others or alone", () => {
+    expect([ids(), ids("with"), ids("only")]).toEqual([["a", "c"], ["a", "b", "c"], ["b"]]);
+  });
+
+  it("a choice made before says nothing once there are none", () => {
+    expect(ids("only", all.slice(0, 1))).toEqual(["a"]);
   });
 });

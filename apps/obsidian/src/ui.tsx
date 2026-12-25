@@ -1,6 +1,6 @@
 // What a pane or a Bases view draws: the shared Kibako views around notes from the vault.
 import { firstWords, type Problem, type VaultType } from "@core/vault";
-import type { BrowseState } from "@core/vault/view";
+import { type BrowseState, isArchived } from "@core/vault/view";
 import {
   buttonClass,
   CollectionView,
@@ -19,7 +19,9 @@ import {
 import { cn } from "cn";
 import { type App, Keymap, Notice, type PaneType, TFile, type WorkspaceLeaf } from "obsidian";
 import { Component, type MouseEvent, type ReactNode, useEffect, useRef } from "react";
+import type { Arrangement } from "./arrangement.ts";
 import { NoteContext } from "./context.ts";
+import { Icon } from "./icon.tsx";
 import { Markdown } from "./markdown.tsx";
 import type { LoadedNote, Store, WaitingSuggestion } from "./store.ts";
 import { Suggestions } from "./suggestions.tsx";
@@ -51,6 +53,8 @@ export interface Host {
   openSettings: () => void;
   /** Ask which type, then make this ordinary note one of it. */
   turnInto: (file: TFile) => void;
+  /** Puts a note of a type away, or takes it out again. */
+  archive: (file: TFile, archived: boolean) => void;
   /** Ask which type, then start a note of it. */
   newNote: () => void;
   newNoteOf: (type: VaultType) => void;
@@ -62,6 +66,9 @@ export interface Host {
   current: string | null;
   /** Whether the Kibako sidebar is in sight. */
   railShown: boolean;
+  /** How the person arranged the sidebar; the same object until they change it. */
+  sidebar: Arrangement;
+  arrangeSidebar: (next: Arrangement) => void;
 }
 
 const NOTE = "kibako-note:";
@@ -191,15 +198,27 @@ function TypeCards({
 }) {
   const { collection } = type.view;
   const { browse: _, ...plain } = collection;
+  const page = as === "page";
+  // A base that asks for archived notes only shows them; elsewhere they are out of sight at first.
+  const asked = !page && notes.every((n) => isArchived(n.record));
   return (
     <CollectionView
       records={notes.map((n) => n.record)}
-      config={as === "page" ? collection : as === "embed" ? plain : { cards: collection.cards }}
+      config={page ? collection : as === "embed" ? plain : { cards: collection.cards }}
       actions={host.actions}
       now={now()}
       timeZone={timeZone()}
-      browse={host.browse.get(type.id)}
-      onBrowse={(state) => host.browse.set(type.id, state)}
+      browse={
+        page
+          ? host.browse.get(type.id)
+          : asked
+            ? { seen: "all", filters: {}, sort: "", archived: "with" }
+            : undefined
+      }
+      // What is chosen in a note or a base of the person's own is not the collection's.
+      onBrowse={(state) => {
+        if (page) host.browse.set(type.id, state);
+      }}
       onPick={(records) => host.pick(type, records)}
     />
   );
@@ -231,9 +250,8 @@ export function Collection({
       heading: all.length > 1 ? [heading, type.name].filter(Boolean).join(" · ") : heading,
     })),
   );
-  const filed = own
-    ? (host.store.collections().find((c) => c.type.id === own.id)?.files.length ?? 0)
-    : skipped;
+  const kept = own && host.store.collections().find((c) => c.type.id === own.id);
+  const filed = own ? (kept ? kept.files.length + kept.archived.length : 0) : skipped;
   // Kibako puts these in order itself, so Obsidian's own Sort and Group would do nothing or undo it.
   const { browse, sections } = own?.view.collection ?? {};
   const ordered = (browse || sections?.rest.letters) && groups.every((g) => g.heading === null);
@@ -368,6 +386,26 @@ export function NotePage({
       )}
     >
       <Problems problems={note.problems} open={edit} />
+      {isArchived(record) ? (
+        <p className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground text-sm">
+          <span className="inline-flex items-center gap-2">
+            <Icon name="archive" />
+            Archived: hidden in {type.name}.
+          </span>
+          <button
+            type="button"
+            className="link rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => {
+              const file = host.app.vault.getAbstractFileByPath(record.id);
+              if (file instanceof TFile) host.archive(file, false);
+              // This line is about to go.
+              page.current?.focus({ preventScroll: true });
+            }}
+          >
+            Unarchive
+          </button>
+        </p>
+      ) : null}
       <Suggestions host={host} items={suggested} className="mb-7" />
       <DetailPageRenderer
         data={record}

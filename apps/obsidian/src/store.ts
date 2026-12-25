@@ -1,5 +1,6 @@
 // The vault as Kibako records: types from `_types/`, notes parsed when shown and kept until they change.
 import {
+  ARCHIVED_PROPERTY,
   applyChange,
   canDelete,
   type EditResult,
@@ -15,6 +16,7 @@ import {
   partsOf,
   SUGGESTIONS_FOLDER,
   type Suggestion,
+  setArchived,
   setNoteType,
   setProperty,
   setTaskDone,
@@ -52,6 +54,8 @@ export interface WaitingSuggestion extends Suggestion {
 export interface TypeCollection {
   type: VaultType;
   files: TFile[];
+  /** Those the person has put away: only the collection itself lists them, when asked to. */
+  archived: TFile[];
 }
 
 /** A daily note. */
@@ -159,6 +163,11 @@ export class Store {
     return typeof id === "string" ? id : null;
   }
 
+  /** Whether the person has put this note away, from Obsidian's own index (no file read). */
+  isArchived(file: TFile): boolean {
+    return this.app.metadataCache.getFileCache(file)?.frontmatter?.[ARCHIVED_PROPERTY] === true;
+  }
+
   /** A to Z: the one order, since the first type kept in a folder says what the folder is. */
   typesByName(): VaultType[] {
     return [...this.types.values()].sort((a, b) => a.name.localeCompare(b.name));
@@ -171,7 +180,14 @@ export class Store {
       if (file.path.startsWith("_")) continue;
       byType.get(this.typeIdOf(file) ?? "")?.push(file);
     }
-    return this.typesByName().map((type) => ({ type, files: byType.get(type.id) ?? [] }));
+    return this.typesByName().map((type) => {
+      const all = byType.get(type.id) ?? [];
+      return {
+        type,
+        files: all.filter((f) => !this.isArchived(f)),
+        archived: all.filter((f) => this.isArchived(f)),
+      };
+    });
   }
 
   /** Every note that is in no collection, except templates and the folders the person hides. */
@@ -364,6 +380,10 @@ export class Store {
   /** Name the note's type in its properties; its words stay as they are. */
   turnInto(file: TFile, type: VaultType): Promise<EditResult> {
     return this.edit(file.path, (text) => setNoteType(text, type.id));
+  }
+
+  setArchived(path: string, archived: boolean): Promise<EditResult> {
+    return this.edit(path, (text) => setArchived(text, archived));
   }
 
   typeAt(path: string): VaultType | null {

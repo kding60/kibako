@@ -1,4 +1,5 @@
-import { FileView, type Menu, type TFile, type WorkspaceLeaf } from "obsidian";
+import { isArchived } from "@core/vault/view";
+import { FileView, type Menu, setIcon, setTooltip, type TFile, type WorkspaceLeaf } from "obsidian";
 import { createRoot, type Root as ReactRoot } from "react-dom/client";
 import { LinkedFrom } from "./linked-from.tsx";
 import { Redraw } from "./redraw.ts";
@@ -12,6 +13,7 @@ export class PageView extends FileView {
   private root: ReactRoot | null = null;
   redraw = new Redraw();
   private linkedShown = LINKED_SHOWN;
+  private archiveButton: HTMLElement;
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -19,6 +21,9 @@ export class PageView extends FileView {
   ) {
     super(leaf);
     this.addAction("pencil", "Edit note", () => this.edit());
+    this.archiveButton = this.addAction("archive", "Archive", () => {
+      if (this.file) this.host().archive(this.file, !this.host().store.isArchived(this.file));
+    });
   }
 
   getViewType(): string {
@@ -84,6 +89,10 @@ export class PageView extends FileView {
     if (!newest() || this.file !== file || !this.root) return;
     // No longer of any type. The person may be working in another pane, so this one stays where it is.
     if (note === null) return host.openMarkdown(this.leaf, file.path, undefined, true);
+    const archived = note.type !== null && isArchived(note.record);
+    setIcon(this.archiveButton, archived ? "archive-restore" : "archive");
+    setTooltip(this.archiveButton, archived ? "Unarchive" : "Archive");
+    this.archiveButton.toggle(note.type !== null);
     this.root.render(
       <Root host={host} path={file.path}>
         {note.type === null ? (

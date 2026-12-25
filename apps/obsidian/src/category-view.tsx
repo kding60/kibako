@@ -2,6 +2,7 @@ import { EmptyState, PageHeader } from "@core/views";
 import { cn } from "cn";
 import type { ViewStateResult, WorkspaceLeaf } from "obsidian";
 import type { ReactNode } from "react";
+import { arranged } from "./arrangement.ts";
 import { isCategory } from "./categories.ts";
 import { ComingUp, RecentlyChanged, ROW, Section } from "./home.tsx";
 import { lately } from "./home-view.tsx";
@@ -54,7 +55,8 @@ export class CategoryView extends ReactView {
 
   protected async draw(host: Host): Promise<ReactNode> {
     const { store } = host;
-    const found = store.listing().categories.find((c) => isCategory(c.name, this.category));
+    const { categories } = arranged(store.listing(), host.sidebar);
+    const found = categories.find((c) => isCategory(c.name, this.category));
     const collections = found?.collections ?? [];
     const notes = [...(found?.notes ?? [])].sort((a, b) => b.stat.mtime - a.stat.mtime);
     const [{ highlights, recent }, rows] = await Promise.all([

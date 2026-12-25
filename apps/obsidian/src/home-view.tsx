@@ -2,6 +2,7 @@ import { collectHighlights, type Highlight } from "@core/vault/view";
 import type { ViewRecord } from "@core/views";
 import type { TFile } from "obsidian";
 import type { ReactNode } from "react";
+import { arranged } from "./arrangement.ts";
 import { Home, type Recent } from "./home.tsx";
 import { KIBAKO_ICON } from "./icon.tsx";
 import { ReactView } from "./react-view.tsx";
@@ -62,7 +63,7 @@ export class HomeView extends ReactView {
     return (
       <Home
         host={host}
-        listing={store.listing()}
+        listing={arranged(store.listing(), host.sidebar)}
         days={store.days().length}
         highlights={highlights}
         recent={recent}

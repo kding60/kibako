@@ -3,6 +3,7 @@ import { getField, placeInRange } from "@core/vault/view";
 import { cn } from "cn";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import { type CSSProperties, memo } from "react";
+import { ArchivedMark } from "./archived-mark.tsx";
 import { ElementList, ElementRenderer } from "./elements.tsx";
 import { None, RangeLine } from "./figure.tsx";
 import type { CollectionProps, ViewRecord } from "./types.ts";
@@ -196,6 +197,7 @@ const Row = memo(function Row({
         </div>
 
         {subtitle ? <p className="text-muted-foreground text-sm first-letter:uppercase">{subtitle}</p> : null}
+        <ArchivedMark record={record} />
         {day ? (
           <p className="text-muted-foreground text-xs">
             {date.label} {day}

@@ -16,6 +16,7 @@ import {
 } from "./suggestions.ts";
 import { firstParagraph, type Problem, splice } from "./text.ts";
 import { parseTypeFile, typeIdAt, type VaultType } from "./type-file.ts";
+import { isArchived } from "./view/index.ts";
 
 export interface VaultSnapshot {
   /** Markdown files outside hidden folders, by vault path. */
@@ -48,6 +49,8 @@ export interface NoteSummary {
   title: string;
   /** The first line that matched, when the match was not in the title. */
   line?: string;
+  /** The person has put it away. */
+  archived?: true;
 }
 
 export type Saved =
@@ -156,15 +159,31 @@ export class VaultLibrary {
         ? undefined
         : e.text.split(/\r?\n/).find((l) => words.some((w) => fold(l).includes(w) && !title.includes(w)));
       return [
-        { inTitle, path: e.path, type: e.type.id, title: e.note.title, line: line?.trim().slice(0, 200) },
+        {
+          inTitle,
+          archived: isArchived(e.note),
+          path: e.path,
+          type: e.type.id,
+          title: e.note.title,
+          line: line?.trim().slice(0, 200),
+        },
       ];
     });
-    found.sort((a, b) => Number(b.inTitle) - Number(a.inTitle) || a.title.localeCompare(b.title));
+    found.sort(
+      (a, b) =>
+        Number(a.archived) - Number(b.archived) ||
+        Number(b.inTitle) - Number(a.inTitle) ||
+        a.title.localeCompare(b.title),
+    );
     return {
       total: found.length,
-      notes: found
-        .slice(0, limit)
-        .map(({ path, type, title, line }) => ({ path, type, title, ...(line ? { line } : {}) })),
+      notes: found.slice(0, limit).map(({ path, type, title, line, archived }) => ({
+        path,
+        type,
+        title,
+        ...(line ? { line } : {}),
+        ...(archived ? { archived } : {}),
+      })),
     };
   }
 
@@ -182,7 +201,7 @@ export class VaultLibrary {
   async pinned(): Promise<PinnedNote[]> {
     const { entries } = await this.load();
     return entries
-      .filter((e) => e.type.fields.some((f) => f.pin && e.note.data[f.key] === true))
+      .filter((e) => !isArchived(e.note) && e.type.fields.some((f) => f.pin && e.note.data[f.key] === true))
       .slice(0, MAX_PINNED)
       .map((e) => {
         const text = e.type.sections.find((s) => s.type === "text" && typeof e.note.data[s.key] === "string");

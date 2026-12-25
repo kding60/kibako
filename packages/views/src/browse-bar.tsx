@@ -19,6 +19,8 @@ export interface BrowseBarProps {
   onChange: (state: BrowseState) => void;
   /** Every record of the collection, chosen or not. */
   records: readonly ViewRecord[];
+  /** How many of the type's notes were put away. */
+  archived: number;
   /** How many are left. */
   shown: number;
   /** The headings that turn the order round are not there in a narrow pane; a button is. */
@@ -28,7 +30,16 @@ export interface BrowseBarProps {
 }
 
 /** Above a collection: what to show, in which order, and one by chance. */
-export function BrowseBar({ spec, state, onChange, records, shown, turns, onPick }: BrowseBarProps) {
+export function BrowseBar({
+  spec,
+  state,
+  onChange,
+  records,
+  archived,
+  shown,
+  turns,
+  onPick,
+}: BrowseBarProps) {
   const bar = useRef<HTMLDivElement>(null);
   const filterBy = (field: string, value: string | null) => {
     const { [field]: _, ...others } = state.filters;
@@ -124,6 +135,11 @@ export function BrowseBar({ spec, state, onChange, records, shown, turns, onPick
             />
           ),
         )}
+        <ArchivedMenu
+          count={archived}
+          value={state.archived}
+          onChange={({ archived }) => onChange({ ...state, archived })}
+        />
       </div>
       {isNarrowed({ ...state, filters: menus }) ? (
         <span className="flex items-center gap-3 text-muted-foreground">
@@ -185,15 +201,43 @@ const CHOSEN = "bg-foreground/8 font-semibold text-foreground";
 
 const capital = (text: string) => text.charAt(0).toLocaleUpperCase("en-US") + text.slice(1);
 
+/** Whether to show the notes that were put away. Nothing while there are none. */
+export function ArchivedMenu({
+  count,
+  value,
+  onChange,
+}: {
+  count: number;
+  value: BrowseState["archived"];
+  onChange: (chosen: Pick<BrowseState, "archived">) => void;
+}) {
+  if (count === 0) return null;
+  return (
+    <Menu
+      label="Archived"
+      none="Hide archived"
+      value={value ?? ""}
+      onChange={(next) => onChange({ archived: next === "with" || next === "only" ? next : undefined })}
+      options={[
+        { value: "with", name: "Show archived" },
+        { value: "only", name: "Only archived", count },
+      ]}
+    />
+  );
+}
+
 /** The menu's name until something is chosen in it, then the choice. The browser's own menu lies over it. */
 export function Menu({
   label,
   order = false,
+  none = "All",
   value,
   onChange,
   options,
 }: {
   label: string;
+  /** What it is to choose nothing. */
+  none?: string;
   /** An order always has a value, and is never "All". */
   order?: boolean;
   value: string;
@@ -219,7 +263,7 @@ export function Menu({
         onChange={(event) => onChange(event.target.value)}
         className="absolute inset-0 size-full cursor-pointer appearance-none opacity-0"
       >
-        {order ? null : <option value="">All</option>}
+        {order ? null : <option value="">{none}</option>}
         {options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.count === undefined ? o.name : `${o.name} (${o.count})`}

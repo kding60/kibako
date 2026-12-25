@@ -68,7 +68,10 @@ function vaultOf(texts: Map<string, string>) {
         })),
       );
       return {
-        frontmatter: { kibako: /^kibako: (.+)$/m.exec(lines.join("\n"))?.[1] },
+        frontmatter: {
+          kibako: /^kibako: (.+)$/m.exec(lines.join("\n"))?.[1],
+          archived: lines.includes("archived: true"),
+        },
         links: found.filter((l) => !l.key),
         frontmatterLinks: found.filter((l) => l.key),
       };
@@ -148,6 +151,15 @@ describe("ticking a task", () => {
     expect(await store.patch(note.record, "data.name", "Someone else")).toMatchObject({ ok: false });
     expect(texts.get(PRIYA)).toBe(NOTE);
   });
+});
+
+it("an archived note leaves its collection and comes back", async () => {
+  const [people] = store.collections();
+  expect([people?.files.length, people?.archived.length]).toEqual([1, 0]);
+  expect(await store.setArchived(PRIYA, true)).toMatchObject({ ok: true });
+  expect(store.collections()[0]).toMatchObject({ files: [], archived: [{ path: PRIYA }] });
+  await store.setArchived(PRIYA, false);
+  expect(store.collections()[0]?.files).toHaveLength(1);
 });
 
 describe("a suggested deletion", () => {

@@ -1,6 +1,7 @@
 ---
 kibako: idea
 status: set aside
+archived: true
 effort: months
 tags: [app, puzzles]
 ---

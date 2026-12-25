@@ -204,7 +204,7 @@ export type TypeResult = { type: VaultType | null; problems: Problem[] };
 
 const ref = (key: string) => `data.${key}`;
 /** Keys the note format itself uses, and two that reach Object.prototype. */
-const RESERVED = new Set(["title", "kibako", "constructor", "prototype"]);
+const RESERVED = new Set(["title", "kibako", "archived", "constructor", "prototype"]);
 
 export const isoOrYearly = z
   .string()
@@ -761,7 +761,9 @@ function referenceProblems(
     if (f.range && !f.range.from && !f.range.mark)
       out.push({ path: [...path, "range"], message: "A range needs from and to, or a mark" });
     for (const key of namesIn(f.note)) need(key, [...path, "note"], [...SORTABLE, "date", "list"]);
-    if (RESERVED.has(f.key)) out.push({ path, message: `"${f.key}" is reserved; choose another name` });
+    if (f.key === "archived")
+      out.push({ path, message: "Notes of every type have archived already; take this line out" });
+    else if (RESERVED.has(f.key)) out.push({ path, message: `"${f.key}" is reserved; choose another name` });
   }
   const seen = new Map<string, string>(fields.map((f) => [f.key, `field "${f.key}"`]));
   for (const s of sections) {
@@ -861,7 +863,10 @@ export function parseTypeFile(id: string, text: string): TypeResult {
     };
   }
 
-  const shape: Record<string, z.ZodType> = { title: z.string().trim().min(1) };
+  const shape: Record<string, z.ZodType> = {
+    title: z.string().trim().min(1),
+    archived: z.boolean().optional(),
+  };
   for (const f of fields) shape[f.key] = f.required ? fieldSchema(f) : fieldSchema(f).optional();
   for (const s of sections) shape[s.key] = s.required ? sectionSchema(s) : sectionSchema(s).optional();
 

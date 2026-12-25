@@ -55,6 +55,34 @@ describe("reading", () => {
   });
 });
 
+describe("a note the person has archived", () => {
+  const away = (path: string) =>
+    notes.set(path, (notes.get(path) ?? "").replace("\n---\n", "\narchived: true\n---\n"));
+
+  it("is still found, after the others and marked, but not told to every assistant", async () => {
+    notes.set("cooking/Zucchini pie.md", PIE);
+    away(PATH);
+    away("memory/Vegetarian.md");
+    const { notes: found } = await library.search("pie", "recipe");
+    expect(found.map((n) => [n.path, n.archived])).toEqual([
+      ["cooking/Zucchini pie.md", undefined],
+      [PATH, true],
+    ]);
+    expect(await library.pinned()).toEqual([]);
+  });
+
+  it("is archived, and taken out again, only when the person agrees", async () => {
+    const first = PIE.split("\n")[1] ?? "";
+    expect(await change(first, `${first}\narchived: true`)).toMatchObject({
+      value: { status: "suggested", because: "it archives the note" },
+    });
+    away(PATH);
+    expect(await change("archived: true", "archived: false")).toMatchObject({
+      value: { status: "suggested", because: "it takes the note out of the archive" },
+    });
+  });
+});
+
 describe("adding", () => {
   const text = "---\nkibako: recipe\n---\n## Ingredients\n- salt\n\n## Method\n1. Eat.";
   const create = (name: string, body = text) =>

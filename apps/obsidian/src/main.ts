@@ -1,5 +1,5 @@
 import { newNoteText, type VaultType } from "@core/vault";
-import { type BrowseState, currentBrowse, narrow, pickOne } from "@core/vault/view";
+import { type BrowseState, currentBrowse, inView, narrow, pickOne } from "@core/vault/view";
 import type { ViewActions, ViewRecord } from "@core/views";
 import {
   debounce,
@@ -17,6 +17,7 @@ import {
   type ViewState,
   WorkspaceLeaf,
 } from "obsidian";
+import { type Arrangement, UNARRANGED } from "./arrangement.ts";
 import { baseFileText } from "./base-file.ts";
 import { CARDS_VIEW, KibakoCardsView } from "./cards-view.tsx";
 import { placeOf } from "./categories.ts";
@@ -46,6 +47,7 @@ interface Settings {
   hiddenFolders: string[];
   /** The Kibako sidebar and Home have been shown once; after that the person's own choice stays. */
   welcomed: boolean;
+  sidebar: Arrangement;
 }
 
 const DEFAULTS: Settings = {
@@ -54,6 +56,7 @@ const DEFAULTS: Settings = {
   startAtHome: false,
   hiddenFolders: [],
   welcomed: false,
+  sidebar: UNARRANGED,
 };
 const FOLDERS_VIEW = "file-explorer";
 const PAGE_BUTTON = "kibako-show-page";
@@ -77,7 +80,8 @@ export default class KibakoPlugin extends Plugin {
   private started: Promise<void> = Promise.resolve();
 
   override async onload(): Promise<void> {
-    this.settings = { ...DEFAULTS, ...((await this.loadData()) as Partial<Settings> | null) };
+    const saved = (await this.loadData()) as Partial<Settings> | null;
+    this.settings = { ...DEFAULTS, ...saved, sidebar: { ...UNARRANGED, ...saved?.sidebar } };
     this.store = new Store(this.app);
     this.store.hiddenFolders = this.settings.hiddenFolders;
     this.actions = cardActions(this.store);
@@ -110,7 +114,18 @@ export default class KibakoPlugin extends Plugin {
     this.addCommands();
     this.registerEvent(
       this.app.workspace.on("file-menu", (menu, file) => {
-        if (!(file instanceof TFile) || this.store.types.size === 0 || !this.store.isOrdinary(file)) return;
+        if (!(file instanceof TFile)) return;
+        if (this.isKibakoNote(file.path)) {
+          const archived = this.store.isArchived(file);
+          menu.addItem((item) =>
+            item
+              .setSection("action")
+              .setTitle(archived ? "Unarchive" : "Archive")
+              .setIcon(archived ? "archive-restore" : "archive")
+              .onClick(() => void this.archive(file, !archived)),
+          );
+        }
+        if (this.store.types.size === 0 || !this.store.isOrdinary(file)) return;
         menu.addItem((item) =>
           item
             .setSection("action")
@@ -181,6 +196,7 @@ export default class KibakoPlugin extends Plugin {
       openCategory: (name, pane) => void this.openCategory(name, pane),
       openNotesOf: (category, pane) => void this.openOther(pane, "", category),
       turnInto: (file) => this.turnInto(file),
+      archive: (file, archived) => void this.archive(file, archived),
       openSettings: () => {
         // Not in Obsidian's published types, but what its own "Settings" button does.
         const { setting } = this.app as unknown as {
@@ -195,6 +211,8 @@ export default class KibakoPlugin extends Plugin {
       pick: (type, from) => void this.pick(type, from),
       current: this.current(),
       railShown: this.shows(SIDEBAR_VIEW),
+      sidebar: this.settings.sidebar,
+      arrangeSidebar: (sidebar) => void this.arrangeSidebar(sidebar),
     };
   }
 
@@ -243,6 +261,12 @@ export default class KibakoPlugin extends Plugin {
     this.store.hiddenFolders = this.settings.hiddenFolders;
     await this.saveData(this.settings);
     await this.refresh();
+  }
+
+  /** Only Kibako's own panes list the collections, so no note is drawn again. */
+  private async arrangeSidebar(sidebar: Arrangement): Promise<void> {
+    this.settings = { ...this.settings, sidebar };
+    await Promise.all([this.saveData(this.settings), this.refreshOwn()]);
   }
 
   /** Draw every open page and card view again. */
@@ -553,6 +577,16 @@ export default class KibakoPlugin extends Plugin {
         return true;
       },
     });
+    this.addCommand({
+      id: "archive",
+      name: "Archive or unarchive this note",
+      checkCallback: (checking) => {
+        const file = this.activeNote()?.file;
+        if (!file || !this.isKibakoNote(file.path)) return false;
+        if (!checking) void this.archive(file, !this.store.isArchived(file));
+        return true;
+      },
+    });
     this.addCommand({ id: "new-note", name: "New note", callback: () => this.pickAndCreate() });
     this.addCommand({
       id: "review-suggestions",
@@ -587,14 +621,29 @@ export default class KibakoPlugin extends Plugin {
     this.pickType("A new what?", (type) => void this.newNote(type), { label: nounOf });
   }
 
+  /** Words still being typed are saved first, so a change is made to the note as the person sees it. */
+  private async saveEditorsOf(file: TFile): Promise<WorkspaceLeaf[]> {
+    const editors = this.app.workspace
+      .getLeavesOfType("markdown")
+      .filter(({ view }) => view instanceof MarkdownView && view.file === file);
+    await Promise.all(editors.map(({ view }) => (view as MarkdownView).save()));
+    return editors;
+  }
+
+  private async archive(file: TFile, archived: boolean): Promise<void> {
+    await this.saveEditorsOf(file);
+    const result = await this.store.setArchived(file.path, archived);
+    const list = this.store.typeAt(file.path)?.name;
+    if (!result.ok) new Notice(result.message);
+    else if (archived)
+      new Notice(`Archived “${file.basename}”. To see it in ${list}, choose “Show archived” there.`);
+    else new Notice(`“${file.basename}” is back in ${list}.`);
+  }
+
   /** Always asks, even with one type: this changes a note that is already there. */
   private turnInto(file: TFile): void {
     const become = async (type: VaultType) => {
-      // Words still being typed are saved first, so the change is made to the note as the person sees it.
-      const editors = this.app.workspace
-        .getLeavesOfType("markdown")
-        .filter(({ view }) => view instanceof MarkdownView && view.file === file);
-      await Promise.all(editors.map(({ view }) => (view as MarkdownView).save()));
+      const editors = await this.saveEditorsOf(file);
       const result = await this.store.turnInto(file, type);
       if (!result.ok) new Notice(result.message);
       else await this.open(editors[0] ?? this.app.workspace.getLeaf(false), file.path, PAGE_VIEW);
@@ -680,12 +729,16 @@ export default class KibakoPlugin extends Plugin {
     if (!spec) return;
     let records = from;
     if (!records) {
-      const files = this.store.collections().find((c) => c.type.id === type.id)?.files ?? [];
-      const notes = await this.store.readAll(files);
+      const all = this.store.collections().find((c) => c.type.id === type.id);
+      const notes = await this.store.readAll([...(all?.files ?? []), ...(all?.archived ?? [])]);
+      const state = currentBrowse(spec, this.browse.get(type.id));
       records = narrow(
-        notes.map((n) => n.record),
+        inView(
+          notes.map((n) => n.record),
+          state.archived,
+        ),
         spec,
-        currentBrowse(spec, this.browse.get(type.id)),
+        state,
       );
       // On a note's own page the only one left is that note.
       const open = this.activeNote()?.file.path;

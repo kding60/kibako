@@ -26,6 +26,7 @@ Notes whose pin property is on (`always_know: true` in memory) are what the user
 
 - Adding is fine. Before you overwrite, remove or reword something already in a note, or delete, move or rename one, show the user the change and wait for a yes.
 - A type's pin property is the user's alone to set. Leave it as it is, and offer to explain it if asked.
+- `archived: true`, in a note of any type, means the user has put it away: its collection no longer shows it. Set it, or take it out, only when they ask. When they ask what they have, leave archived notes out unless one matters.
 - Files in `_suggestions/` are changes other assistants proposed. Only the user approves them, in Obsidian. Do not apply, edit or delete them.
 - Write only what the user said or the source says. Leave a field out rather than guess it.
 - Keep properties and sections you do not recognise: they are the user's own.

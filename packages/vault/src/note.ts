@@ -21,6 +21,8 @@ import { readProperties } from "./yaml.ts";
 
 /** The property that makes a note a Kibako note: `kibako: recipe`. */
 export const TYPE_PROPERTY = "kibako";
+/** Of any type: `archived: true` puts a note away. */
+export const ARCHIVED_PROPERTY = "archived";
 
 export interface ParseOptions {
   /** Used when the note has no `title` property: the file's name without ".md". */
@@ -170,6 +172,11 @@ export function parseNote(type: VaultType, text: string, options: ParseOptions):
         if (key === "title") {
           if (value !== null && value !== "") data.title = typeof value === "number" ? String(value) : value;
           lineOfKey.set(key, line);
+          continue;
+        }
+        if (key === ARCHIVED_PROPERTY) {
+          if (typeof value === "boolean") data[key] = value;
+          else if (value !== null && value !== "") report(line, `${key}: write true or false`);
           continue;
         }
         const field = type.fields.find((f) => f.key === key);
@@ -478,6 +485,14 @@ function canSet(field: FieldDef | undefined, value: unknown): value is boolean |
 export function setProperty(type: VaultType, text: string, key: string, value: unknown): EditResult {
   const field = type.fields.find((f) => f.key === key);
   if (!canSet(field, value)) return { ok: false, message: "That can only be changed in the note itself." };
+  return writeProperty(text, key, value);
+}
+
+/** Put a note of any type away, or take it out again. Only that line changes. */
+export const setArchived = (text: string, archived: boolean): EditResult =>
+  writeProperty(text, ARCHIVED_PROPERTY, archived);
+
+function writeProperty(text: string, key: string, value: boolean | number | null): EditResult {
   const { yaml, bodyStart, lines } = splitNote(text);
   if (yaml === null) return { ok: false, message: "This note has no properties to change." };
   const before = readProperties(yaml);

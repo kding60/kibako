@@ -118,6 +118,11 @@ describe("problems name the line and what to do", () => {
       '7: fields.constructor: "constructor" is reserved',
     ],
     [
+      "what every note has",
+      "name: T\nfolder: t\nfields:\n  archived: checkbox",
+      "7: fields.archived: Notes of every type have archived already; take this line out",
+    ],
+    [
       "icon with a capital",
       "name: T\nfolder: t\nfields:\n  a: { type: number, icon: Map Pin }",
       "Icon names are lowercase",

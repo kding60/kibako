@@ -1,8 +1,21 @@
 import { cn } from "cn";
-import { Fragment, type ReactNode } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import {
+  type Arrangement,
+  COLLECTIONS,
+  inOrder,
+  itemOf,
+  notesOf,
+  OTHER,
+  placed,
+  sectionOf,
+  toggled,
+} from "./arrangement.ts";
 import { Icon, KIBAKO_ICON } from "./icon.tsx";
 import { topLevel } from "./other-notes.ts";
 import { ReactView } from "./react-view.tsx";
+import { reorderable } from "./reorder.ts";
 import type { TypeCollection } from "./store.ts";
 import {
   categoryHref,
@@ -71,76 +84,282 @@ function Item({
   );
 }
 
-/** Names the list under it, and opens the page of all of it. */
+/** Names the list under it, closes and opens it, and leads to the page of all of it when there is one. */
 function Heading({
+  name,
   href,
   count,
+  open,
   current,
-  children,
+  holdsCurrent,
+  toggle,
 }: {
-  href: string;
-  count: number;
+  name: string;
+  href?: string;
+  count?: number;
+  open: boolean;
   current: boolean;
-  children: ReactNode;
+  /** Closed, with the page the person is on inside. */
+  holdsCurrent: boolean;
+  toggle: () => void;
 }) {
+  const chevron = (
+    <Icon
+      name="chevron-down"
+      className={cn("transition-transform motion-reduce:transition-none", !open && "-rotate-90")}
+    />
+  );
+  const words = cn(
+    // The name stands above the names in the list, the arrow above their icons.
+    "kibako-rail-heading flex h-7 w-full items-center gap-3 rounded-md pr-2.5 text-left font-medium text-rail-muted outline-none transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-ring",
+    holdsCurrent && "font-semibold text-sidebar-accent-foreground",
+    current && "bg-sidebar-accent text-sidebar-accent-foreground shadow-(--shadow-card)",
+  );
+  if (!href)
+    return (
+      <h2 data-grip className="text-xs">
+        <button type="button" aria-expanded={open} onClick={toggle} className={cn(words, "pl-2.5")}>
+          {chevron}
+          {name}
+        </button>
+      </h2>
+    );
   return (
-    <h2 className="mt-5 text-xs">
-      <a
-        href={href}
-        aria-current={current ? "page" : undefined}
-        className={cn(
-          "flex items-center gap-3 rounded-md px-2.5 py-1.5 font-medium text-rail-muted outline-none transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-ring",
-          current && "bg-sidebar-accent text-sidebar-accent-foreground shadow-(--shadow-card)",
-        )}
+    <div data-grip className="relative">
+      <h2 className="text-xs">
+        <a href={href} aria-current={current ? "page" : undefined} className={cn(words, "pl-[2.375rem]")}>
+          <span className="min-w-0 flex-1 truncate">{name}</span>
+          <span className="tabular font-normal">{count}</span>
+        </a>
+      </h2>
+      <button
+        type="button"
+        aria-label={`${name} in the sidebar`}
+        aria-expanded={open}
+        onClick={toggle}
+        className="kibako-rail-toggle absolute inset-y-0 left-1 flex w-7 items-center justify-center rounded-md text-rail-muted outline-none hover:bg-foreground/8 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <span className="min-w-0 flex-1 truncate">{children}</span>
-        <span className="tabular font-normal">{count}</span>
-      </a>
-    </h2>
+        {chevron}
+      </button>
+    </div>
   );
 }
 
-function Collections({
-  host,
-  collections,
-  children,
-}: {
-  host: Host;
-  collections: TypeCollection[];
-  /** What stands below them. */
-  children?: ReactNode;
-}) {
+function TypeRow({ host, type, files }: TypeCollection & { host: Host }) {
   return (
-    <ul className="flex flex-col gap-px">
-      {collections.map(({ type, files }) => (
-        <li key={type.id} className="group/type relative">
-          <Item href={collectionHref(type)} icon={type.icon} current={host.current === `type:${type.id}`}>
-            <span className="min-w-0 flex-1 truncate">{type.name}</span>
-            <span className="tabular text-rail-muted text-xs group-focus-within/type:opacity-0 group-hover/type:opacity-0">
-              {files.length}
-            </span>
-          </Item>
-          {/* Beside the link, not in it: the count gives way to "add one" under the pointer. */}
-          <button
-            type="button"
-            aria-label={`New ${type.noun}`}
-            onClick={() => host.newNoteOf(type)}
-            className="kibako-rail-add absolute top-1 right-1 flex size-7 items-center justify-center rounded-md text-rail-muted opacity-0 outline-none hover:bg-foreground/8 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-hover/type:opacity-100"
-          >
-            <Icon name="plus" />
-          </button>
-        </li>
-      ))}
-      {children}
-    </ul>
+    <div className="group/type relative">
+      <Item href={collectionHref(type)} icon={type.icon} current={host.current === itemOf(type)}>
+        <span className="min-w-0 flex-1 truncate">{type.name}</span>
+        <span className="tabular text-rail-muted text-xs group-focus-within/type:opacity-0 group-hover/type:opacity-0">
+          {files.length}
+        </span>
+      </Item>
+      {/* Beside the link, not in it: the count gives way to "add one" under the pointer. */}
+      <button
+        type="button"
+        aria-label={`New ${type.noun}`}
+        onClick={() => host.newNoteOf(type)}
+        className="kibako-rail-add absolute top-1 right-1 flex size-7 items-center justify-center rounded-md text-rail-muted opacity-0 outline-none hover:bg-foreground/8 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-hover/type:opacity-100"
+      >
+        <Icon name="plus" />
+      </button>
+    </div>
   );
 }
 
-function Sidebar({ host }: { host: Host }) {
+function CountedRow({
+  count,
+  children,
+  ...item
+}: Omit<Parameters<typeof Item>[0], "children"> & { count: number; children: string }) {
+  return (
+    <Item {...item}>
+      <span className="min-w-0 flex-1 truncate">{children}</span>
+      <span className="tabular text-rail-muted text-xs">{count}</span>
+    </Item>
+  );
+}
+
+interface Row {
+  key: string;
+  /** Said when it is moved. */
+  name: string;
+  row: ReactNode;
+}
+
+interface SectionOf {
+  key: string;
+  name: string;
+  href?: string;
+  count?: number;
+  /** What the person can put in an order. */
+  rows: Row[];
+  /** What stands below those. */
+  below?: ReactNode;
+}
+
+function sectionsOf(host: Host): SectionOf[] {
   const { store, current } = host;
-  const waiting = store.suggestions.length;
   const { alone, categories, others } = store.listing();
   const { folders, loose } = topLevel(others);
+  const typeRow = (collection: TypeCollection): Row => ({
+    key: itemOf(collection.type),
+    name: collection.type.name,
+    row: <TypeRow host={host} {...collection} />,
+  });
+  const sections: SectionOf[] = [];
+  if (alone.length > 0 || categories.length === 0)
+    sections.push({
+      key: COLLECTIONS,
+      name: "Collections",
+      rows: alone.map(typeRow),
+      below:
+        store.types.size === 0 ? (
+          <li className="px-2.5 text-rail-muted text-sm">No types yet. Add one to the _types folder.</li>
+        ) : undefined,
+    });
+  for (const { name, collections, notes } of categories) {
+    const key = notesOf(name);
+    const rows = collections.map(typeRow);
+    if (notes.length > 0)
+      rows.push({
+        key,
+        name: "Notes",
+        row: (
+          <CountedRow href={notesHref(name)} icon="files" current={current === key} count={notes.length}>
+            Notes
+          </CountedRow>
+        ),
+      });
+    sections.push({
+      key: sectionOf(name),
+      name,
+      href: categoryHref(name),
+      count: collections.reduce((sum, c) => sum + c.files.length, notes.length),
+      rows,
+    });
+  }
+  if (others.length > 0)
+    sections.push({
+      key: OTHER,
+      name: "Other notes",
+      href: OTHER_HREF,
+      count: others.length,
+      rows: folders.map(({ name, count }) => ({
+        key: `folder:${name}`,
+        name,
+        row: (
+          <CountedRow
+            href={folderHref(name)}
+            icon="folder"
+            current={current === `folder:${name}`}
+            count={count}
+          >
+            {name}
+          </CountedRow>
+        ),
+      })),
+      below: (
+        <>
+          {loose.slice(0, LOOSE).map((file) => (
+            <li key={file.path}>
+              <Item href={fileHref(file)} icon="file-text" current={current === `note:${file.path}`}>
+                <span className="min-w-0 flex-1 truncate">{file.basename}</span>
+              </Item>
+            </li>
+          ))}
+          {loose.length > LOOSE ? (
+            <li>
+              <Item href={OTHER_HREF} icon="ellipsis" current={false}>
+                {loose.length - LOOSE} more
+              </Item>
+            </li>
+          ) : null}
+        </>
+      ),
+    });
+  return sections;
+}
+
+/** Whether the page the person is on is a row of this section, listed or not. */
+const holds = ({ key, rows }: SectionOf, current: string | null) =>
+  rows.some((r) => r.key === current) || (key === OTHER && current?.startsWith("note:") === true);
+
+/** The sections as the person has arranged them. Kept here too, so that a move shows at once. */
+function useArrangement(host: Host) {
+  const [{ from, now }, set] = useState({ from: host.sidebar, now: host.sidebar });
+  // Changed elsewhere since.
+  if (from !== host.sidebar) set({ from: host.sidebar, now: host.sidebar });
+  const latest = useRef(now);
+  latest.current = now;
+  const change = (next: Arrangement) => {
+    flushSync(() => set((was) => ({ ...was, now: next })));
+    host.arrangeSidebar(next);
+  };
+  return { now, latest, change };
+}
+
+function Sections({ host }: { host: Host }) {
+  const { current } = host;
+  const { now, latest, change } = useArrangement(host);
+  const box = useRef<HTMLDivElement>(null);
+  const [said, say] = useState("");
+  const sections = inOrder(sectionsOf(host), (s) => s.key, now.sections);
+  const drop = (el: HTMLElement, keys: string[]) => {
+    const key = el.dataset.move ?? "";
+    // The list it is in, or none for a section.
+    const within = el.parentElement?.closest<HTMLElement>("[data-move]")?.dataset.move ?? null;
+    change(placed(latest.current, within, keys));
+    const names = within === null ? sections : (sections.find((s) => s.key === within)?.rows ?? []);
+    say(`${names.find((n) => n.key === key)?.name ?? ""}: ${keys.indexOf(key) + 1} of ${keys.length}`);
+  };
+  const dropped = useRef(drop);
+  dropped.current = drop;
+  useEffect(
+    () => (box.current && reorderable(box.current, (el, keys) => dropped.current(el, keys))) || undefined,
+    [],
+  );
+  return (
+    <>
+      <div ref={box} className="kibako-rail-sections">
+        {sections.map((section) => {
+          const { key, name, href, count, rows, below } = section;
+          const open = !now.closed.includes(key);
+          return (
+            <section key={key} data-move={key} aria-label={name} className="mt-5 rounded-md">
+              <Heading
+                name={name}
+                href={href}
+                count={count}
+                open={open}
+                current={current === key}
+                holdsCurrent={!open && holds(section, current)}
+                toggle={() => change(toggled(latest.current, key))}
+              />
+              {open ? (
+                <ul className="mt-px flex flex-col gap-px">
+                  {inOrder(rows, (r) => r.key, now.items[key]).map((r) => (
+                    <li key={r.key} data-move={r.key} data-grip className="rounded-md">
+                      {r.row}
+                    </li>
+                  ))}
+                  {below}
+                </ul>
+              ) : null}
+            </section>
+          );
+        })}
+      </div>
+      <p role="status" className="sr-only">
+        {said}
+      </p>
+    </>
+  );
+}
+
+export function Sidebar({ host }: { host: Host }) {
+  const { store, current } = host;
+  const waiting = store.suggestions.length;
   return (
     <nav aria-label="Kibako" className="flex min-h-full flex-col px-3 pt-2 pb-3 text-sidebar-foreground">
       <div className="flex flex-col gap-px">
@@ -166,67 +385,7 @@ function Sidebar({ host }: { host: Host }) {
           </Item>
         ) : null}
       </div>
-      {alone.length > 0 || categories.length === 0 ? (
-        <>
-          <h2 className="mt-6 px-2.5 pb-1.5 font-medium text-rail-muted text-xs">Collections</h2>
-          <Collections host={host} collections={alone} />
-        </>
-      ) : null}
-      {store.types.size === 0 ? (
-        <p className="px-2.5 text-rail-muted text-sm">No types yet. Add one to the _types folder.</p>
-      ) : null}
-      {categories.map(({ name, collections, notes }) => (
-        <Fragment key={name}>
-          <Heading
-            href={categoryHref(name)}
-            count={collections.reduce((sum, c) => sum + c.files.length, notes.length)}
-            current={current === `category:${name}`}
-          >
-            {name}
-          </Heading>
-          <Collections host={host} collections={collections}>
-            {notes.length > 0 ? (
-              <li>
-                <Item href={notesHref(name)} icon="files" current={current === `notes:${name}`}>
-                  <span className="min-w-0 flex-1 truncate">Notes</span>
-                  <span className="tabular text-rail-muted text-xs">{notes.length}</span>
-                </Item>
-              </li>
-            ) : null}
-          </Collections>
-        </Fragment>
-      ))}
-      {others.length > 0 ? (
-        <>
-          <Heading href={OTHER_HREF} count={others.length} current={current === "other"}>
-            Other notes
-          </Heading>
-          <ul className="flex flex-col gap-px">
-            {folders.map(({ name, count }) => (
-              <li key={name}>
-                <Item href={folderHref(name)} icon="folder" current={current === `folder:${name}`}>
-                  <span className="min-w-0 flex-1 truncate">{name}</span>
-                  <span className="tabular text-rail-muted text-xs">{count}</span>
-                </Item>
-              </li>
-            ))}
-            {loose.slice(0, LOOSE).map((file) => (
-              <li key={file.path}>
-                <Item href={fileHref(file)} icon="file-text" current={current === `note:${file.path}`}>
-                  <span className="min-w-0 flex-1 truncate">{file.basename}</span>
-                </Item>
-              </li>
-            ))}
-            {loose.length > LOOSE ? (
-              <li>
-                <Item href={OTHER_HREF} icon="ellipsis" current={false}>
-                  {loose.length - LOOSE} more
-                </Item>
-              </li>
-            ) : null}
-          </ul>
-        </>
-      ) : null}
+      <Sections host={host} />
     </nav>
   );
 }
