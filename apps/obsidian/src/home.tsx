@@ -20,6 +20,7 @@ import {
   collectionHref,
   fileHref,
   type Host,
+  JOURNAL_HREF,
   noteHref,
   OTHER_HREF,
   SUGGESTIONS_HREF,
@@ -40,13 +41,16 @@ export function Home({
   host,
   collections,
   others,
+  days,
   highlights,
   recent,
 }: {
   host: Host;
   collections: TypeCollection[];
-  /** How many notes are in no collection. */
+  /** How many notes are in no collection, without the daily ones. */
   others: number;
+  /** How many daily notes there are. */
+  days: number;
   highlights: Highlight<ViewRecord>[];
   recent: Recent[];
 }) {
@@ -76,18 +80,11 @@ export function Home({
         {/* The Kibako sidebar already lists these; with folders there, or no sidebar, they are here. */}
         {collections.length > 0 && (!host.railShown || empty) ? (
           <>
-            {alone.length > 0 || others > 0 ? (
+            {alone.length > 0 || others > 0 || days > 0 ? (
               <Section title="Collections" className="lg:col-start-1" listClassName={TWO_ACROSS}>
                 <CollectionRows collections={alone} />
-                {others > 0 ? (
-                  <li className="border-rule border-b">
-                    <a href={OTHER_HREF} className={cn(ROW, "py-2.5")}>
-                      <Icon name="files" className="text-muted-foreground" />
-                      <span className="min-w-0 flex-1 truncate font-semibold">Other notes</span>
-                      <span className="tabular text-muted-foreground text-sm">{others}</span>
-                    </a>
-                  </li>
-                ) : null}
+                <NotesRow title="Journal" icon="calendar-days" href={JOURNAL_HREF} count={days} />
+                <NotesRow title="Other notes" icon="files" href={OTHER_HREF} count={others} />
               </Section>
             ) : null}
             {categories.map((category) => (
@@ -137,6 +134,30 @@ function CollectionRows({ collections }: { collections: TypeCollection[] }) {
   ));
 }
 
+/** Leads to notes that are in no collection; nothing when there are none. */
+function NotesRow({
+  title,
+  icon,
+  href,
+  count,
+}: {
+  title: string;
+  icon: string;
+  href: string;
+  count: number;
+}) {
+  if (count === 0) return null;
+  return (
+    <li className="border-rule border-b">
+      <a href={href} className={cn(ROW, "py-2.5")}>
+        <Icon name={icon} className="text-muted-foreground" />
+        <span className="min-w-0 flex-1 truncate font-semibold">{title}</span>
+        <span className="tabular text-muted-foreground text-sm">{count}</span>
+      </a>
+    </li>
+  );
+}
+
 /** Beside the rest on a wide pane. */
 export function ComingUp({ host, highlights }: { host: Host; highlights: Highlight<ViewRecord>[] }) {
   if (highlights.length === 0) return null;
@@ -182,7 +203,7 @@ export function RecentlyChanged({ host, recent }: { host: Host; recent: Recent[]
               {note?.record.title ?? file.basename}
             </span>
             <span className="hidden w-20 shrink-0 truncate text-muted-foreground text-xs sm:block">
-              {note?.type.name ?? "Other notes"}
+              {note?.type.name ?? (host.store.dateOf(file) === null ? "Other notes" : "Journal")}
             </span>
             <RelativeTime
               value={new Date(file.stat.mtime)}

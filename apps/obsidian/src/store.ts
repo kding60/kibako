@@ -4,12 +4,15 @@ import {
   canDelete,
   type EditResult,
   firstLine,
+  headingWords,
   labelOf,
   noteTypeOf,
+  type Part,
   type Problem,
   parseNote,
   parseSuggestion,
   parseTypeFile,
+  partsOf,
   SUGGESTIONS_FOLDER,
   type Suggestion,
   setNoteType,
@@ -23,7 +26,8 @@ import {
   wordsAround,
 } from "@core/vault";
 import type { ViewRecord } from "@core/views";
-import { type App, TFile } from "obsidian";
+import { type App, moment, TFile } from "obsidian";
+import { commonHeadings, DAY_FORMAT, type DailyNotes, dayName, sameHeading } from "./daily-notes.ts";
 import { isLeftOut } from "./other-notes.ts";
 
 export interface LoadedNote extends VaultNote {
@@ -49,6 +53,13 @@ export interface TypeCollection {
   files: TFile[];
 }
 
+/** A daily note. */
+export interface Day {
+  file: TFile;
+  /** YYYY-MM-DD */
+  date: string;
+}
+
 /** A note that links to another, and what it says there. */
 export interface LinkedNote {
   file: TFile;
@@ -70,6 +81,9 @@ export class Store {
   hiddenFolders: string[] = [];
   private cache = new Map<string, { mtime: number; note: LoadedNote }>();
   private lines = new Map<string, { mtime: number; line: string }>();
+  private parts = new Map<string, { mtime: number; parts: Part[] }>();
+  /** The date each path stands for in Daily notes' settings, which `of` holds; null for none. */
+  private dates = { of: "", at: new Map<string, string | null>() };
 
   constructor(private app: App) {}
 
@@ -148,11 +162,100 @@ export class Store {
   }
 
   /** Every note that is in no collection, except templates and the folders the person hides. */
-  otherNotes(): TFile[] {
+  ordinaryNotes(): TFile[] {
     const out = [...this.hiddenFolders, ...this.templateFolders()];
     return this.app.vault
       .getMarkdownFiles()
       .filter((f) => !isLeftOut(f.path, out) && !this.types.has(this.typeIdOf(f) ?? ""));
+  }
+
+  /** The ordinary notes that are not a day of the journal. */
+  otherNotes(): TFile[] {
+    return this.ordinaryNotes().filter((f) => this.dateOf(f) === null);
+  }
+
+  /** The daily notes, newest first. */
+  days(): Day[] {
+    return this.ordinaryNotes()
+      .flatMap((file) => {
+        const date = this.dateOf(file);
+        return date === null ? [] : [{ file, date }];
+      })
+      .sort((a, b) => b.date.localeCompare(a.date));
+  }
+
+  /** The day a file is the daily note of. It may still be in a collection, or hidden. */
+  dateOf(file: TFile): string | null {
+    const daily = this.dailyNotes();
+    if (!daily) return null;
+    const of = JSON.stringify(daily);
+    if (this.dates.of !== of) this.dates = { of, at: new Map() };
+    const known = this.dates.at.get(file.path);
+    if (known !== undefined) return known;
+    const name = dayName(file.path, daily.folder);
+    // Obsidian exports the function with the types of its module, which can't be called.
+    const read = moment as unknown as (
+      text: string,
+      format: string,
+      strict: boolean,
+    ) => { isValid(): boolean; format(as: string): string };
+    const day = name === null ? null : read(name, daily.format, true);
+    const date = day?.isValid() ? day.format(DAY_FORMAT) : null;
+    this.dates.at.set(file.path, date);
+    return date;
+  }
+
+  /** The settings of Obsidian's own Daily notes, null when it is off. It does not publish them as an API. */
+  dailyNotes(): DailyNotes | null {
+    const plugin = (
+      this.app as unknown as {
+        internalPlugins?: {
+          getPluginById?: (id: string) => {
+            enabled?: boolean;
+            instance?: { options?: { folder?: unknown; format?: unknown } };
+          } | null;
+        };
+      }
+    ).internalPlugins?.getPluginById?.("daily-notes");
+    if (!plugin?.enabled) return null;
+    const { folder, format } = plugin.instance?.options ?? {};
+    return {
+      // Without one, today's note goes where Obsidian puts every new note.
+      folder:
+        typeof folder === "string" && folder.trim() !== ""
+          ? folder
+          : this.app.fileManager.getNewFileParent("").path,
+      format: typeof format === "string" && format !== "" ? format : DAY_FORMAT,
+    };
+  }
+
+  /** What a day says, under its own headings. */
+  async partsOf({ file }: Day): Promise<Part[]> {
+    const { mtime } = file.stat;
+    const cached = this.parts.get(file.path);
+    if (cached?.mtime === mtime) return cached.parts;
+    const parts = partsOf(await this.app.vault.cachedRead(file));
+    this.parts.set(file.path, { mtime, parts });
+    return parts;
+  }
+
+  /** The headings that come back from day to day, from Obsidian's own index (no file read). */
+  headingsOf(days: readonly Day[]): string[] {
+    return commonHeadings(
+      days.map(({ file }) =>
+        (this.app.metadataCache.getFileCache(file)?.headings ?? [])
+          .filter((h) => h.level <= 2)
+          .map((h) => headingWords(h.heading)),
+      ),
+    );
+  }
+
+  /** The line of the file, from 1, that a day's heading is on. */
+  lineOfHeading(file: TFile, heading: string): number | undefined {
+    const found = this.app.metadataCache
+      .getFileCache(file)
+      ?.headings?.find((h) => h.level <= 2 && sameHeading(h.heading, heading));
+    return found && found.position.start.line + 1;
   }
 
   isOther(file: TFile): boolean {
@@ -256,6 +359,8 @@ export class Store {
     if (!path.endsWith(".md")) this.cache.clear();
     this.cache.delete(path);
     this.lines.delete(path);
+    this.parts.delete(path);
+    this.dates.at.delete(path);
   }
 
   async read(file: TFile): Promise<LoadedNote | Unreadable | null> {

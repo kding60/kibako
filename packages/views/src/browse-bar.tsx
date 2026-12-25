@@ -139,7 +139,7 @@ const CHOSEN = "bg-foreground/8 font-semibold text-foreground";
 const capital = (text: string) => text.charAt(0).toLocaleUpperCase("en-US") + text.slice(1);
 
 /** The menu's name until something is chosen in it, then the choice. The browser's own menu lies over it. */
-function Menu({
+export function Menu({
   label,
   order = false,
   value,

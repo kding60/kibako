@@ -24,6 +24,7 @@ export {
   TYPE_PROPERTY,
   type VaultNote,
 } from "./note.ts";
+export { headingWords, type Part, partsOf, startOf } from "./parts.ts";
 export {
   applyChange,
   canDelete,

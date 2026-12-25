@@ -21,9 +21,11 @@ import { baseFileText } from "./base-file.ts";
 import { CARDS_VIEW, KibakoCardsView } from "./cards-view.tsx";
 import { placeOf } from "./categories.ts";
 import { CATEGORY_VIEW, CategoryView } from "./category-view.tsx";
+import { inFolder } from "./daily-notes.ts";
 import { HOME_VIEW, HomeView } from "./home-view.tsx";
 import { addKibakoIcon, KIBAKO_ICON } from "./icon.tsx";
-import { topFolder } from "./other-notes.ts";
+import { JOURNAL_VIEW, JournalView } from "./journal-view.tsx";
+import { folderKey, topFolder } from "./other-notes.ts";
 import { OTHER_VIEW, OtherView } from "./other-view.tsx";
 import { PAGE_VIEW, PageView } from "./page-view.tsx";
 import { ReactView } from "./react-view.tsx";
@@ -56,7 +58,7 @@ const DEFAULTS: Settings = {
 const FOLDERS_VIEW = "file-explorer";
 const PAGE_BUTTON = "kibako-show-page";
 /** The panes that are not about one file. */
-const OWN_VIEWS = [HOME_VIEW, CATEGORY_VIEW, SUGGESTIONS_VIEW, OTHER_VIEW, SIDEBAR_VIEW];
+const OWN_VIEWS = [HOME_VIEW, CATEGORY_VIEW, SUGGESTIONS_VIEW, JOURNAL_VIEW, OTHER_VIEW, SIDEBAR_VIEW];
 
 export default class KibakoPlugin extends Plugin {
   override settings: Settings = DEFAULTS;
@@ -85,6 +87,7 @@ export default class KibakoPlugin extends Plugin {
     this.registerView(HOME_VIEW, (leaf) => new HomeView(leaf, host));
     this.registerView(CATEGORY_VIEW, (leaf) => new CategoryView(leaf, host, () => this.refreshOwn()));
     this.registerView(OTHER_VIEW, (leaf) => new OtherView(leaf, host, () => this.refreshOwn()));
+    this.registerView(JOURNAL_VIEW, (leaf) => new JournalView(leaf, host));
     this.registerView(SIDEBAR_VIEW, (leaf) => new SidebarView(leaf, host));
     this.registerView(PAGE_VIEW, (leaf) => new PageView(leaf, host));
     this.registerView(SUGGESTIONS_VIEW, (leaf) => new SuggestionsView(leaf, host));
@@ -166,6 +169,14 @@ export default class KibakoPlugin extends Plugin {
       openSuggestions: (pane = false) => void this.openSuggestions(pane),
       openHome: (pane = false) => void this.openHome(pane),
       openOther: (pane = false, folder) => void this.openOther(pane, folder),
+      openJournal: (pane = false) => void this.openJournal(pane),
+      openToday: () => this.openToday(),
+      write: (file, pane, line) =>
+        void this.app.workspace.getLeaf(pane).openFile(file, {
+          // Obsidian opens today's note this way too, also for someone whose notes open for reading.
+          state: { mode: "source" },
+          ...(line === undefined ? {} : { eState: { line: line - 1 } }),
+        }),
       openCategory: (name, pane) => void this.openCategory(name, pane),
       turnInto: (file) => this.turnInto(file),
       openSettings: () => {
@@ -191,13 +202,15 @@ export default class KibakoPlugin extends Plugin {
     if (!view) return null;
     if (view.getViewType() === HOME_VIEW) return "home";
     if (view.getViewType() === SUGGESTIONS_VIEW) return "suggestions";
+    if (view.getViewType() === JOURNAL_VIEW) return "journal";
     if (view instanceof CategoryView) return `category:${view.category}`;
     if (view instanceof OtherView) return view.folder === "" ? "other" : `folder:${view.folder}`;
     const { file } = view as { file?: TFile | null };
     if (!file) return null;
     const type = this.typeOfBase(file.path) ?? this.store.typeAt(file.path);
     if (type) return `type:${type.id}`;
-    if (!this.store.otherNotes().includes(file)) return null;
+    if (!this.store.ordinaryNotes().includes(file)) return null;
+    if (this.store.dateOf(file) !== null) return "journal";
     const folder = topFolder(file.path);
     return folder === null ? `note:${file.path}` : `folder:${folder}`;
   }
@@ -386,11 +399,20 @@ export default class KibakoPlugin extends Plugin {
         .map((el) => el.textContent)
         .join("/");
       const place = placeOf(folder, [...this.store.types.values()]);
+      const daily = this.store.dailyNotes();
+      // Also the folders of the years in it, when the days are kept that way.
+      const journal =
+        !place &&
+        daily !== null &&
+        folderKey(daily.folder) !== "" &&
+        inFolder(`${folder}/`, daily.folder) &&
+        this.store.days().some((day) => inFolder(day.file.path, folder));
       const loose = this.store.otherNotes().some((file) => topFolder(file.path) === folder);
-      if (!place && !loose) return;
+      if (!place && !journal && !loose) return;
       event.stopPropagation();
       const pane = Keymap.isModEvent(event);
-      if (!place) void this.openOther(pane, folder);
+      if (journal) void this.openJournal(pane);
+      else if (!place) void this.openOther(pane, folder);
       else if ("type" in place) void this.openCollection(place.type, pane);
       else void this.openCategory(place.category, pane);
     };
@@ -503,6 +525,11 @@ export default class KibakoPlugin extends Plugin {
     });
     this.addCommand({ id: "open-collection", name: "Open collection", callback: openCollection });
     this.addCommand({
+      id: "open-journal",
+      name: "Open journal",
+      callback: () => void this.openJournal(false),
+    });
+    this.addCommand({
       id: "open-other",
       name: "Open other notes",
       callback: () => void this.openOther(false),
@@ -579,6 +606,19 @@ export default class KibakoPlugin extends Plugin {
     await this.app.workspace
       .getLeaf(pane)
       .setViewState({ type: OTHER_VIEW, state: { folder }, active: true });
+  }
+
+  private async openJournal(pane: PaneType | boolean): Promise<void> {
+    await this.app.workspace.getLeaf(pane).setViewState({ type: JOURNAL_VIEW, active: true });
+  }
+
+  /** Obsidian's own command, so that the person's template, folder and format are used. */
+  private openToday(): void {
+    const { commands } = this.app as unknown as {
+      commands?: { executeCommandById?: (id: string) => boolean };
+    };
+    if (!commands?.executeCommandById?.("daily-notes"))
+      new Notice("Turn on Daily notes in Obsidian’s settings, under Core plugins.");
   }
 
   private async openSuggestions(pane: PaneType | boolean = false): Promise<void> {
@@ -733,7 +773,7 @@ class KibakoSettings extends PluginSettingTab {
     new Setting(containerEl)
       .setName("Folders to hide")
       .setDesc(
-        "One per line. Their notes stay out of Other notes and Home. Your templates folder is always left out.",
+        "One per line. Their notes stay out of Other notes, Journal and Home. Your templates folder is always left out.",
       )
       .addTextArea((t) =>
         t

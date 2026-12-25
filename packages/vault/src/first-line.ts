@@ -1,7 +1,7 @@
 import { fenceTracker, plain, splitNote } from "./text.ts";
 
 /** Obsidian comments (`%% … %%`) and HTML comments removed, code left alone. An unclosed one runs to the end. */
-function withoutComments(text: string): string {
+export function withoutComments(text: string): string {
   const fenced = fenceTracker();
   let open: "%%" | "-->" | null = null;
   const out: string[] = [];

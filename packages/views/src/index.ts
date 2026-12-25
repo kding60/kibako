@@ -1,5 +1,6 @@
 // @core/views: cards, pages and their pieces, drawn from a type's ViewConfig. Knows no particular type,
 // and nothing of where it is drawn beyond ViewHost.
+export { Menu } from "./browse-bar.tsx";
 export { buttonClass } from "./chrome/button.ts";
 export { EmptyState } from "./chrome/empty-state.tsx";
 export { PageHeader } from "./chrome/page-header.tsx";

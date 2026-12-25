@@ -58,6 +58,7 @@ const SETTINGS: Record<string, unknown> = {
   "community-plugins.json": ["kibako"],
   // Their buttons don't fit over a sidebar this narrow.
   "core-plugins.json": { "file-explorer": true, bases: true, "global-search": false, bookmarks: false },
+  "daily-notes.json": { folder: "journal" },
 };
 
 export function prepareVault(vault: string): void {

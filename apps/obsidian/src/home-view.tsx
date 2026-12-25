@@ -58,13 +58,13 @@ export class HomeView extends ReactView {
   protected async draw(host: Host): Promise<ReactNode> {
     const { store } = host;
     const collections = store.collections();
-    const others = store.otherNotes();
-    const { highlights, recent } = await lately(store, collections, others);
+    const { highlights, recent } = await lately(store, collections, store.ordinaryNotes());
     return (
       <Home
         host={host}
         collections={collections}
-        others={others.length}
+        others={store.otherNotes().length}
+        days={store.days().length}
         highlights={highlights}
         recent={recent}
       />

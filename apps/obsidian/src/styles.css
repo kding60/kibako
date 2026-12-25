@@ -309,6 +309,16 @@ body:not(.is-mobile) .kibako li:is(:hover, :has(> .kibako-turn :focus-visible)) 
   --text-normal: var(--foreground);
   font-family: inherit;
 }
+/* In the Journal a picture only says what it was. */
+.kibako-day .prose-note img {
+  width: auto;
+  max-height: 16rem;
+}
+/* Below the names of the day's parts, which are the note's own larger headings. */
+.kibako-day .prose-note :is(h3, h4, h5, h6) {
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
 /* The reset takes away the room in a callout. */
 .kibako .prose-note .callout {
   padding: 0.75em 1em;
