@@ -180,16 +180,33 @@ export function DetailPageRenderer({
   const face = cover ? (
     // From md the 3:2 photo sits beside the title and chips, like a cookbook spread. The numbers strip
     // spans both until lg, where the title column is wide enough to hold it at the photo's foot. On
-    // phones everything stacks, capped so a landscape phone still shows the title.
-    <header className="grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-5 md:gap-y-6 max-md:max-w-[min(100%,75svh)] md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+    // phones everything stacks, capped so a landscape phone still shows the title. A tall cover stands beside
+    // the title at every width, with the numbers under the title from md.
+    <header
+      className={
+        cover.tall
+          ? "grid grid-cols-[minmax(0,min(7.5rem,32%))_minmax(0,1fr)] gap-x-5 gap-y-5 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] md:grid-rows-[auto_1fr] md:gap-x-9"
+          : "grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-5 md:gap-y-6 max-md:max-w-[min(100%,75svh)] md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]"
+      }
+    >
       <CoverBand
         face={cover}
         variant="hero"
-        className="min-w-0 rounded-xl border border-border shadow-(--shadow-card) md:self-start lg:row-span-2"
+        className={cn(
+          "min-w-0 rounded-xl border border-border shadow-(--shadow-card)",
+          cover.tall ? "self-start md:row-span-2" : "md:self-start lg:row-span-2",
+        )}
       />
       <div className="min-w-0 md:pt-1">
         {heading(
-          <h1 className="t-page max-w-[22ch] break-words text-[clamp(2.25rem,5cqi,3.5rem)] leading-[1.05] md:text-[clamp(1.875rem,1.4rem+1.2cqi,3rem)]">
+          <h1
+            className={cn(
+              "t-page max-w-[22ch] break-words md:text-[clamp(1.875rem,1.4rem+1.2cqi,3rem)]",
+              // The line height last: a size after it would take it away.
+              cover.tall ? "text-[clamp(1.375rem,7cqi,1.75rem)]" : "text-[clamp(2.25rem,5cqi,3.5rem)]",
+              "leading-[1.05]",
+            )}
+          >
             {title}
           </h1>,
         )}
@@ -197,7 +214,14 @@ export function DetailPageRenderer({
         {chips}
       </div>
       {strip.length > 0 || followLabel ? (
-        <div className="min-w-0 md:col-span-2 lg:col-span-1 lg:col-start-2 lg:self-end">
+        <div
+          className={cn(
+            "min-w-0",
+            cover.tall
+              ? "col-span-2 md:col-span-1 md:col-start-2"
+              : "md:col-span-2 lg:col-span-1 lg:col-start-2 lg:self-end",
+          )}
+        >
           {stripBand(true)}
         </div>
       ) : null}

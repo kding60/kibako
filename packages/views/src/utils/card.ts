@@ -81,6 +81,7 @@ export interface CoverFace {
   icon?: CoverIcon;
   photo?: PhotoValue;
   alt: string;
+  tall?: true;
 }
 
 export function coverFace(cover: CoverSpec, data: Record<string, unknown>, title: string): CoverFace {
@@ -94,5 +95,6 @@ export function coverFace(cover: CoverSpec, data: Record<string, unknown>, title
     ...(label ? { label } : {}),
     ...(photo ? { photo } : {}),
     ...(cover.icon ? { icon: cover.icon } : {}),
+    ...(cover.tall ? { tall: true } : {}),
   };
 }

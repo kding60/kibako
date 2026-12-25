@@ -1,4 +1,11 @@
-import { type BrowseSpec, type BrowseState, choicesOf, countSeen, isNarrowed } from "@core/vault/view";
+import {
+  type BrowseSpec,
+  type BrowseState,
+  choicesOf,
+  countSeen,
+  isNarrowed,
+  narrow,
+} from "@core/vault/view";
 import { cn } from "cn";
 import { ArrowUpDownIcon, ChevronDownIcon, ShuffleIcon } from "lucide-react";
 import { useRef } from "react";
@@ -27,9 +34,19 @@ export function BrowseBar({ spec, state, onChange, records, shown, turns, onPick
     const { [field]: _, ...others } = state.filters;
     onChange({ ...state, filters: value === null ? others : { ...others, [field]: value } });
   };
-  const filters = spec.filters
+  const offered = spec.filters
     .map((filter) => ({ ...filter, choices: choicesOf(records, spec, state, filter) }))
     .filter((f) => f.choices.length > 0);
+  const filters = offered.filter((f) => !f.tabs);
+  // One tab says nothing, unless it is chosen.
+  const tabs = offered.find((f) => f.tabs && (f.choices.length > 1 || state.filters[f.field] !== undefined));
+  // What the tabs choose is said by the tabs; the rest of the bar counts within it.
+  const { [tabs?.field ?? ""]: tab, ...menus } = state.filters;
+  const inTab: BrowseState = {
+    ...state,
+    seen: "all",
+    filters: tabs && tab !== undefined ? { [tabs.field]: tab } : {},
+  };
   const seen = countSeen(records, spec, state);
   return (
     <div
@@ -37,6 +54,30 @@ export function BrowseBar({ spec, state, onChange, records, shown, turns, onPick
       tabIndex={-1}
       className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm outline-none"
     >
+      {tabs ? (
+        // biome-ignore lint/a11y/useSemanticElements: toggle buttons, not fields of a form
+        <div role="group" aria-label={tabs.label} className="-ml-2 flex w-full flex-wrap items-center gap-1">
+          {[
+            { value: null, count: narrow(records, spec, { ...state, filters: menus }).length },
+            ...tabs.choices,
+          ].map(({ value, count }) => (
+            <button
+              key={value ?? ""}
+              type="button"
+              aria-pressed={(tab ?? null) === value}
+              onClick={() => filterBy(tabs.field, value)}
+              className={cn(
+                QUIET,
+                "outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                (tab ?? null) === value && CHOSEN,
+              )}
+            >
+              {value === null ? "All" : capital(humanize(value))}{" "}
+              <span className="tabular font-normal text-muted-foreground text-xs">{count}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
       {/* Words on a line, not boxes: what is chosen is the only thing that stands out. */}
       <div className="-ml-2 flex flex-wrap items-center gap-x-1 gap-y-1">
         {spec.practice ? (
@@ -79,16 +120,16 @@ export function BrowseBar({ spec, state, onChange, records, shown, turns, onPick
           ),
         )}
       </div>
-      {isNarrowed(state) ? (
+      {isNarrowed({ ...state, filters: menus }) ? (
         <span className="flex items-center gap-3 text-muted-foreground">
           <span role="status" className="tabular">
-            {shown} of {records.length}
+            {shown} of {narrow(records, spec, inTab).length}
           </span>
           <button
             type="button"
             className="link rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
             onClick={() => {
-              onChange({ ...state, seen: "all", filters: {} });
+              onChange(inTab);
               // This button is about to go.
               bar.current?.focus();
             }}

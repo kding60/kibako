@@ -7,6 +7,7 @@ import { ViewHostContext } from "../src/host.ts";
 import type { ViewRecord } from "../src/types.ts";
 
 const known = { type: "practice", field: "data.known", label: "Known", max: 5 } as const;
+const STAR = [{ field: "data.star", label: "Star", ticked: true as const }];
 const config: CollectionSpec = {
   cards: {
     header: {
@@ -18,10 +19,7 @@ const config: CollectionSpec = {
   sections: { groups: [], rest: { title: "All cards", letters: true } },
   browse: {
     practice: { field: "data.known", label: "Known" },
-    filters: [
-      { field: "data.level", label: "Level" },
-      { field: "data.star", label: "Star", ticked: true },
-    ],
+    filters: [{ field: "data.level", label: "Level" }, ...STAR],
     sorts: [{ field: "data.number", label: "Number", by: "number" }],
   },
 };
@@ -77,6 +75,28 @@ describe("CollectionView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show all" }));
     expect(listed()).toHaveLength(3);
     expect(document.body).not.toHaveFocus();
+  });
+
+  it("tabs choose with one press, and the rest of the bar counts within the tab", () => {
+    const filters = [{ field: "data.level", label: "Level", tabs: true as const }, ...STAR];
+    const tabbed = { ...config, browse: { filters, sorts: [] } };
+    const starred = records.map((r) => (r.title === "Trie" ? { ...r, data: { ...r.data, star: true } } : r));
+    render(<View config={tabbed} records={starred} />);
+    const tab = (name: string) =>
+      within(screen.getByRole("group", { name: "Level" })).getByRole("button", { name });
+    expect(tab("All 3")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(tab("Medium 2"));
+    expect(listed()).toEqual(["Atoi", "Trie"]);
+    expect(tab("Medium 2")).toHaveAttribute("aria-pressed", "true");
+    // The tab itself says so; there is nothing more to undo.
+    expect(screen.queryByRole("button", { name: "Show all" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Star 1" }));
+    expect(screen.getByRole("status")).toHaveTextContent("1 of 2");
+    expect(tab("Easy 0")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    expect(listed()).toEqual(["Atoi", "Trie"]);
+    fireEvent.click(tab("All 3"));
+    expect(listed()).toHaveLength(3);
   });
 
   it("a bookmark is set from its row, and one press shows only those", async () => {

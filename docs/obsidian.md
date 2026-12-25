@@ -40,14 +40,14 @@ Home and the sidebar are built from your types, so a new file in `_types/` appea
 
 The path in the bar above a note or a collection stays in Kibako too: in `study / problems`, **problems** opens Problems and **study** opens the Study page. A folder Kibako has no page for is shown in Obsidian's file list, and so is every folder while the sidebar is on Folders.
 
-A collection opens as cards, as a list where the names matter most, or as a table where the figures are what you compare, such as Stocks. In that table a figure can stand on a line that shows how far it has been, with a tick for what it is measured against; a click on a heading orders by it, and a second click turns the order round (in a narrow pane, the menu and the button beside it). A column no note has anything for is left out. In the list, notes with something to do, such as a review or a promise, stand above the list with the reason. The menu at its top left ("Cards", or "Overview" for such a table) switches to **Table**, Obsidian's own table, where you can sort, group and edit values in place. Its headings and columns are set when the collection is first opened and are yours to change after that; delete the `.base` file to get the starting table back. Above the cards, Obsidian's bar has only the buttons that do something there.
+A collection opens as cards, as a list where the names matter most, or as a table where the figures are what you compare, such as Stocks. In that table a figure can stand on a line that shows how far it has been, with a tick for what it is measured against; a click on a heading orders by it, and a second click turns the order round (in a narrow pane, the menu and the button beside it). A column no note has anything for is left out. In the list, notes with something to do, such as a review or a promise, stand above the list with the reason. The menu at its top left ("Cards", or "Overview" for such a table) switches to **Table**, Obsidian's own table, where you can sort, group and edit values in place. Its headings and columns are set when the collection is first opened and are yours to change after that; delete the `.base` file to get the starting table back. A type can also stand its covers upright, for books and posters. Above the cards, Obsidian's bar has only the buttons that do something there.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/table-dark.webp">
   <img src="images/table.webp" alt="The recipes as an Obsidian table with small photos, cuisine, servings, times, calories and tags.">
 </picture>
 
-A type can put a line above its cards: menus to show only some of the notes, and one for the order. A menu says what you chose in it, and **Show all** clears them. What you choose stays until you close Obsidian.
+A type can put a line above its cards: menus to show only some of the notes, and one for the order. A menu says what you chose in it, and **Show all** clears them. Above those, a type can have a button for each kind of note, as the Shelf does: one press shows only that kind, and **All** shows the rest again. What you choose stays until you close Obsidian.
 
 A type with a bookmark, such as "bookmarked" for recipes or "important" for things to learn, has it on every card and row and at the top of the page. Click it to set it.
 

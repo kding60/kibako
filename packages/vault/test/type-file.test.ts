@@ -191,8 +191,29 @@ collection: { filter: [level, star], sort: [number, level] }
     expect(typeOf("recipe").view.collection.browse).toBeUndefined();
   });
 
+  it("puts the options of one choice above, once, and stands covers upright when asked", () => {
+    const { type } = parseTypeFile(
+      "thing",
+      typeFile(`name: T
+folder: t
+fields:
+  kind: { type: choice, options: [b, a] }
+  star: checkbox
+  front: image
+card: { cover: { image: front, icon: books, tall: true } }
+collection: { tabs: kind, filter: [star, kind] }
+`),
+    );
+    expect(type?.view.collection.browse?.filters).toEqual([
+      { field: "data.kind", label: "Kind", order: ["b", "a"], tabs: true },
+      { field: "data.star", label: "Star", ticked: true },
+    ]);
+    expect(type?.view.collection.cards.cover).toMatchObject({ icon: "books", tall: true });
+  });
+
   it.each([
     ["fields:\n  a: { type: number, practice: true }", "practice is for ratings"],
+    ["fields:\n  a: text\ncollection: { tabs: a }", '"a" is a text field; this needs choice'],
     [
       "fields:\n  a: { type: rating, practice: true }\n  b: { type: rating, practice: true }",
       "Only one rating can have practice",

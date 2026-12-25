@@ -51,5 +51,6 @@ page:
   side: [status, recommended_by, with, finished, series, link]
 
 collection:
-  filter: [favorite, kind, status]
+  tabs: kind
+  filter: [favorite, status]
 ```
