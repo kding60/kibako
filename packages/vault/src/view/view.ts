@@ -109,9 +109,19 @@ export type SubtitleSpec = FieldRef | { fields: FieldRef[]; separator: string };
 /**
  * The line icons a cover without a photo may show. A closed set, drawn in one style: noodles (a bowl
  * with chopsticks), bowl (curries, stews, porridge), salad, cake (cakes and bakes), wrap (tacos, wraps),
- * pan (eggs, fried dishes), fish, dish (generic).
+ * pan (eggs, fried dishes), fish, dish (generic). And books (a shelf of them) for what is read or watched.
  */
-export const COVER_ICONS = ["noodles", "bowl", "salad", "cake", "wrap", "pan", "fish", "dish"] as const;
+export const COVER_ICONS = [
+  "noodles",
+  "bowl",
+  "salad",
+  "cake",
+  "wrap",
+  "pan",
+  "fish",
+  "dish",
+  "books",
+] as const;
 export type CoverIcon = (typeof COVER_ICONS)[number];
 
 /**
@@ -126,6 +136,8 @@ export interface CoverSpec {
   label_field?: FieldRef;
   photo_field?: FieldRef;
   icon?: CoverIcon;
+  /** Upright, 2:3, like a book's cover or a film's poster. Else 3:2. */
+  tall?: true;
 }
 
 export interface CardSpec {
@@ -226,8 +238,11 @@ export interface SectionsSpec {
 export interface BrowseSpec {
   /** The rating that tells new from seen; with it, one can be picked by chance. */
   practice?: { field: FieldRef; label: string };
-  /** `order`: the values in the type's own order. `ticked`: a checkbox, which only asks for the ticked ones. */
-  filters: { field: FieldRef; label: string; order?: string[]; ticked?: true }[];
+  /**
+   * `order`: the values in the type's own order. `ticked`: a checkbox, which only asks for the ticked ones.
+   * `tabs`: its values stand side by side, one press each, instead of in a menu.
+   */
+  filters: { field: FieldRef; label: string; order?: string[]; ticked?: true; tabs?: true }[];
   /** It opens by name, whatever the orders. */
   by_name?: true;
   /** The first is how the collection opens. By "value", notes stand under the value they share. */

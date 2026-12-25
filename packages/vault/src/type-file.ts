@@ -130,6 +130,8 @@ export const typeFileSchema = z.strictObject({
             tint: keySchema.optional(),
             label: keySchema.optional(),
             icon: z.enum(COVER_ICONS).optional(),
+            /** Upright, for book covers and posters. */
+            tall: z.boolean().optional(),
           }),
         ])
         .optional(),
@@ -166,6 +168,8 @@ export const typeFileSchema = z.strictObject({
       date: keySchema.optional(),
       /** index: the heading over the A to Z list, e.g. "Everyone". */
       title: labelSchema.optional(),
+      /** The choice field whose options stand above the collection, one press each. */
+      tabs: keySchema.optional(),
       /** Fields to narrow the collection by. */
       filter: z.array(keySchema).max(4).optional(),
       /** Fields to order it by, besides the title; it opens in the order of the first. */
@@ -472,6 +476,7 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
             ...(coverSpec.label ? { label_field: ref(coverSpec.label) } : {}),
             ...(coverSpec.image ? { photo_field: ref(coverSpec.image) } : {}),
             ...(coverSpec.icon ? { icon: coverSpec.icon } : {}),
+            ...(coverSpec.tall ? { tall: true as const } : {}),
           },
         }
       : {}),
@@ -517,8 +522,8 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
     ...stats.flatMap((key) => namesIn(byKey.get(key)?.note)),
     ...subtitleKeys,
     ...(image ? [image] : []),
-    // Written on the cover, which opens the page too.
-    ...(coverSpec?.label ? [coverSpec.label] : []),
+    // Written on the cover, which opens the page too. A tall one has it only on its card.
+    ...(coverSpec?.label && !coverSpec.tall ? [coverSpec.label] : []),
   ]);
   if (card.bookmark) placed.add(card.bookmark);
   if (known) placed.add(known.key);
@@ -609,15 +614,17 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
       ...columns.filter((f) => SORTABLE.includes(f.type) && f.type !== "text"),
     ]),
   ];
+  const { tabs } = collection;
   const browse: BrowseSpec | undefined =
-    known || collection.filter || sorts.length > 0
+    known || collection.tabs || collection.filter || sorts.length > 0
       ? {
           ...(known ? { practice: { field: ref(known.key), label: known.label } } : {}),
-          filters: named(collection.filter).map((f) => ({
+          filters: [...new Set(named([...(tabs ? [tabs] : []), ...(collection.filter ?? [])]))].map((f) => ({
             field: ref(f.key),
             label: f.label,
             ...ordered(f),
             ...(f.type === "checkbox" ? { ticked: true as const } : {}),
+            ...(f.key === tabs ? { tabs: true as const } : {}),
           })),
           ...(columns.length > 0 && !collection.sort ? { by_name: true as const } : {}),
           sorts: sorts.map((f) => ({
@@ -706,6 +713,7 @@ function referenceProblems(
       out.push({ path: ["page", "side"], message: `"${name}" is not a field or a section of this type` });
     }
   }
+  need(file.collection.tabs, ["collection", "tabs"], ["choice"]);
   for (const key of file.collection.filter ?? [])
     need(key, ["collection", "filter"], ["text", "choice", "list", "checkbox"]);
   for (const key of file.collection.sort ?? []) need(key, ["collection", "sort"], SORTABLE);

@@ -8,7 +8,7 @@ The notes in your vault are the only copy. There is no database, no account, and
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.webp">
-  <img src="docs/images/hero.webp" alt="Recipes in an Obsidian vault as photo cards with time, calories, rating and tags, beside a sidebar of articles, memory, people, recipes and shelf, with patterns, problems and topics under Study.">
+  <img src="docs/images/hero.webp" alt="Recipes in an Obsidian vault as photo cards with time, calories, rating and tags, beside a sidebar of articles, memory, people, recipes, shelf and stocks, with patterns, problems and topics under Study.">
 </picture>
 
 ## Your notes stay markdown
@@ -32,6 +32,15 @@ What you said you'd do, what you talked about, a birthday coming up, the book th
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/person-dark.webp">
   <img src="docs/images/person.webp" alt="A page for a friend, Hannah Moore: her birthday next week, things you said you would do, past conversations, her interests and gift ideas.">
+</picture>
+
+## A shelf for what you read, watch and play
+
+Books, films, shows, anime and games stand under their covers, with what you are in the middle of apart from what you want to try next. One press shows only the games, or only your favorites.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/shelf-dark.webp">
+  <img src="docs/images/shelf.webp" alt="A shelf of titles under their covers, in groups for those on the list and those started, with buttons above for book, film, show, anime and game.">
 </picture>
 
 ## Practise what you are learning
@@ -102,4 +111,4 @@ Kibako began as a web app with its own database. That version is in the history:
 
 ## Status
 
-A personal project under active development. License: not yet chosen. The people and notes in the pictures are made up; the food photos are from Wikimedia Commons, [credited here](docs/images/CREDITS.md).
+A personal project under active development. License: not yet chosen. The people and notes in the pictures are made up; the food photos are from Wikimedia Commons, and the covers belong to their publishers and studios ([credits](docs/images/CREDITS.md)).

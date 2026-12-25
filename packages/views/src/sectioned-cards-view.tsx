@@ -3,6 +3,7 @@ import { getField, groupBySignals } from "@core/vault/view";
 import { cn } from "cn";
 import { memo, useId } from "react";
 import { CardRenderer } from "./card-renderer.tsx";
+import { TALL_GRID } from "./cards-view.tsx";
 import { ElementList, ElementRenderer } from "./elements.tsx";
 import { RecordMark } from "./record-mark.tsx";
 import type { CollectionProps, ViewRecord } from "./types.ts";
@@ -87,7 +88,14 @@ export function SectionedCardsView({
                 </span>
               </h2>
               {restCards ? (
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-4">
+                <div
+                  className={cn(
+                    "grid",
+                    config.cover?.tall
+                      ? TALL_GRID
+                      : "grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-4",
+                  )}
+                >
                   {group.items.map(({ record }) => (
                     <CardRenderer
                       key={record.id}
@@ -129,7 +137,14 @@ export function SectionedCardsView({
             </span>
           </h2>
           {restCards ? (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-4">
+            <div
+              className={cn(
+                "grid",
+                config.cover?.tall
+                  ? TALL_GRID
+                  : "grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-4",
+              )}
+            >
               {restCards.map((record) => (
                 <CardRenderer
                   key={record.id}

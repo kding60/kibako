@@ -38,6 +38,8 @@ export const CardRenderer = memo(function CardRenderer({
   const separator = typeof config.header.subtitle === "object" ? config.header.subtitle.separator : "";
   const cover = config.cover;
   const href = actions.detailHref(record);
+  // A card with a tall cover is a narrow one.
+  const side = cover?.tall ? "px-3" : "px-4";
   const shared = { record, actions, now, timeZone };
 
   return (
@@ -56,7 +58,14 @@ export const CardRenderer = memo(function CardRenderer({
           {/* The bookmark sits on the cover: a solid card-stock disc with a shadow, so it keeps its
               shape and contrast on any photo as well as on a tint. In dark mode the disc is dark too, so
               its ring is light: the disc keeps its edge on a dark photo. */}
-          <div className="absolute top-2 right-2 [&_a]:rounded-full [&_a]:bg-card [&_button]:size-10 [&_button]:justify-center [&_button]:rounded-full [&_button]:bg-card [&_button]:px-0 [&_button]:shadow-(--shadow-card) [&_button]:ring-1 [&_button]:ring-(--scrim)/25 [&_button]:hover:bg-card dark:[&_button]:ring-foreground/40 sm:[&_button]:size-8">
+          <div
+            className={cn(
+              // On a wall of covers only the pressed ones stay; the rest come with the pointer or the focus.
+              cover.tall &&
+                "transition-opacity [@media(hover:hover)]:not-has-[[aria-pressed=true]]:not-group-hover/card:not-focus-within:opacity-0",
+              "absolute top-2 right-2 [&_a]:rounded-full [&_a]:bg-card [&_button]:size-10 [&_button]:justify-center [&_button]:rounded-full [&_button]:bg-card [&_button]:px-0 [&_button]:shadow-(--shadow-card) [&_button]:ring-1 [&_button]:ring-(--scrim)/25 [&_button]:hover:bg-card dark:[&_button]:ring-foreground/40 sm:[&_button]:size-8",
+            )}
+          >
             <ElementList
               elements={config.header.right}
               record={record}
@@ -67,7 +76,7 @@ export const CardRenderer = memo(function CardRenderer({
           </div>
         </CoverBand>
       ) : null}
-      <header className={cn("flex items-center gap-3 px-4", cover ? "pt-3" : "pt-3.5")}>
+      <header className={cn("flex items-center gap-3", side, cover ? "pt-3" : "pt-3.5")}>
         <ElementList
           elements={config.header.left}
           record={record}
@@ -76,7 +85,7 @@ export const CardRenderer = memo(function CardRenderer({
           timeZone={timeZone}
         />
         <div className="min-w-0 flex-1">
-          <Title className="t-title text-balance">
+          <Title className={cn("t-title text-balance break-words", cover?.tall && "text-base leading-snug")}>
             {/* Stretched link: the whole card opens the record; buttons sit above it (z-10). */}
             <a
               href={href}
@@ -122,7 +131,7 @@ export const CardRenderer = memo(function CardRenderer({
         )}
       </header>
       {config.body.length > 0 ? (
-        <div className="flex flex-1 flex-col gap-2.5 px-4 pt-2.5 pb-3.5">
+        <div className={cn("flex flex-1 flex-col gap-2.5 pt-2.5 pb-3.5 empty:pt-0", side)}>
           {config.body.map((el, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: positional config
             <ElementRenderer key={i} element={el} {...shared} />

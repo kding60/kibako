@@ -7,6 +7,7 @@ status: finished
 rating: 5
 with: [Priya]
 finished: 2026-09-26
+cover: "[[Past Lives.webp]]"
 tags: [romance, slow-burn]
 ---
 ## Thoughts

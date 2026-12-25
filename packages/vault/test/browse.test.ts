@@ -41,6 +41,12 @@ describe("narrow", () => {
   });
 });
 
+it("a value the type does not have stands after those it has", () => {
+  const typo = [...records, record("Typo", { level: "esay" })];
+  const headings = arrange(typo, spec, state({ sort: "data.level" })).map((g) => g.heading);
+  expect(headings).toEqual(["easy", "medium", "esay", null]);
+});
+
 describe("counts say what one more press would leave", () => {
   it("in the type's own order, with every other choice kept", () => {
     expect(

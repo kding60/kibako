@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   firstLine,
+  firstWords,
   newNoteText,
   noteTypeOf,
   parseNote,
@@ -380,6 +381,28 @@ it.each([
   ["# Only a title\n", ""],
 ])("firstLine skips what is not prose: %j", (text, line) => {
   expect(firstLine(text)).toBe(line);
+});
+
+it.each([
+  [
+    "**Pros:** calm, *very* pretty\n\n**Cons:** ~~short~~ _slow_",
+    "Pros: calm, very pretty\nCons: short slow",
+  ],
+  [
+    "### Why\n- [[Priya Raman|Priya]] said so\n1. `Read` [this](https://a.example)",
+    "Priya said so\nRead this",
+  ],
+  ["%%not for a card%%\n```js\nlet a_b = 1\n```\n![[cover.jpg]]\nsnake_case_name", "snake_case_name"],
+  ["![[cover.jpg]]", ""],
+  ["★★★★☆\n---\n🔥", "★★★★☆\n🔥"],
+  [
+    "имя_файла_тест 変数_名前_一覧 https://a.example/_b_/~~c~~",
+    "имя_файла_тест 変数_名前_一覧 https://a.example/_b_/~~c~~",
+  ],
+  ["`_a_` and _b_", "_a_ and b"],
+  ["one\n".repeat(300), "one\n".repeat(100).trim()],
+])("firstWords is what a card shows of prose: %j", (prose, words) => {
+  expect(firstWords(prose)).toBe(words);
 });
 
 it.each([

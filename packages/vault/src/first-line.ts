@@ -91,11 +91,42 @@ function nearEnd(before: string): string {
 /** The first words a note says, on one line: no properties, headings, pictures, comments or code. */
 export function firstLine(text: string): string {
   const { lines, bodyStart } = splitNote(text);
-  const fenced = fenceTracker();
-  for (const line of withoutComments(lines.slice(bodyStart).join("\n")).split("\n")) {
-    if (fenced(line) || /^\s*(#{1,6}\s|#{1,6}$|([-*_]\s*){3,}$|!\[[^\n]*[\])]\s*$)/.test(line)) continue;
+  for (const line of proseLines(lines.slice(bodyStart).join("\n"))) {
     const words = wordsOf(line);
     if (/[\p{L}\p{N}]/u.test(words)) return words;
   }
   return "";
+}
+
+/** ~~Struck~~ and _slanted_ words; what is code or an address is matched first, to be left as it is. */
+const SOFT_MARKS =
+  /`[^`]*`|https?:\/\/\S+|~~(?=\S)(.+?)(?<=\S)~~|(?<![\p{L}\p{N}_])_(?=[^\s_])(.+?)(?<=[^\s_])_(?![\p{L}\p{N}_])/gu;
+/** Far more of a line than a card has room for: a pasted wall of text must not make a card slow. */
+const READ = 1000;
+
+/** The start of a piece of prose as a card shows it: its words, a line each, until there are enough. */
+export function firstWords(prose: string): string {
+  const kept: string[] = [];
+  let length = 0;
+  for (const line of proseLines(prose)) {
+    const softened = line
+      .slice(0, READ)
+      .replace(SOFT_MARKS, (all, struck?: string, slanted?: string) => struck ?? slanted ?? all);
+    const words = wordsOf(softened);
+    // Stars and emoji can be all somebody says.
+    if (!/[\p{L}\p{N}\p{So}]/u.test(words)) continue;
+    kept.push(words);
+    length += words.length;
+    if (length >= LONGEST) break;
+  }
+  return kept.join("\n");
+}
+
+/** The lines that can hold words: no headings, rules, pictures, comments or code. */
+function* proseLines(prose: string): Generator<string> {
+  const fenced = fenceTracker();
+  for (const line of withoutComments(prose).split("\n")) {
+    if (fenced(line) || /^\s*(#{1,6}\s|#{1,6}$|([-*_]\s*){3,}$|!\[[^\n]*[\])]\s*$)/.test(line)) continue;
+    yield line;
+  }
 }

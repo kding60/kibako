@@ -1,11 +1,12 @@
 ---
 kibako: shelf
-kind: film
+kind: anime
 by: Hayao Miyazaki
 year: "2001"
 status: finished
 rating: 5
-tags: [animation]
+cover: "[[Spirited Away.webp]]"
+tags: [fantasy]
 ---
 ## Thoughts
 

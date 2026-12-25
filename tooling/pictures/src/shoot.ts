@@ -103,6 +103,7 @@ function pictures(page: Page): Record<string, Picture> {
           .click();
       },
     },
+    shelf: { title: "Shelf", size: [1226, 1078], sidebar: true, go: () => collection("Shelf") },
     person: {
       title: "Hannah Moore",
       size: [1080, 1044],

@@ -7,6 +7,7 @@ import { ViewHostContext } from "../src/host.ts";
 import type { ViewRecord } from "../src/types.ts";
 
 const known = { type: "practice", field: "data.known", label: "Known", max: 5 } as const;
+const STAR = [{ field: "data.star", label: "Star", ticked: true as const }];
 const config: CollectionSpec = {
   cards: {
     header: {
@@ -18,10 +19,7 @@ const config: CollectionSpec = {
   sections: { groups: [], rest: { title: "All cards", letters: true } },
   browse: {
     practice: { field: "data.known", label: "Known" },
-    filters: [
-      { field: "data.level", label: "Level" },
-      { field: "data.star", label: "Star", ticked: true },
-    ],
+    filters: [{ field: "data.level", label: "Level" }, ...STAR],
     sorts: [{ field: "data.number", label: "Number", by: "number" }],
   },
 };
@@ -77,6 +75,91 @@ describe("CollectionView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show all" }));
     expect(listed()).toHaveLength(3);
     expect(document.body).not.toHaveFocus();
+  });
+
+  it("tabs choose with one press, and the rest of the bar counts within the tab", () => {
+    const filters = [{ field: "data.level", label: "Level", tabs: true as const }, ...STAR];
+    const tabbed = { ...config, browse: { filters, sorts: [] } };
+    const starred = records.map((r) => (r.title === "Trie" ? { ...r, data: { ...r.data, star: true } } : r));
+    render(<View config={tabbed} records={starred} />);
+    const tab = (name: string) =>
+      within(screen.getByRole("group", { name: "Level" })).getByRole("button", { name });
+    expect(tab("All 3")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(tab("Medium 2"));
+    expect(listed()).toEqual(["Atoi", "Trie"]);
+    expect(tab("Medium 2")).toHaveAttribute("aria-pressed", "true");
+    // The tab itself says so; there is nothing more to undo.
+    expect(screen.queryByRole("button", { name: "Show all" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Star 1" }));
+    expect(screen.getByRole("status")).toHaveTextContent("1 of 2");
+    expect(tab("Easy 0")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    expect(listed()).toEqual(["Atoi", "Trie"]);
+    fireEvent.click(tab("All 3"));
+    expect(listed()).toHaveLength(3);
+  });
+
+  it("cards stand under the options they share, and don't say again what is said above them", () => {
+    const sorts = [
+      { field: "data.level", label: "Level", by: "value" as const, order: ["medium", "easy"] },
+      { field: "data.number", label: "Number", by: "number" as const },
+    ];
+    const cards = { header: { title: "data.title", subtitle: "data.level" }, body: [] };
+    const filters = [{ field: "data.level", label: "Level", order: ["medium", "easy"], tabs: true as const }];
+    const plain = record("Unsorted", {});
+    const props = { config: { cards, browse: { filters, sorts } } };
+    const { rerender } = render(<View {...props} records={[...records, plain]} />);
+    const headings = () => screen.queryAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    const card = () => screen.getByRole("link", { name: "Atoi" }).closest("article");
+    expect(headings()).toEqual(["medium2", "easy1", "No level1"]);
+    expect(card()).toHaveTextContent(/^Atoi$/);
+    // Changed from outside, it moves to another heading and keeps the focus.
+    screen.getByRole("link", { name: "Atoi" }).focus();
+    rerender(
+      <View
+        {...props}
+        records={[record("Atoi", { number: 8, level: "easy" }), ...records.slice(1), plain]}
+      />,
+    );
+    expect(headings()).toEqual(["medium1", "easy2", "No level1"]);
+    expect(screen.getByRole("link", { name: "Atoi" })).toHaveFocus();
+    rerender(<View {...props} records={[...records, plain]} />);
+    // In another order the card says it itself.
+    fireEvent.change(screen.getByLabelText("Sort by"), { target: { value: "data.number" } });
+    expect(headings()).toEqual(["Two Sum", "Atoi", "Trie", "Unsorted"]);
+    expect(card()).toHaveTextContent("Atoimedium");
+    fireEvent.click(screen.getByRole("button", { name: "Medium 2" }));
+    expect(card()).toHaveTextContent(/^Atoi$/);
+  });
+
+  it("tall covers wait for the first picture, and leave the excerpt to the page", () => {
+    const cover = {
+      field: "data.title",
+      photo_field: "data.front",
+      label_field: "data.level",
+      icon: "books" as const,
+      tall: true as const,
+    };
+    const subtitle = { fields: ["data.level", "data.number"], separator: " · " };
+    const body = [{ type: "excerpt" as const, field: "data.said" }];
+    const cards = { cover, header: { title: "data.title", subtitle }, body };
+    const [atoi, ...others] = records.map((r) => ({ ...r, data: { ...r.data, said: "Liked it" } }));
+    const { container, rerender } = render(
+      <View config={{ cards }} records={[atoi, ...others] as typeof records} />,
+    );
+    const card = () => screen.getByRole("link", { name: "Atoi" }).closest("article");
+    expect(container.querySelector("[data-cover]")).toBeNull();
+    expect(card()).toHaveTextContent("Atoimedium · 8Liked it");
+    // The lines of an index have no cover: they keep the word that would be on it.
+    const { sections } = config;
+    rerender(<View config={{ cards, sections }} records={records} />);
+    expect(screen.getByRole("link", { name: "Atoi" }).closest("li")).toHaveTextContent(/medium/i);
+    const front = { ...atoi, data: { ...atoi?.data, front: { src: "a.svg", alt: "Atoi" } } };
+    rerender(<View config={{ cards }} records={[front, ...others] as typeof records} />);
+    expect(container.querySelectorAll('[data-cover="photo"]')).toHaveLength(1);
+    expect(container.querySelectorAll('[data-cover="tint"]')).toHaveLength(2);
+    expect(card()).toHaveTextContent("mediumAtoi8");
+    expect(card()).not.toHaveTextContent("Liked it");
   });
 
   it("a bookmark is set from its row, and one press shows only those", async () => {
@@ -194,7 +277,7 @@ describe("the practice rating", () => {
     const notify = vi.fn();
     patchField.mockResolvedValueOnce({ ok: false, message: "Not saved." });
     render(
-      <ViewHostContext.Provider value={{ Markdown: ({ value }) => value, notify }}>
+      <ViewHostContext.Provider value={{ Markdown: ({ value }) => value, words: String, notify }}>
         <View />
       </ViewHostContext.Provider>,
     );

@@ -6,6 +6,7 @@ year: "2016"
 status: finished
 rating: 4
 with: [Lukas]
+cover: "[[Stardew Valley.webp]]"
 tags: [cosy, co-op]
 ---
 ## Thoughts

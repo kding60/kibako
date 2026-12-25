@@ -1,5 +1,5 @@
 // Pure helpers for the card design (covers, avatars, joined subtitles, summed facts).
-import type { CoverIcon, CoverSpec, SubtitleSpec } from "@core/vault/view";
+import type { CardSpec, CoverIcon, CoverSpec, FieldRef, SubtitleSpec } from "@core/vault/view";
 import { getField, type PhotoValue, readPhoto } from "@core/vault/view";
 import type { CSSProperties } from "react";
 import { scalarText, toFiniteNumber } from "./format.ts";
@@ -50,6 +50,53 @@ export function subtitleParts(data: Record<string, unknown>, spec: SubtitleSpec 
     .filter((p): p is string => p !== undefined && p !== "");
 }
 
+/** Whether a record has the picture its card's cover shows. */
+export const hasPicture = (cover: CoverSpec, data: Record<string, unknown>): boolean =>
+  cover.photo_field !== undefined && readPhoto(getField(data, cover.photo_field)) !== undefined;
+
+/**
+ * The card for these records. A wall of empty tall covers says nothing, so until one of them has a picture they
+ * are plain cards with all their words. Beside a tall cover there is no room for an excerpt, and what is
+ * written on a cover is not said again under it.
+ */
+export function forCovers(card: CardSpec, pictured: boolean): CardSpec {
+  const { cover, ...plain } = card;
+  if (!cover) return card;
+  if (cover.tall && !pictured) return plain;
+  const { label_field, tall } = cover;
+  return {
+    ...card,
+    ...(label_field ? { header: without(card.header, [label_field]) } : {}),
+    body: tall ? card.body.filter((el) => el.type !== "excerpt") : card.body,
+  };
+}
+
+/** A header whose subtitle leaves these fields out. */
+function without(header: CardSpec["header"], fields: readonly FieldRef[]): CardSpec["header"] {
+  const { subtitle, ...rest } = header;
+  if (subtitle === undefined) return header;
+  const { fields: all, separator } =
+    typeof subtitle === "object" ? subtitle : { fields: [subtitle], separator: "" };
+  const left = all.filter((f) => !fields.includes(f));
+  return left.length > 0 ? { ...rest, subtitle: { fields: left, separator } } : rest;
+}
+
+/** The card without what is already said about every one shown, by a heading or by what was chosen above. */
+export function withoutSaid(card: CardSpec, said: readonly FieldRef[]): CardSpec {
+  if (said.length === 0) return card;
+  const { cover, header, body } = card;
+  const { label_field, ...plain } = cover ?? { field: "" };
+  return {
+    ...(cover ? { cover: label_field && said.includes(label_field) ? plain : cover } : {}),
+    header: without(header, said),
+    body: body.map((el) =>
+      el.type === "facts"
+        ? { ...el, items: el.items.filter((i) => Array.isArray(i.field) || !said.includes(i.field)) }
+        : el,
+    ),
+  };
+}
+
 /** Subtitle text: one field, or the present parts of several joined by the separator. */
 export function subtitleText(
   data: Record<string, unknown>,
@@ -81,6 +128,7 @@ export interface CoverFace {
   icon?: CoverIcon;
   photo?: PhotoValue;
   alt: string;
+  tall?: true;
 }
 
 export function coverFace(cover: CoverSpec, data: Record<string, unknown>, title: string): CoverFace {
@@ -94,5 +142,6 @@ export function coverFace(cover: CoverSpec, data: Record<string, unknown>, title
     ...(label ? { label } : {}),
     ...(photo ? { photo } : {}),
     ...(cover.icon ? { icon: cover.icon } : {}),
+    ...(cover.tall ? { tall: true } : {}),
   };
 }

@@ -5,6 +5,7 @@ import {
   CookingPotIcon,
   EggFriedIcon,
   FishIcon,
+  LibraryBigIcon,
   type LucideProps,
   SaladIcon,
   SoupIcon,
@@ -37,7 +38,7 @@ function WrapIcon({ className, ...rest }: LucideProps) {
   );
 }
 
-// One icon per kind of dish (the closed set in @core/vault/view). All line icons in the
+// One icon per kind of dish, and one for a shelf (the closed set in @core/vault/view). All line icons in the
 // same stroke; the type picks one, "dish" is the generic fallback.
 const COVER_ICONS: Record<CoverIcon, ComponentType<LucideProps>> = {
   noodles: BowlChopsticksIcon,
@@ -48,6 +49,7 @@ const COVER_ICONS: Record<CoverIcon, ComponentType<LucideProps>> = {
   pan: EggFriedIcon,
   fish: FishIcon,
   dish: CookingPotIcon,
+  books: LibraryBigIcon,
 };
 
 export function CoverIconGlyph({ icon, className }: { icon: CoverIcon; className?: string }) {

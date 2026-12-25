@@ -7,7 +7,6 @@ import { useImageFailure } from "./utils/use-image-failure.ts";
 
 const VARIANT = {
   card: {
-    box: "aspect-[3/2]",
     label: "bottom-2.5 left-4 text-base",
     // The label's legibility shade: only the label's corner of the cover.
     scrim: "h-[30%]",
@@ -16,7 +15,6 @@ const VARIANT = {
   },
   // The page's slot: across the page on a phone, from md beside the title (detail-page-renderer).
   hero: {
-    box: "aspect-[3/2]",
     label: "bottom-4 left-5 text-[1.1875rem] sm:bottom-5 sm:left-6",
     scrim: "h-20 sm:h-24",
     icon: "w-[17%]",
@@ -24,8 +22,8 @@ const VARIANT = {
 } as const;
 
 /**
- * A note's cover, 3:2 with or without a photo so a mixed grid lines up. With one: the photo cropped to the
- * box, with a dark scrim only where the label sits. Without one, or when it fails to load: the tint with
+ * A note's cover, 3:2 (2:3 for a type with tall ones) with or without a photo so a mixed grid lines up.
+ * With one: the photo cropped to the box, with a dark scrim only where the label sits. Without one, or when it fails to load: the tint with
  * the dish's line icon. The tint is always the background, so a photo still loading is never a hole.
  */
 export function CoverBand({
@@ -55,7 +53,7 @@ export function CoverBand({
       style={face.style}
       className={cn(
         "relative isolate shrink-0 overflow-hidden bg-(--cover-bg) text-(--cover-ink)",
-        v.box,
+        face.tall ? "aspect-[2/3]" : "aspect-[3/2]",
         className,
       )}
     >
@@ -72,7 +70,7 @@ export function CoverBand({
             // A pixel over on every side, or the tint shows as a line when the box ends between two.
             className="absolute -inset-px -z-10 size-[calc(100%+2px)] max-w-none object-cover object-center"
           />
-          {label ? (
+          {label && !face.tall ? (
             <span
               aria-hidden
               className={cn("cover-scrim pointer-events-none absolute inset-x-0 bottom-0 -z-10", v.scrim)}
@@ -81,10 +79,20 @@ export function CoverBand({
         </>
       ) : icon ? (
         <span aria-hidden className="absolute inset-0 flex items-center justify-center">
-          <CoverIconGlyph icon={icon} className={cn("cover-icon aspect-square h-auto opacity-70", v.icon)} />
+          <CoverIconGlyph
+            icon={icon}
+            className={cn("cover-icon aspect-square h-auto opacity-70", face.tall ? "w-[30%]" : v.icon)}
+          />
         </span>
       ) : null}
-      {label ? (
+      {label && face.tall ? (
+        // A tag in the corner: posters have words of their own at the foot. The page says it beside the title.
+        variant === "hero" ? null : (
+          <span className="absolute top-2 left-2 max-w-[55%] truncate rounded-sm bg-card px-1.5 py-0.5 text-foreground text-xs shadow-(--shadow-card) ring-1 ring-(--scrim)/25 first-letter:uppercase dark:ring-foreground/40">
+            {humanize(label)}
+          </span>
+        )
+      ) : label ? (
         <span
           className={cn("absolute font-heading italic first-letter:uppercase", photo && "on-photo", v.label)}
         >

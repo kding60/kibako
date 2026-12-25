@@ -22,7 +22,7 @@ Judgment calls only. Tokens live in `packages/views/css/views.css`; mechanical r
 ## Cards
 
 - A card answers "what is this" and "why now". Everything else goes on the page. An empty footer beats filler.
-- A photo is a picture, never a strip: 3:2, and the same footprint with or without a photo. No gradient wash for effect.
+- A photo is a picture, never a strip: 3:2 (2:3 for covers and posters), and the same footprint with or without a photo. No gradient wash for effect.
 
 ## Copy
 

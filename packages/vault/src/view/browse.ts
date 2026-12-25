@@ -81,9 +81,11 @@ export function countSeen(records: readonly Browsable[], spec: BrowseSpec, state
 }
 
 const byText = (a: string, b: string) => a.localeCompare(b, "en", { sensitivity: "base", numeric: true });
-/** In the type file's order when it gives one, else A to Z. */
-const inOrder = (order: readonly string[] | undefined) => (a: string, b: string) =>
-  order ? order.indexOf(a) - order.indexOf(b) : byText(a, b);
+/** In the type file's order when it gives one, with what is not in it last; else A to Z. */
+const inOrder = (order: readonly string[] | undefined) => (a: string, b: string) => {
+  const at = (value: string) => (order?.includes(value) ? order.indexOf(value) : Number.POSITIVE_INFINITY);
+  return at(a) === at(b) ? byText(a, b) : at(a) - at(b);
+};
 
 /** The values a filter offers, with how many notes each would leave. */
 export function choicesOf(

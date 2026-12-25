@@ -1,9 +1,11 @@
 import type { ViewElement } from "@core/vault/view";
 import { firstSignal, getField } from "@core/vault/view";
 import { cn } from "cn";
+import { useContext, useMemo } from "react";
 import { BadgeField } from "./fields/badge.tsx";
 import { FieldRenderer } from "./fields/field-renderer.tsx";
 import { PracticeStars } from "./fields/practice.tsx";
+import { ViewHostContext } from "./host.ts";
 import { LineIcon, ViewIcon } from "./icons.tsx";
 import type { ViewActions, ViewRecord } from "./types.ts";
 import { usePress } from "./use-press.ts";
@@ -166,9 +168,15 @@ function Excerpt({
   element: Extract<ViewElement, { type: "excerpt" }>;
   record: ViewRecord;
 }) {
+  const { words } = useContext(ViewHostContext);
   const value = getField(record.data, element.field);
-  if (typeof value !== "string" || value.trim() === "") return null;
-  return <p className="line-clamp-3 max-w-[62ch] text-muted-foreground text-sm leading-6">{value}</p>;
+  const said = useMemo(() => (typeof value === "string" ? words(value) : ""), [value, words]);
+  if (said.trim() === "") return null;
+  return (
+    <p className="line-clamp-3 max-w-[62ch] whitespace-pre-line text-muted-foreground text-sm leading-6">
+      {said}
+    </p>
+  );
 }
 
 /** One card element. */

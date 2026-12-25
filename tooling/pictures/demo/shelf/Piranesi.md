@@ -7,7 +7,9 @@ status: finished
 rating: 5
 recommended_by: Elena
 finished: 2026-08-17
+cover: "[[Piranesi.webp]]"
 tags: [fantasy, mystery]
+favorite: true
 ---
 ## Thoughts
 
