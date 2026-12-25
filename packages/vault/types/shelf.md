@@ -8,7 +8,7 @@ What you thought of the books, films, shows and games in your life, and the ones
 
 - This is not a catalogue. Never import a library, and never track pages, hours or episodes.
 - **Thoughts** are your reaction, in your words. For something on the list: why you want to get to it, or what you were told about it. Never a plot summary.
-- `rating` only when you give one. "Loved it" is not a rating.
+- `rating` and `favorite` are yours: only when you give a number, or call it a favorite. "Loved it" is neither.
 - `status` is what you said. Never guess that you finished something.
 - `by` is the author, director, studio or creator; `year` is when it first came out. Leave them out when unsure.
 - **Lines worth keeping** are word for word.
@@ -25,6 +25,7 @@ fields:
   year: text
   status: { type: choice, options: [on the list, started, finished, set aside] }
   rating: rating
+  favorite: { type: checkbox, icon: heart }
   recommended_by: text
   with: { type: list, label: With }
   finished: date
@@ -42,9 +43,13 @@ card:
   subtitle: [kind, by, year]
   excerpt: Thoughts
   show: [rating, status]
+  bookmark: favorite
 
 page:
   badges: [tags]
   stats: [rating]
   side: [status, recommended_by, with, finished, series, link]
+
+collection:
+  filter: [favorite, kind, status]
 ```
