@@ -134,7 +134,7 @@ describe("problems name the line and what to do", () => {
 });
 
 describe("the other starter types", () => {
-  it.each(["article", "shelf", "stock", "memory", "problem", "pattern", "topic"])(
+  it.each(["article", "shelf", "idea", "stock", "memory", "problem", "pattern", "topic"])(
     "%s is a usable type",
     (id) => {
       expect(typeOf(id).view.collection.cards?.body?.some((e) => e.type === "excerpt")).toBe(true);

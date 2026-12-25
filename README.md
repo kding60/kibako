@@ -73,7 +73,7 @@ Say "save this recipe" or "remember that Hannah got the library job", and your a
 
 ## Your own kinds of notes
 
-Recipes, people, articles, books and films, stocks, memories, and problems, patterns and topics to study come with it. Each kind is one file in `_types/` that names its fields and sections; edit them or write another. A `_types/tea.md` with this block is enough for a collection of teas, with cards, a page, a table and a place in the sidebar:
+Recipes, people, articles, books and films, ideas, stocks, memories, and problems, patterns and topics to study come with it. Each kind is one file in `_types/` that names its fields and sections; edit them or write another. A `_types/tea.md` with this block is enough for a collection of teas, with cards, a page, a table and a place in the sidebar:
 
 ```yaml
 name: Teas

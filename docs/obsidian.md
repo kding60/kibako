@@ -19,7 +19,7 @@ This builds and copies three things, and prints each one:
 | --- | --- |
 | `.obsidian/plugins/kibako` | The plugin |
 | `.claude/skills/kibako` | Instructions for AI assistants, the checker, and a server for desktop apps |
-| `_types/` | Starter types (recipe, person, article, shelf, stock, memory, and problem, pattern and topic for studying). A type that is already there is never overwritten |
+| `_types/` | Starter types (recipe, person, article, shelf, idea, stock, memory, and problem, pattern and topic for studying). A type that is already there is never overwritten |
 
 Then turn on Kibako in Settings → Community plugins. Run the same command again to update. Needs Obsidian 1.10.2 or later.
 
