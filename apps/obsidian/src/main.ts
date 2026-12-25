@@ -80,8 +80,7 @@ export default class KibakoPlugin extends Plugin {
   private started: Promise<void> = Promise.resolve();
 
   override async onload(): Promise<void> {
-    const saved = (await this.loadData()) as Partial<Settings> | null;
-    this.settings = { ...DEFAULTS, ...saved, sidebar: { ...UNARRANGED, ...saved?.sidebar } };
+    await this.loadSettings();
     this.store = new Store(this.app);
     this.store.hiddenFolders = this.settings.hiddenFolders;
     this.actions = cardActions(this.store);
@@ -153,6 +152,18 @@ export default class KibakoPlugin extends Plugin {
       for (const leaf of this.app.workspace.getLeavesOfType("markdown"))
         leaf.view.containerEl.querySelector(`.${PAGE_BUTTON}`)?.remove();
     });
+  }
+
+  private async loadSettings(): Promise<void> {
+    const saved = (await this.loadData()) as Partial<Settings> | null;
+    this.settings = { ...DEFAULTS, ...saved, sidebar: { ...UNARRANGED, ...saved?.sidebar } };
+  }
+
+  /** Another device's settings came in with a sync. */
+  override async onExternalSettingsChange(): Promise<void> {
+    await this.loadSettings();
+    this.store.hiddenFolders = this.settings.hiddenFolders;
+    if (this.store.ready) await this.refresh();
   }
 
   private async start(): Promise<void> {

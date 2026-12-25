@@ -51,8 +51,8 @@ it("puts the categories and their collections in that order on the pages too", (
   };
   const now: Arrangement = {
     closed: ["category:Life"],
-    sections: ["category:Study", "category:Life"],
-    items: { "category:Life": ["type:recipe", "type:idea"] },
+    sections: ["category:study", "category:life"],
+    items: { "category:life": ["type:recipe", "type:idea"] },
   };
   const { categories, alone } = arranged(listing, now);
   expect(alone).toEqual(listing.alone);

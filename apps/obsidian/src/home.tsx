@@ -11,6 +11,7 @@ import {
 import { cn } from "cn";
 import type { TFile } from "obsidian";
 import { type ReactNode, useId } from "react";
+import { COLLECTIONS, inOrder, sectionOf } from "./arrangement.ts";
 import { Icon } from "./icon.tsx";
 import type { Listing, LoadedNote, TypeCollection } from "./store.ts";
 import { titleOf } from "./suggestions.tsx";
@@ -78,30 +79,40 @@ export function Home({
         {/* The Kibako sidebar already lists these; with folders there, or no sidebar, they are here. */}
         {collections.length > 0 && (!host.railShown || empty) ? (
           <>
-            {alone.length > 0 || others.length > 0 || days > 0 ? (
-              <Section title="Collections" className="lg:col-start-1" listClassName={TWO_ACROSS}>
-                <CollectionRows collections={alone} />
-                <NotesRow title="Journal" icon="calendar-days" href={JOURNAL_HREF} count={days} />
-                <NotesRow title="Other notes" icon="files" href={OTHER_HREF} count={others.length} />
-              </Section>
-            ) : null}
-            {categories.map((category) => (
-              <Section
-                key={category.name}
-                title={category.name}
-                href={categoryHref(category.name)}
-                className="lg:col-start-1"
-                listClassName={TWO_ACROSS}
-              >
-                <CollectionRows collections={category.collections} />
-                <NotesRow
-                  title="Notes"
-                  icon="files"
-                  href={notesHref(category.name)}
-                  count={category.notes.length}
-                />
-              </Section>
-            ))}
+            {inOrder(
+              [
+                ...(alone.length > 0 || others.length > 0 || days > 0
+                  ? [{ key: COLLECTIONS, category: null }]
+                  : []),
+                ...categories.map((category) => ({ key: sectionOf(category.name), category })),
+              ],
+              (s) => s.key,
+              host.sidebar.sections,
+            ).map(({ key, category }) =>
+              category === null ? (
+                <Section key={key} title="Collections" className="lg:col-start-1" listClassName={TWO_ACROSS}>
+                  <CollectionRows collections={alone} />
+                  <NotesRow title="Journal" icon="calendar-days" href={JOURNAL_HREF} count={days} />
+                  <NotesRow title="Other notes" icon="files" href={OTHER_HREF} count={others.length} />
+                </Section>
+              ) : (
+                <Section
+                  key={key}
+                  title={category.name}
+                  href={categoryHref(category.name)}
+                  className="lg:col-start-1"
+                  listClassName={TWO_ACROSS}
+                >
+                  <CollectionRows collections={category.collections} />
+                  <NotesRow
+                    title="Notes"
+                    icon="files"
+                    href={notesHref(category.name)}
+                    count={category.notes.length}
+                  />
+                </Section>
+              ),
+            )}
           </>
         ) : null}
 

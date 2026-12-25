@@ -198,6 +198,9 @@ interface SectionOf {
   below?: ReactNode;
 }
 
+/** Where the person is, as the keys of the categories are written. */
+const here = ({ current }: Host) => current?.toLowerCase();
+
 function sectionsOf(host: Host): SectionOf[] {
   const { store, current } = host;
   const { alone, categories, others } = store.listing();
@@ -226,7 +229,7 @@ function sectionsOf(host: Host): SectionOf[] {
         key,
         name: "Notes",
         row: (
-          <CountedRow href={notesHref(name)} icon="files" current={current === key} count={notes.length}>
+          <CountedRow href={notesHref(name)} icon="files" current={here(host) === key} count={notes.length}>
             Notes
           </CountedRow>
         ),
@@ -282,8 +285,9 @@ function sectionsOf(host: Host): SectionOf[] {
 }
 
 /** Whether the page the person is on is a row of this section, listed or not. */
-const holds = ({ key, rows }: SectionOf, current: string | null) =>
-  rows.some((r) => r.key === current) || (key === OTHER && current?.startsWith("note:") === true);
+const holds = ({ key, rows }: SectionOf, host: Host) =>
+  rows.some((r) => r.key === host.current || r.key === here(host)) ||
+  (key === OTHER && host.current?.startsWith("note:") === true);
 
 /** The sections as the person has arranged them. Kept here too, so that a move shows at once. */
 function useArrangement(host: Host) {
@@ -332,8 +336,8 @@ function Sections({ host }: { host: Host }) {
                 href={href}
                 count={count}
                 open={open}
-                current={current === key}
-                holdsCurrent={!open && holds(section, current)}
+                current={here(host) === key}
+                holdsCurrent={!open && holds(section, host)}
                 toggle={() => change(toggled(latest.current, key))}
               />
               {open ? (

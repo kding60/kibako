@@ -36,8 +36,8 @@ function scrollerOf(el: Element): Element | null {
 
 /** `drop` gets what was moved and the keys of its list in their new order. Returns what undoes all this. */
 export function reorderable(root: HTMLElement, drop: (el: HTMLElement, keys: string[]) => void): () => void {
-  const doc = root.ownerDocument;
-  const win = doc.defaultView ?? window;
+  /** Changes when the pane is moved to a window of its own. */
+  let win = root.ownerDocument.defaultView ?? window;
   let pressed: { el: HTMLElement; x: number; y: number; id: number; hold: number | null } | null = null;
   let drag: Drag | null = null;
   let frame = 0;
@@ -75,12 +75,18 @@ export function reorderable(root: HTMLElement, drop: (el: HTMLElement, keys: str
   /** Once per frame, also while the pointer rests at an edge and the list scrolls under it. */
   const follow = () => {
     if (!drag) return;
-    const { scroller, boxes, from, el, all, y } = drag;
+    const { scroller, y } = drag;
     if (scroller) {
       const { top, bottom } = scroller.getBoundingClientRect();
       if (y < top + EDGE) scroller.scrollTop -= Math.ceil((top + EDGE - y) / 4);
       else if (y > bottom - EDGE) scroller.scrollTop += Math.ceil((y - bottom + EDGE) / 4);
     }
+    place(drag);
+    frame = win.requestAnimationFrame(follow);
+  };
+
+  const place = (drag: Drag) => {
+    const { scroller, boxes, from, el, all, y } = drag;
     const last = boxes.length - 1;
     const own = boxes[from] ?? { top: 0, height: 0 };
     const end = boxes[last] ?? own;
@@ -103,13 +109,14 @@ export function reorderable(root: HTMLElement, drop: (el: HTMLElement, keys: str
       other.style.transform = aside === 0 ? "" : `translateY(${aside * (own.height + gap)}px)`;
     });
     el.style.transform = `translateY(${by}px)`;
-    frame = win.requestAnimationFrame(follow);
   };
 
   const end = (keep: boolean) => {
     if (pressed?.hold) win.clearTimeout(pressed.hold);
     pressed = null;
     if (!drag) return;
+    // A quick drop comes before the frame that would have followed the last move.
+    if (keep) place(drag);
     const { el, all, from, to } = drag;
     drag = null;
     win.cancelAnimationFrame(frame);
@@ -132,13 +139,14 @@ export function reorderable(root: HTMLElement, drop: (el: HTMLElement, keys: str
       .closest<HTMLElement>("[data-grip]")
       ?.closest<HTMLElement>("[data-move]");
     if (!el) return;
-    const touch = event.pointerType === "touch";
+    // A pen scrolls too.
+    const held = event.pointerType !== "mouse";
     pressed = {
       el,
       x: event.clientX,
       y: event.clientY,
       id: event.pointerId,
-      hold: touch ? win.setTimeout(start, HOLD) : null,
+      hold: held ? win.setTimeout(start, HOLD) : null,
     };
   };
   const onMove = (event: PointerEvent) => {
@@ -148,7 +156,10 @@ export function reorderable(root: HTMLElement, drop: (el: HTMLElement, keys: str
     start();
     if (drag) (drag as Drag).y = event.clientY;
   };
-  const onUp = () => end(true);
+  const onUp = (event: PointerEvent) => {
+    if (drag) drag.y = event.clientY;
+    end(true);
+  };
   const onCancel = () => end(false);
   const onKey = (event: KeyboardEvent) => {
     if (event.key === "Escape" && drag) {
@@ -158,7 +169,16 @@ export function reorderable(root: HTMLElement, drop: (el: HTMLElement, keys: str
     }
     dragged &&= drag !== null;
     const step = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
-    if (step === 0 || !event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    // Not when the person gave these keys to a command.
+    if (
+      event.defaultPrevented ||
+      step === 0 ||
+      !event.altKey ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey
+    )
+      return;
     const focused = event.target as HTMLElement;
     const el = focused.closest?.<HTMLElement>("[data-grip]")?.closest<HTMLElement>("[data-move]");
     if (!el || !root.contains(el)) return;
@@ -193,23 +213,37 @@ export function reorderable(root: HTMLElement, drop: (el: HTMLElement, keys: str
   root.addEventListener("dragstart", instead);
   root.addEventListener("contextmenu", instead, true);
   root.addEventListener("touchmove", instead, { passive: false });
-  win.addEventListener("pointermove", onMove);
-  win.addEventListener("pointerup", onUp);
-  win.addEventListener("pointercancel", onCancel);
-  win.addEventListener("blur", onCancel);
-  // Before Obsidian's own keys.
-  win.addEventListener("keydown", onKey, true);
+  const listen = () => {
+    const at = win;
+    at.addEventListener("pointermove", onMove);
+    at.addEventListener("pointerup", onUp);
+    at.addEventListener("pointercancel", onCancel);
+    at.addEventListener("blur", onCancel);
+    at.addEventListener("keydown", onKey, true);
+    return () => {
+      at.removeEventListener("pointermove", onMove);
+      at.removeEventListener("pointerup", onUp);
+      at.removeEventListener("pointercancel", onCancel);
+      at.removeEventListener("blur", onCancel);
+      at.removeEventListener("keydown", onKey, true);
+    };
+  };
+  let deafen = listen();
+  // Obsidian's own: it moves the pane as it is, without closing it.
+  const settle = root.onWindowMigrated?.(() => {
+    end(false);
+    deafen();
+    win = root.ownerDocument.defaultView ?? window;
+    deafen = listen();
+  });
   return () => {
     end(false);
+    settle?.();
+    deafen();
     root.removeEventListener("pointerdown", onDown);
     root.removeEventListener("click", onClick, true);
     root.removeEventListener("dragstart", instead);
     root.removeEventListener("contextmenu", instead, true);
     root.removeEventListener("touchmove", instead);
-    win.removeEventListener("pointermove", onMove);
-    win.removeEventListener("pointerup", onUp);
-    win.removeEventListener("pointercancel", onCancel);
-    win.removeEventListener("blur", onCancel);
-    win.removeEventListener("keydown", onKey, true);
   };
 }

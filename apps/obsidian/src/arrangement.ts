@@ -14,9 +14,10 @@ export const UNARRANGED: Arrangement = { closed: [], sections: [], items: {} };
 /** The two sections that are not a category. */
 export const COLLECTIONS = "collections";
 export const OTHER = "other";
-export const sectionOf = (category: string) => `category:${category}`;
+/** "Study" and "study" are one category. */
+export const sectionOf = (category: string) => `category:${category.toLowerCase()}`;
 export const itemOf = (type: { id: string }) => `type:${type.id}`;
-export const notesOf = (category: string) => `notes:${category}`;
+export const notesOf = (category: string) => `notes:${category.toLowerCase()}`;
 
 /** `first` as it is, and each of `rest` that is not in it right after the one it follows in `rest`. */
 function weave(first: readonly string[], rest: readonly string[]): string[] {
