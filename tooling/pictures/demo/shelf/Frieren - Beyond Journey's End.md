@@ -6,7 +6,7 @@ by: Madhouse
 year: "2023"
 status: started
 rating: 5
-cover: "[[Frieren - Beyond Journey's End.svg]]"
+cover: "[[Frieren - Beyond Journey's End.webp]]"
 tags: [fantasy, slow-burn]
 favorite: true
 ---

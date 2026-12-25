@@ -5,7 +5,7 @@ by: Supergiant Games
 year: "2020"
 status: finished
 rating: 5
-cover: "[[Hades.svg]]"
+cover: "[[Hades.webp]]"
 tags: [action, myths]
 ---
 ## Thoughts

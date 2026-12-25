@@ -2,7 +2,7 @@
 
 The food photos in these screenshots, and in `tooling/pictures/demo/attachments`, come from Wikimedia Commons. Each was cropped and resized. On cards and pages Kibako draws a dark shade and the name of the cuisine over the lower part of the photo; nothing else was changed.
 
-The covers on the Shelf were drawn for this repo. They are not the real covers, and nobody who made the titles has anything to do with them.
+The covers and posters on the Shelf are the real ones, small, only to show what a Shelf looks like. They belong to their publishers and studios, are not under this repo's licence, and nobody who made the titles has anything to do with Kibako. They came from Open Library, Wikipedia, TMDB, TVmaze, AniList and Steam.
 
 The people and the notes are made up. The titles of books, films, shows, anime, games and articles are real, and so are the names of who made them.
 

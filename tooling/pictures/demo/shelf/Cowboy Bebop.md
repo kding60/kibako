@@ -5,7 +5,7 @@ by: Shinichirō Watanabe
 year: "1998"
 status: on the list
 recommended_by: Dev
-cover: "[[Cowboy Bebop.svg]]"
+cover: "[[Cowboy Bebop.webp]]"
 tags: [space, jazz]
 ---
 ## Thoughts

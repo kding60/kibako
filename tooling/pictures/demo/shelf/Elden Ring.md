@@ -5,7 +5,7 @@ by: FromSoftware
 year: "2022"
 status: set aside
 rating: 3
-cover: "[[Elden Ring.svg]]"
+cover: "[[Elden Ring.webp]]"
 tags: [fantasy, hard]
 ---
 ## Thoughts

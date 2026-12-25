@@ -6,7 +6,7 @@ by: Bones
 year: "2009"
 status: finished
 rating: 5
-cover: "[[Fullmetal Alchemist - Brotherhood.svg]]"
+cover: "[[Fullmetal Alchemist - Brotherhood.webp]]"
 tags: [fantasy, adventure]
 ---
 ## Thoughts

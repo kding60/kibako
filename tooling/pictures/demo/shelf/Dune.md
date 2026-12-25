@@ -4,7 +4,7 @@ kind: book
 by: Frank Herbert
 year: "1965"
 status: started
-cover: "[[Dune.svg]]"
+cover: "[[Dune.webp]]"
 tags: [sci-fi, classic]
 ---
 ## Thoughts

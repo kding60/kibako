@@ -5,7 +5,7 @@ by: Christopher Storer
 year: "2022"
 status: set aside
 rating: 4
-cover: "[[The Bear.svg]]"
+cover: "[[The Bear.webp]]"
 tags: [drama, food]
 ---
 ## Thoughts

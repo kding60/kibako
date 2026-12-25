@@ -5,7 +5,7 @@ by: Dan Erickson
 year: "2022"
 status: started
 with: [Marcus]
-cover: "[[Severance.svg]]"
+cover: "[[Severance.webp]]"
 tags: [mystery, office]
 ---
 ## Thoughts

@@ -5,7 +5,7 @@ by: Mobius Digital
 year: "2019"
 status: on the list
 recommended_by: Sam
-cover: "[[Outer Wilds.svg]]"
+cover: "[[Outer Wilds.webp]]"
 tags: [mystery, space]
 ---
 ## Thoughts

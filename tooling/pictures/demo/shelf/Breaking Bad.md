@@ -5,7 +5,7 @@ by: Vince Gilligan
 year: "2008"
 status: finished
 rating: 5
-cover: "[[Breaking Bad.svg]]"
+cover: "[[Breaking Bad.webp]]"
 tags: [crime, drama]
 ---
 ## Thoughts

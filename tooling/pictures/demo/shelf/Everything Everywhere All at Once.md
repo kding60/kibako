@@ -5,7 +5,7 @@ by: Daniels
 year: "2022"
 status: on the list
 recommended_by: Priya
-cover: "[[Everything Everywhere All at Once.svg]]"
+cover: "[[Everything Everywhere All at Once.webp]]"
 tags: [comedy, family]
 ---
 ## Thoughts

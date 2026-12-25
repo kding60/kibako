@@ -6,7 +6,7 @@ year: "1937"
 status: finished
 rating: 4
 with: [Hannah]
-cover: "[[The Hobbit.svg]]"
+cover: "[[The Hobbit.webp]]"
 tags: [fantasy, classic]
 ---
 ## Thoughts

@@ -6,7 +6,7 @@ by: Nintendo
 year: "2017"
 status: finished
 rating: 5
-cover: "[[The Legend of Zelda - Breath of the Wild.svg]]"
+cover: "[[The Legend of Zelda - Breath of the Wild.webp]]"
 tags: [adventure, open-world]
 favorite: true
 ---

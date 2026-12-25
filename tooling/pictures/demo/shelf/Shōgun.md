@@ -4,7 +4,7 @@ kind: show
 year: "2024"
 status: on the list
 recommended_by: Marcus
-cover: "[[Shōgun.svg]]"
+cover: "[[Shōgun.webp]]"
 tags: [drama, history]
 ---
 ## Thoughts

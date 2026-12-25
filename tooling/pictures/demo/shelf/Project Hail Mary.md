@@ -6,7 +6,7 @@ year: "2021"
 status: finished
 rating: 5
 finished: 2026-10-11
-cover: "[[Project Hail Mary.svg]]"
+cover: "[[Project Hail Mary.webp]]"
 tags: [sci-fi, funny]
 favorite: true
 ---

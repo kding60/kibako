@@ -6,7 +6,7 @@ year: "2014"
 status: finished
 rating: 4
 finished: 2026-03-14
-cover: "[[Interstellar.svg]]"
+cover: "[[Interstellar.webp]]"
 tags: [sci-fi, space]
 ---
 ## Thoughts

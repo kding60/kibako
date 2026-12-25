@@ -5,7 +5,7 @@ by: Hayao Miyazaki
 year: "2001"
 status: finished
 rating: 5
-cover: "[[Spirited Away.svg]]"
+cover: "[[Spirited Away.webp]]"
 tags: [fantasy]
 ---
 ## Thoughts
