@@ -335,7 +335,7 @@ describe("checklist", () => {
     const patch = vi.fn().mockResolvedValue({ ok: false, message: "nope" });
     const notify = vi.fn();
     render(
-      <ViewHostContext.Provider value={{ Markdown: () => null, notify }}>
+      <ViewHostContext.Provider value={{ Markdown: () => null, words: String, notify }}>
         <ChecklistBlock
           {...today}
           block={{ field: "data.g", label_key: "idea", checked_key: "purchased" }}

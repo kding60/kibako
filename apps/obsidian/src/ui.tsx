@@ -1,5 +1,5 @@
 // What a pane or a Bases view draws: the shared Kibako views around notes from the vault.
-import type { Problem, VaultType } from "@core/vault";
+import { firstWords, type Problem, type VaultType } from "@core/vault";
 import type { BrowseState } from "@core/vault/view";
 import {
   buttonClass,
@@ -87,6 +87,7 @@ export const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 const viewHost: ViewHost = {
   Markdown,
+  words: firstWords,
   notify: (message) => {
     new Notice(message);
   },

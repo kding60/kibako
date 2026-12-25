@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { CardRenderer, type CardRendererProps } from "../src/card-renderer.tsx";
+import { ViewHostContext } from "../src/host.ts";
 import type { ViewRecord } from "../src/types.ts";
 
 const actions = { detailHref: (r: ViewRecord) => `#${r.id}` };
@@ -116,6 +117,18 @@ describe("excerpt element", () => {
     const p = screen.getByText("The gist of it.");
     expect(p.tagName).toBe("P");
     expect(p).toHaveClass("line-clamp-3");
+  });
+
+  it("shows the words the host makes of the prose, and nothing when there are none", () => {
+    const data = { id: "a", type: "articles", data: { title: "T", summary: "**The** gist" } };
+    const shown = (words: (prose: string) => string) =>
+      render(
+        <ViewHostContext.Provider value={{ Markdown: () => null, words, notify: () => {} }}>
+          <Card data={data} config={spec} />
+        </ViewHostContext.Provider>,
+      ).container.querySelector("p.line-clamp-3");
+    expect(shown((prose) => prose.replaceAll("*", ""))).toHaveTextContent("The gist");
+    expect(shown(() => "")).toBeNull();
   });
 
   it("renders nothing for a missing, blank or non-string value", () => {

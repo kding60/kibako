@@ -194,7 +194,7 @@ describe("the practice rating", () => {
     const notify = vi.fn();
     patchField.mockResolvedValueOnce({ ok: false, message: "Not saved." });
     render(
-      <ViewHostContext.Provider value={{ Markdown: ({ value }) => value, notify }}>
+      <ViewHostContext.Provider value={{ Markdown: ({ value }) => value, words: String, notify }}>
         <View />
       </ViewHostContext.Provider>,
     );
