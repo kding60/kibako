@@ -33,23 +33,21 @@ export function dateSortKey(value: unknown): number | undefined {
   return p.date.getTime();
 }
 
+// Making a formatter costs far more than using it, and a table can have a date in thousands of lines.
+const formats = new Map<string, Intl.DateTimeFormat>();
+function format(date: Date, options: Intl.DateTimeFormatOptions): string {
+  const key = JSON.stringify(options);
+  const made = formats.get(key) ?? new Intl.DateTimeFormat("en-US", { ...options, timeZone: "UTC" });
+  formats.set(key, made);
+  return made.format(date);
+}
+
 function absolute(p: ParsedDate, style: Exclude<DateStyle, "relative">): string {
   if (p.kind === "month_day") {
     const d = new Date(Date.UTC(2000, p.month - 1, p.day));
-    return new Intl.DateTimeFormat("en-US", {
-      month: style === "long" ? "long" : "short",
-      day: "numeric",
-      timeZone: "UTC",
-    }).format(d);
+    return format(d, { month: style === "long" ? "long" : "short", day: "numeric" });
   }
-  if (p.kind === "date") {
-    return new Intl.DateTimeFormat("en-US", { dateStyle: style, timeZone: "UTC" }).format(p.date);
-  }
-  return new Intl.DateTimeFormat("en-US", {
-    dateStyle: style,
-    timeStyle: "short",
-    timeZone: "UTC",
-  }).format(p.date);
+  return format(p.date, { dateStyle: style, ...(p.kind === "instant" ? { timeStyle: "short" } : {}) });
 }
 
 const rtf = new Intl.RelativeTimeFormat("en-US", { numeric: "auto" });

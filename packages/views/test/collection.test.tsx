@@ -1,4 +1,4 @@
-import type { CollectionSpec } from "@core/vault/view";
+import type { BrowseState, CollectionSpec } from "@core/vault/view";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { CollectionView, type CollectionViewProps } from "../src/collection-view.tsx";
@@ -332,6 +332,38 @@ describe("a table", () => {
     fireEvent.change(screen.getByLabelText("Kind"), { target: { value: "slow" } });
     expect(listed()).toEqual(["AAA"]);
     expect(headings()).toEqual(["Name", "P/E", "Gain"]);
+  });
+
+  it("keeps the chosen order while no note has a value for it, though narrowed in between", () => {
+    let kept: BrowseState | undefined;
+    const onBrowse = (state: BrowseState) => {
+      kept = state;
+    };
+    const config: CollectionSpec = {
+      ...table,
+      browse: { filters: [{ field: "data.kind", label: "Kind" }], sorts: table.browse?.sorts ?? [] },
+    };
+    const without = stocks.map((r) => record(r.id, { kind: "slow" }));
+    const { rerender } = render(<View records={stocks} config={config} onBrowse={onBrowse} />);
+    fireEvent.click(within(screen.getByRole("columnheader", { name: "Gain" })).getByRole("button"));
+    rerender(<View records={without} config={config} onBrowse={onBrowse} />);
+    fireEvent.change(screen.getByLabelText("Kind"), { target: { value: "slow" } });
+    expect(kept).toMatchObject({ sort: "data.gain", reverse: true });
+    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    rerender(<View records={stocks} config={config} onBrowse={onBrowse} />);
+    expect(listed()).toEqual(["AAA", "DDD", "BBB", "CCC"]);
+  });
+
+  it("draws only the line that changed, also with a column left out and a config made anew", () => {
+    const detailHref = vi.fn((r: { id: string }) => `#${r.id}`);
+    const actions = { detailHref, patchField };
+    const now = new Date("2026-12-06T12:00:00Z");
+    const some = stocks.map((r) => record(r.id, { gain: r.data.gain, kind: "slow" }));
+    const { rerender } = render(<View records={some} config={{ ...table }} actions={actions} now={now} />);
+    detailHref.mockClear();
+    const next = some.map((r) => (r.id === "BBB" ? record("BBB", { gain: 11, kind: "slow" }) : r));
+    rerender(<View records={next} config={{ ...table }} actions={actions} now={now} />);
+    expect(new Set(detailHref.mock.calls.map(([r]) => r.id))).toEqual(new Set(["BBB"]));
   });
 
   it("without anything to choose is only the rows", () => {

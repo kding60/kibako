@@ -88,8 +88,8 @@ Labs keep an instrument for ten years and buy its supplies every month. I can ex
 | Needed in five years | 1,027M | 7.9% a year | 17.2% |
 
 > [!note]- The facts behind it
-> - Debt: 90M, all due after 2029
-> - Cash: 140M
+> - Debt: 700M, all due after 2029
+> - Cash: 400M
 
 ## Data notes
 

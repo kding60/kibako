@@ -4,6 +4,7 @@ import {
   type CollectionSpec,
   currentBrowse,
   emptyFields,
+  firstBrowse,
   isNarrowed,
   narrow,
   withoutEmpty,
@@ -54,8 +55,12 @@ export function CollectionView({
   const groups = arrange(left, spec, state);
   const arranged = groups.flatMap((g) => g.records);
   const choose = (next: BrowseState) => {
-    setChosen(next);
-    onBrowse(next);
+    // An order no note has a value for is only set aside: narrowing keeps it for when one does.
+    const { sort, reverse } = chosen ?? firstBrowse(config.browse ?? spec);
+    const same = next.sort === state.sort && (next.reverse ?? false) === (state.reverse ?? false);
+    const kept = same ? { ...next, sort, ...(reverse ? { reverse } : {}) } : next;
+    setChosen(kept);
+    onBrowse(kept);
   };
   return (
     <div>
@@ -107,10 +112,15 @@ export function CollectionView({
   );
 }
 
-/** Its table compares only what some note has, chosen or not. The same object until that changes, as lines are kept. */
+/** Its table compares only what some note has, chosen or not. The same table until that changes, as its lines are kept. */
 function useFilled(config: CollectionSpec, records: readonly ViewRecord[]): CollectionSpec {
-  const empty = useMemo(() => emptyFields(config, records).join("\n"), [config, records]);
-  return useMemo(() => withoutEmpty(config, empty === "" ? [] : empty.split("\n")), [config, empty]);
+  const { table, browse } = config;
+  const empty = useMemo(() => emptyFields({ table, browse }, records).join("\n"), [table, browse, records]);
+  const filled = useMemo(
+    () => withoutEmpty({ table, browse }, empty === "" ? [] : empty.split("\n")),
+    [table, browse, empty],
+  );
+  return { ...config, ...filled };
 }
 
 /** Rating a note can take it out of what is shown. Then the one that takes its place has the focus. */
