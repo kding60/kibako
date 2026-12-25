@@ -10,7 +10,7 @@ import {
 } from "../src/utils/card.ts";
 import { formatQuantity, normalizeChecklist, scaleQuantity, toggleChecked } from "../src/utils/checklist.ts";
 import { formatDateValue, parseDateValue } from "../src/utils/dates.ts";
-import { formatDuration } from "../src/utils/format.ts";
+import { formatDuration, unitText } from "../src/utils/format.ts";
 import { safeHref } from "../src/utils/links.ts";
 
 describe("checklist scaling math", () => {
@@ -173,4 +173,12 @@ describe("card helpers", () => {
     expect(factValue({ a: 15 }, ["data.a", "data.b"])).toBe(15);
     expect(factValue({}, ["data.a", "data.b"])).toBeUndefined();
   });
+});
+
+it("puts no space before a percentage or a multiple", () => {
+  expect([unitText("kcal"), unitText("% a year"), unitText("× its pace")]).toEqual([
+    "\u00a0kcal",
+    "% a year",
+    "× its pace",
+  ]);
 });

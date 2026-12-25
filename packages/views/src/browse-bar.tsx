@@ -1,6 +1,6 @@
 import { type BrowseSpec, type BrowseState, choicesOf, countSeen, isNarrowed } from "@core/vault/view";
 import { cn } from "cn";
-import { ChevronDownIcon, ShuffleIcon } from "lucide-react";
+import { ArrowUpDownIcon, ChevronDownIcon, ShuffleIcon } from "lucide-react";
 import { useRef } from "react";
 import { buttonClass } from "./chrome/button.ts";
 import type { ViewRecord } from "./types.ts";
@@ -14,12 +14,14 @@ export interface BrowseBarProps {
   records: readonly ViewRecord[];
   /** How many are left. */
   shown: number;
+  /** The headings that turn the order round are not there in a narrow pane; a button is. */
+  turns?: boolean;
   /** Opens one of those by chance. */
   onPick?: () => void;
 }
 
 /** Above a collection: what to show, in which order, and one by chance. */
-export function BrowseBar({ spec, state, onChange, records, shown, onPick }: BrowseBarProps) {
+export function BrowseBar({ spec, state, onChange, records, shown, turns, onPick }: BrowseBarProps) {
   const bar = useRef<HTMLDivElement>(null);
   const filterBy = (field: string, value: string | null) => {
     const { [field]: _, ...others } = state.filters;
@@ -101,12 +103,23 @@ export function BrowseBar({ spec, state, onChange, records, shown, onPick }: Bro
             label="Sort by"
             order
             value={state.sort}
-            onChange={(sort) => onChange({ ...state, sort })}
+            onChange={(sort) => onChange({ ...state, sort, reverse: false })}
             options={[
               ...spec.sorts.map(({ field, label }) => ({ value: field, name: label })),
               { value: "", name: "Name" },
             ]}
           />
+        ) : null}
+        {turns ? (
+          <button
+            type="button"
+            aria-label="Other way round"
+            aria-pressed={state.reverse ?? false}
+            onClick={() => onChange({ ...state, reverse: !state.reverse })}
+            className={cn(QUIET, "outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden")}
+          >
+            <ArrowUpDownIcon aria-hidden className="size-4" />
+          </button>
         ) : null}
         {spec.practice && onPick ? (
           <button type="button" className={buttonClass.primary} disabled={shown === 0} onClick={onPick}>

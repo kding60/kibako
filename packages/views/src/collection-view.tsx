@@ -3,14 +3,17 @@ import {
   type BrowseState,
   type CollectionSpec,
   currentBrowse,
+  emptyFields,
   isNarrowed,
   narrow,
+  withoutEmpty,
 } from "@core/vault/view";
-import { type FocusEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type FocusEvent, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BrowseBar } from "./browse-bar.tsx";
 import { CardsView } from "./cards-view.tsx";
 import { EmptyState } from "./chrome/empty-state.tsx";
 import { SectionedCardsView } from "./sectioned-cards-view.tsx";
+import { TableView } from "./table-view.tsx";
 import type { CollectionProps, ViewRecord } from "./types.ts";
 
 export interface CollectionViewProps extends CollectionProps<CollectionSpec> {
@@ -22,7 +25,7 @@ export interface CollectionViewProps extends CollectionProps<CollectionSpec> {
   onPick?: (records: readonly ViewRecord[]) => void;
 }
 
-/** A type's whole collection: what stands above it to find a note with, then its cards or its index. */
+/** A type's whole collection: what stands above it to find a note with, then its cards, its index or its table. */
 export function CollectionView({
   browse,
   onBrowse,
@@ -32,9 +35,16 @@ export function CollectionView({
   ...shared
 }: CollectionViewProps) {
   const [chosen, setChosen] = useState(browse);
-  const { cards, sections, browse: spec } = config;
+  const { cards, sections, table, browse: spec } = useFilled(config, records);
   if (!spec)
-    return sections ? (
+    return table ? (
+      <TableView
+        {...shared}
+        groups={[{ heading: null, records: [...records] }]}
+        config={cards}
+        table={table}
+      />
+    ) : sections ? (
       <SectionedCardsView {...shared} records={records} config={cards} sections={sections} />
     ) : (
       <CardsView {...shared} records={records} config={cards} />
@@ -43,6 +53,10 @@ export function CollectionView({
   const left = narrow(records, spec, state);
   const groups = arrange(left, spec, state);
   const arranged = groups.flatMap((g) => g.records);
+  const choose = (next: BrowseState) => {
+    setChosen(next);
+    onBrowse(next);
+  };
   return (
     <div>
       <BrowseBar
@@ -50,10 +64,8 @@ export function CollectionView({
         state={state}
         records={records}
         shown={left.length}
-        onChange={(next) => {
-          setChosen(next);
-          onBrowse(next);
-        }}
+        onChange={choose}
+        turns={table !== undefined}
         onPick={onPick && (() => onPick(left))}
       />
       {left.length === 0 ? (
@@ -62,7 +74,22 @@ export function CollectionView({
         </EmptyState>
       ) : (
         <KeepsFocus>
-          {sections ? (
+          {table ? (
+            <TableView
+              {...shared}
+              groups={groups}
+              config={cards}
+              table={table}
+              order={{
+                state,
+                sorts: new Map([
+                  ["", false],
+                  ...spec.sorts.map((s) => [s.field, s.high_first === true] as const),
+                ]),
+                onChange: ({ sort, reverse = false }) => choose({ ...state, sort, reverse }),
+              }}
+            />
+          ) : sections ? (
             <SectionedCardsView
               {...shared}
               records={arranged}
@@ -78,6 +105,12 @@ export function CollectionView({
       )}
     </div>
   );
+}
+
+/** Its table compares only what some note has, chosen or not. The same object until that changes, as lines are kept. */
+function useFilled(config: CollectionSpec, records: readonly ViewRecord[]): CollectionSpec {
+  const empty = useMemo(() => emptyFields(config, records).join("\n"), [config, records]);
+  return useMemo(() => withoutEmpty(config, empty === "" ? [] : empty.split("\n")), [config, empty]);
 }
 
 /** Rating a note can take it out of what is shown. Then the one that takes its place has the focus. */

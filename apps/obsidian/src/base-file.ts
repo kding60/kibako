@@ -42,7 +42,8 @@ export function baseFileText(type: VaultType, cardsView: string): string {
     ...columns.flatMap((f) => named(id(f), heading(f))),
     "views:",
     `  - type: ${cardsView}`,
-    "    name: Cards",
+    // Obsidian's own is called Table already.
+    `    name: ${type.view.collection.table ? "Overview" : "Cards"}`,
     "  - type: table",
     "    name: Table",
     "    order:",

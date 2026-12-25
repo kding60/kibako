@@ -2,12 +2,13 @@ import type { DetailBlock, SignalClock, StripBlock } from "@core/vault/view";
 import { evaluateSignalStrip, getField } from "@core/vault/view";
 import type { PatchFieldFn } from "../types.ts";
 import { normalizeChecklist } from "../utils/checklist.ts";
-import { isPresent, toFiniteNumber, toStringList } from "../utils/format.ts";
+import { isPresent, toStringList } from "../utils/format.ts";
 import { ChecklistBlock } from "./checklist.tsx";
 import { KeyValueBlock } from "./key-value.tsx";
 import { ListBlock, listItems } from "./list.tsx";
 import { MarkdownBlock } from "./markdown.tsx";
 import { NumberedStepsBlock } from "./numbered-steps.tsx";
+import { statsOf } from "./stat-row.tsx";
 import { TagListBlock } from "./tag-list.tsx";
 import { TimelineBlock, timelineEntries } from "./timeline.tsx";
 
@@ -44,7 +45,7 @@ export function stripHasContent(
   // Always: a note without a rating is one to rate.
   if (block.type === "practice") return true;
   return block.type === "stat_row"
-    ? block.stats.some((s) => toFiniteNumber(getField(data, s.field)) !== undefined)
+    ? statsOf(block.stats, data).length > 0
     : evaluateSignalStrip(block.rules, { data }, clock).length > 0;
 }
 

@@ -64,7 +64,7 @@ Say "save this recipe" or "remember that Hannah got the library job", and your a
 
 ## Your own kinds of notes
 
-Recipes, people, articles, books and films, memories, and problems, patterns and topics to study come with it. Each kind is one file in `_types/` that names its fields and sections; edit them or write another. A `_types/tea.md` with this block is enough for a collection of teas, with cards, a page, a table and a place in the sidebar:
+Recipes, people, articles, books and films, stocks, memories, and problems, patterns and topics to study come with it. Each kind is one file in `_types/` that names its fields and sections; edit them or write another. A `_types/tea.md` with this block is enough for a collection of teas, with cards, a page, a table and a place in the sidebar:
 
 ```yaml
 name: Teas
@@ -96,7 +96,7 @@ Then turn on Kibako in Settings → Community plugins.
 
 ## Work on it
 
-`pnpm check` runs formatting, types and every test. `pnpm pictures` retakes these pictures from a made-up vault. [CLAUDE.md](CLAUDE.md) says how the code is laid out, and [DESIGN.md](DESIGN.md) holds the visual judgment calls.
+`pnpm check` runs formatting, types and every test. `pnpm preview recipe` takes pictures of a collection or a note without opening a window (it needs Google Chrome), to look at a change, and `pnpm pictures` retakes the pictures above; both use a made-up vault. [CLAUDE.md](CLAUDE.md) says how the code is laid out, and [DESIGN.md](DESIGN.md) holds the visual judgment calls.
 
 Kibako began as a web app with its own database. That version is in the history: `git show faf8434:README.md`.
 

@@ -1,6 +1,7 @@
 import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parseTypeFile } from "../src/index.ts";
+import { firstBrowse } from "../src/view/index.ts";
 import { typeFile, typeOf } from "./helpers.ts";
 
 const STARTERS = readdirSync(new URL("../types", import.meta.url)).map((f) => f.replace(".md", ""));
@@ -133,9 +134,12 @@ describe("problems name the line and what to do", () => {
 });
 
 describe("the other starter types", () => {
-  it.each(["article", "shelf", "memory", "problem", "pattern", "topic"])("%s is a usable type", (id) => {
-    expect(typeOf(id).view.collection.cards?.body?.some((e) => e.type === "excerpt")).toBe(true);
-  });
+  it.each(["article", "shelf", "stock", "memory", "problem", "pattern", "topic"])(
+    "%s is a usable type",
+    (id) => {
+      expect(typeOf(id).view.collection.cards?.body?.some((e) => e.type === "excerpt")).toBe(true);
+    },
+  );
 
   it("memory leads with what every assistant is told", () => {
     const { view } = typeOf("memory");
@@ -198,5 +202,81 @@ collection: { filter: [level, star], sort: [number, level] }
     ["page: { side_first: true, side_top: true }", "Choose one of side_first and side_top"],
   ])("%s", (yaml, expected) => {
     expect(problems(`name: T\nfolder: t\n${yaml}`).join("\n")).toContain(expected);
+  });
+});
+
+describe("a type for comparing figures", () => {
+  const FIELDS = `name: Funds
+folder: funds
+fields:
+  gain: { type: number, unit: "%", high_first: true, note: "{usual}% in most years" }
+  usual: number
+  cost: { type: number, range: { from: low, to: high, mark: usual } }
+  low: number
+  high: number
+  kind: text
+  tags: list
+`;
+  const COLLECTION = "collection: { style: table, columns: [gain, cost, tags], sort: [kind] }";
+  const { view } = typeOf("fund", typeFile(FIELDS + COLLECTION));
+
+  it("has a column for each, with what makes sense of it", () => {
+    expect(view.collection.table?.columns).toMatchObject([
+      { field: "data.gain", note: [{ field: "data.usual" }, "% in most years"] },
+      { field: "data.cost", range: { from: "data.low", to: "data.high", mark: "data.usual" } },
+      { field: "data.tags" },
+    ]);
+  });
+
+  it("is ordered by its columns too, except lists", () => {
+    expect(view.collection.browse?.sorts.map((s) => [s.field, s.high_first])).toEqual([
+      ["data.kind", undefined],
+      ["data.gain", true],
+      ["data.cost", undefined],
+    ]);
+  });
+
+  it("opens by name when nothing is said, and has no order by plain text", () => {
+    const { browse } = typeOf(
+      "fund",
+      typeFile(`${FIELDS}collection: { style: table, columns: [kind, gain] }`),
+    ).view.collection;
+    expect(browse && firstBrowse(browse).sort).toBe("");
+    expect(browse?.sorts.map((s) => s.field)).toEqual(["data.gain"]);
+  });
+
+  it("draws the bookmark with the icon of its field", () => {
+    const text = typeFile(
+      `name: Funds\nfolder: funds\nfields: { liked: { type: checkbox, icon: star }, gain: number }\ncard: { bookmark: liked }\ncollection: { style: table, columns: [gain] }`,
+    );
+    expect(typeOf("fund", text).view.collection.cards.header.right).toMatchObject([{ icon: "star" }]);
+  });
+
+  it("a field said under a figure is not said again on the page, and one that is only drawn is", () => {
+    const page = typeOf("fund", typeFile(`${FIELDS}page: { stats: [gain, cost] }\n${COLLECTION}`)).view
+      .detail;
+    const said = JSON.stringify([page.main, page.sidebar]);
+    expect(said).not.toContain("data.usual");
+    expect(said).toContain("data.low");
+  });
+
+  it.each([
+    ["collection: { style: table }", "A table needs columns, e.g. [cook_time, cuisine]"],
+    ["collection: { columns: [gain] }", "columns is for style: table"],
+    ["collection: { style: table, columns: [size] }", '"size" is not one of this type\'s fields'],
+  ])("%s", (collection, message) => {
+    expect(problems(FIELDS + collection).join()).toContain(message);
+  });
+
+  it.each([
+    ["{ type: text, note: hello }", "note is for numbers"],
+    ['{ type: number, note: "{size}" }', '"size" is not one of this type\'s fields'],
+    ["{ type: number, range: { from: low } }", "A range needs both from and to, or neither"],
+    ["{ type: number, range: {} }", "A range needs from and to, or a mark"],
+    ["{ type: number, range: { mark: kind } }", '"kind" is a text field; this needs number'],
+    ["{ type: rating, practice: true }", "A table has no place for a pin or practice field"],
+  ])("extra: %s", (field, message) => {
+    const yaml = FIELDS.replace("  kind: text", `  extra: ${field}\n  kind: text`) + COLLECTION;
+    expect(problems(yaml).join()).toContain(message);
   });
 });

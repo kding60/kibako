@@ -53,7 +53,7 @@ describe("stat_row", () => {
         data={{ macros: { calories: 610 } }}
       />,
     );
-    expect(screen.getByText("Calories").parentElement).toHaveTextContent("610kcal");
+    expect(screen.getByText("Calories").parentElement).toHaveTextContent("610 kcal");
     expect(screen.queryByText("Fat")).not.toBeInTheDocument();
   });
   it("shows a rating stat as stars", () => {
@@ -65,6 +65,26 @@ describe("stat_row", () => {
     );
     expect(screen.getByRole("img", { name: "4 out of 5" })).toBeInTheDocument();
     expect(screen.getByText("Your rating")).toBeInTheDocument();
+  });
+  it("says what makes sense of a figure, and what is known of one that is missing", () => {
+    const pace = { field: "data.pace", label: "Its own pace", unit: "%", renderer: "number" } as const;
+    const times = { field: "data.times", label: "Times", renderer: "number" } as const;
+    const stats = [
+      {
+        label: "Growth needed",
+        field: "data.need",
+        unit: "%",
+        range: { mark: "data.pace" },
+        note: [times, "× its ", pace, "% pace"],
+      },
+    ];
+    const { rerender } = render(
+      <StatRowBlock block={{ stats }} data={{ need: 7.9, pace: 9.1, times: 0.9 }} />,
+    );
+    const figure = () => screen.getByText("Growth needed").parentElement;
+    expect(figure()).toHaveTextContent("7.9%0.9× its 9.1% pace");
+    rerender(<StatRowBlock block={{ stats }} data={{ pace: -7.5 }} />);
+    expect(figure()).toHaveTextContent("Its own pace -7.5%");
   });
   it("renders nothing when every stat is missing", () => {
     const { container } = render(

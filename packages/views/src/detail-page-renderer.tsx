@@ -4,7 +4,7 @@ import { cn } from "cn";
 import { useId } from "react";
 import { BlockRenderer, blockHasContent, stripHasContent } from "./blocks/index.tsx";
 import { SignalsBlock } from "./blocks/signals.tsx";
-import { StatRowBlock } from "./blocks/stat-row.tsx";
+import { areExplained, StatRowBlock } from "./blocks/stat-row.tsx";
 import { CoverBand } from "./cover-band.tsx";
 import { BadgeField } from "./fields/badge.tsx";
 import { PracticeStars } from "./fields/practice.tsx";
@@ -129,8 +129,10 @@ export function DetailPageRenderer({
             key={i}
             className={cn(
               "min-w-0",
+              block.type === "stat_row" && areExplained(block.stats) && "w-full",
               i > 0 &&
                 block.type === "stat_row" &&
+                !areExplained(block.stats) &&
                 "@min-[40rem]:border-rule @min-[40rem]:border-l @min-[40rem]:pl-10",
             )}
           >
@@ -256,7 +258,7 @@ export function DetailPageRenderer({
     onTop && main.length > 0 && sidebar.length > 0 ? (
       <aside
         aria-label={config.sidebar_title ?? "At a glance"}
-        className="mt-6 grid grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] gap-x-10 gap-y-6 border-rule border-b pb-6"
+        className="mt-6 columns-[17rem] gap-x-10 border-rule border-b has-[>:only-child]:columns-auto *:break-inside-avoid *:pb-6"
       >
         {blocks(sidebar, 3)}
       </aside>

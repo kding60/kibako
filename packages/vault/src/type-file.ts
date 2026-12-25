@@ -12,6 +12,7 @@ import {
   type DetailBlock,
   type Fact,
   type FieldDisplay,
+  type Figure,
   parseDay,
   type SectionsSpec,
   type SignalRule,
@@ -56,6 +57,10 @@ const fieldObject = z.strictObject({
   icon: iconSchema.optional(),
   /** Shown after a number, e.g. "kcal". */
   unit: z.string().min(1).max(20).optional(),
+  /** A number: always this many digits after the point. */
+  decimals: z.number().int().min(0).max(4).optional(),
+  /** A number: what to know before reading it, beside its label. */
+  hint: z.string().trim().min(1).max(60).optional(),
   /** Highest rating (default 5). */
   max: z.number().int().min(2).max(10).optional(),
   /** The values a choice may have. */
@@ -72,6 +77,14 @@ const fieldObject = z.strictObject({
    * new, and the collection offers one by chance.
    */
   practice: z.boolean().optional(),
+  /** A number: ordered by it, the highest come first. */
+  high_first: z.boolean().optional(),
+  /** A number, drawn on a line: between two number fields, against a third, or both. */
+  range: z
+    .strictObject({ from: keySchema.optional(), to: keySchema.optional(), mark: keySchema.optional() })
+    .optional(),
+  /** A number: the line under it, with other fields' values, e.g. "usually {usual_margin}%". */
+  note: z.string().trim().min(1).max(120).optional(),
   required: z.boolean().optional(),
 });
 
@@ -146,7 +159,11 @@ export const typeFileSchema = z.strictObject({
     .default({}),
   collection: z
     .strictObject({
-      style: z.enum(["cards", "index"]).default("cards"),
+      style: z.enum(["cards", "index", "table"]).default("cards"),
+      /** table: the fields beside the name, one column each. */
+      columns: z.array(keySchema).min(1).max(6).optional(),
+      /** table: the date field that says from when its figures are. */
+      date: keySchema.optional(),
       /** index: the heading over the A to Z list, e.g. "Everyone". */
       title: labelSchema.optional(),
       /** Fields to narrow the collection by. */
@@ -255,10 +272,46 @@ function display(f: FieldDef): FieldDisplay {
     case "link":
       return { ...base, renderer: "link" };
     case "number":
-      return { ...base, renderer: "number", ...(f.unit ? { unit: f.unit } : {}) };
+      return {
+        ...base,
+        renderer: "number",
+        ...(f.unit ? { unit: f.unit } : {}),
+        ...(f.decimals === undefined ? {} : { decimals: f.decimals }),
+      };
     default:
       return base;
   }
+}
+
+/** The parts of a field's `note`: words and the names between braces, in turn. */
+const NOTE_FIELD = /\{([^{}]*)\}/g;
+const namesIn = (note: string | undefined) =>
+  [...(note ?? "").matchAll(NOTE_FIELD)].map((m) => (m[1] ?? "").trim());
+
+function figure(f: FieldDef, byKey: ReadonlyMap<string, FieldDef>): Figure {
+  const { from, to, mark } = f.range ?? {};
+  return {
+    ...display(f),
+    ...(f.hint ? { hint: f.hint } : {}),
+    ...(f.range
+      ? {
+          range: {
+            ...(from ? { from: ref(from) } : {}),
+            ...(to ? { to: ref(to) } : {}),
+            ...(mark ? { mark: ref(mark) } : {}),
+          },
+        }
+      : {}),
+    ...(f.note
+      ? {
+          note: f.note.split(NOTE_FIELD).flatMap((part, i): (string | FieldDisplay)[] => {
+            if (i % 2 === 0) return part === "" ? [] : [part];
+            const named = byKey.get(part.trim());
+            return named ? [display(named)] : [];
+          }),
+        }
+      : {}),
+  };
 }
 
 function sectionBlock(s: SectionDef): DetailBlock {
@@ -346,6 +399,9 @@ function signalRules(
   return { tasks, dates, all: [...tasks, ...dates], soon: [...soon, ...dates] };
 }
 
+/** What a collection can be ordered by. */
+const SORTABLE: FieldKind[] = ["text", "choice", "number", "rating", "minutes"];
+
 type TypeFile = z.infer<typeof typeFileSchema>;
 
 function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): ViewConfig {
@@ -430,7 +486,7 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
                 type: "toggle",
                 field: ref(card.bookmark),
                 label: byKey.get(card.bookmark)?.label ?? "Bookmark",
-                icon: byKey.get(card.bookmark)?.pin ? "pin" : "bookmark",
+                icon: byKey.get(card.bookmark)?.icon ?? (byKey.get(card.bookmark)?.pin ? "pin" : "bookmark"),
               } as const,
             ],
           }
@@ -457,6 +513,8 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
   const placed = new Set([
     ...badges,
     ...stats,
+    // Said in the line under its figure.
+    ...stats.flatMap((key) => namesIn(byKey.get(key)?.note)),
     ...subtitleKeys,
     ...(image ? [image] : []),
     // Written on the cover, which opens the page too.
@@ -500,15 +558,13 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
       ? [
           {
             type: "stat_row" as const,
-            stats: stats.map((key) => {
+            stats: stats.flatMap((key) => {
               const f = byKey.get(key);
-              const unit = f?.type === "minutes" ? "min" : f?.unit;
-              return {
-                label: f?.label ?? labelOf(key),
-                field: ref(key),
-                ...(unit ? { unit } : {}),
-                ...(f?.type === "rating" ? { renderer: "rating" as const } : {}),
-              };
+              if (!f) return [];
+              // Minutes stay a number here, as wide as the others.
+              return [
+                f.type === "minutes" ? { field: ref(key), label: f.label, unit: "min" } : figure(f, byKey),
+              ];
             }),
           },
         ]
@@ -543,8 +599,18 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
 
   const ordered = (f: FieldDef) => (f.options ? { order: f.options } : {});
   const named = (keys: string[] | undefined) => (keys ?? []).flatMap((key) => byKey.get(key) ?? []);
+  const columns = named(collection.columns);
+  const [date] = named(collection.date ? [collection.date] : []);
+  // A heading of a table orders it, so what has one is among the orders. Not plain text: notes stand under the
+  // value they share, and few would share one.
+  const sorts = [
+    ...new Set([
+      ...named(collection.sort),
+      ...columns.filter((f) => SORTABLE.includes(f.type) && f.type !== "text"),
+    ]),
+  ];
   const browse: BrowseSpec | undefined =
-    known || collection.filter || collection.sort
+    known || collection.filter || sorts.length > 0
       ? {
           ...(known ? { practice: { field: ref(known.key), label: known.label } } : {}),
           filters: named(collection.filter).map((f) => ({
@@ -553,11 +619,13 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
             ...ordered(f),
             ...(f.type === "checkbox" ? { ticked: true as const } : {}),
           })),
-          sorts: named(collection.sort).map((f) => ({
+          ...(columns.length > 0 && !collection.sort ? { by_name: true as const } : {}),
+          sorts: sorts.map((f) => ({
             field: ref(f.key),
             label: f.label,
             by: f.type === "text" || f.type === "choice" ? "value" : "number",
             ...ordered(f),
+            ...(f.high_first ? { high_first: true as const } : {}),
           })),
         }
       : undefined;
@@ -568,6 +636,14 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
       ...(browse ? { browse } : {}),
       // Groups need at least one rule; a type with nothing to remind about is a plain A to Z list.
       ...(sectionsSpec?.groups[0]?.rules.length ? { sections: sectionsSpec } : {}),
+      ...(columns.length > 0
+        ? {
+            table: {
+              columns: columns.map((f) => figure(f, byKey)),
+              ...(date ? { date: display(date) } : {}),
+            },
+          }
+        : {}),
       ...(signals.soon.length > 0 ? { highlights: { rules: signals.soon } } : {}),
     },
     detail: {
@@ -632,8 +708,20 @@ function referenceProblems(
   }
   for (const key of file.collection.filter ?? [])
     need(key, ["collection", "filter"], ["text", "choice", "list", "checkbox"]);
-  for (const key of file.collection.sort ?? [])
-    need(key, ["collection", "sort"], ["text", "choice", "number", "rating", "minutes"]);
+  for (const key of file.collection.sort ?? []) need(key, ["collection", "sort"], SORTABLE);
+  const { style, columns } = file.collection;
+  for (const key of columns ?? []) need(key, ["collection", "columns"], [...SORTABLE, "date", "list"]);
+  if (style === "table" && !columns)
+    out.push({ path: ["collection", "style"], message: "A table needs columns, e.g. [cook_time, cuisine]" });
+  need(file.collection.date, ["collection", "date"], ["date"]);
+  for (const name of ["columns", "date"] as const)
+    if (style !== "table" && file.collection[name])
+      out.push({ path: ["collection", name], message: `${name} is for style: table` });
+  if (style === "table" && fields.some((f) => f.pin || f.practice))
+    out.push({
+      path: ["collection", "style"],
+      message: "A table has no place for a pin or practice field; use cards or index",
+    });
   if (page.side_first && page.side_top)
     out.push({ path: ["page", "side_top"], message: "Choose one of side_first and side_top" });
   if (page.mode && !sections.some((s) => s.type === "steps")) {
@@ -657,6 +745,14 @@ function referenceProblems(
     if (f.practice && fields.find((other) => other.practice) !== f)
       out.push({ path, message: "Only one rating can have practice" });
     if (f.pin && f.type !== "checkbox") out.push({ path, message: "pin is for checkboxes" });
+    for (const name of ["decimals", "hint", "high_first", "range", "note"] as const)
+      if (f[name] !== undefined && f.type !== "number") out.push({ path, message: `${name} is for numbers` });
+    for (const key of Object.values(f.range ?? {})) need(key, [...path, "range"], ["number"]);
+    if (f.range && (f.range.from === undefined) !== (f.range.to === undefined))
+      out.push({ path: [...path, "range"], message: "A range needs both from and to, or neither" });
+    if (f.range && !f.range.from && !f.range.mark)
+      out.push({ path: [...path, "range"], message: "A range needs from and to, or a mark" });
+    for (const key of namesIn(f.note)) need(key, [...path, "note"], [...SORTABLE, "date", "list"]);
     if (RESERVED.has(f.key)) out.push({ path, message: `"${f.key}" is reserved; choose another name` });
   }
   const seen = new Map<string, string>(fields.map((f) => [f.key, `field "${f.key}"`]));

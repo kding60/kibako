@@ -1,8 +1,17 @@
 ---
 name: pictures
-description: Retake or add the screenshots in README.md and docs/obsidian.md. Use when the look of Kibako, a starter type or the made-up notes changed, or a page needs a new picture.
+description: Look at a change to Kibako in headless screenshots and have independent subagents review it, or retake the pictures in README.md and docs/obsidian.md. Use before calling any change to this repo done, and when the look of Kibako, a starter type or the made-up notes changed.
 ---
-`pnpm pictures` retakes all of `docs/images`, light and dark, in under a minute. `pnpm pictures hero home` takes only those. It opens an Obsidian of its own for that time; say so first, and never point it at a real vault.
+## Before a change is done
+
+1. Run `pnpm check`.
+2. If it can change what is drawn, run `pnpm preview <type or note path> …`, such as `pnpm preview recipe "cooking/Beef Pho.md"`. It opens no window and prints the pictures: wide and narrow, light and dark. Look at each. Views are shared, so take a type you did not mean to change too. It needs Google Chrome and draws collections and notes only: Home, the sidebar, other pages, "Linked from" and suggestions need `pnpm pictures`.
+3. Have independent subagents review the whole diff, new files included: one for whether it is right (`CLAUDE.md`), and one for how it looks (`DESIGN.md`) when it is drawn. Give them what was asked for and where the diff and pictures are, not your opinion of them. They report and change nothing.
+4. Check each finding yourself, fix what is real, take the pictures again and tell the user what you left and why.
+
+## The pictures in the docs
+
+A new type or new made-up notes change Home and the sidebar, so retake those too. `pnpm pictures` retakes all of `docs/images`, light and dark, in under a minute. `pnpm pictures hero home` takes only those. It opens an Obsidian of its own for that time; say so first, and never point it at a real vault.
 
 - What each picture shows is a list in `tooling/pictures/src/shoot.ts`. A new one is an entry there.
 - The notes are in `tooling/pictures/demo`. Everything in them is made up, except titles of real books, films and problems. Write problems and code in your own words: the repo is public. Run the code in a study note before you keep it.

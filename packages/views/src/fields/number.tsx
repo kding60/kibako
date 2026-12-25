@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { formatNumber, toFiniteNumber } from "../utils/format.ts";
+import { formatNumber, toFiniteNumber, unitText } from "../utils/format.ts";
 import type { FieldProps } from "./types.ts";
 
 export function NumberField({ value, display, className }: FieldProps) {
@@ -7,8 +7,8 @@ export function NumberField({ value, display, className }: FieldProps) {
   if (n === undefined) return null;
   return (
     <span className={cn("tabular", className)}>
-      {formatNumber(n)}
-      {display?.unit ? <span className="text-muted-foreground"> {display.unit}</span> : null}
+      {formatNumber(n, display?.decimals)}
+      {display?.unit ? <span className="text-muted-foreground">{unitText(display.unit)}</span> : null}
     </span>
   );
 }
