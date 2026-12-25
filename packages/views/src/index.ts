@@ -6,7 +6,7 @@ export { EmptyState } from "./chrome/empty-state.tsx";
 export { PageHeader } from "./chrome/page-header.tsx";
 export { RelativeTime } from "./chrome/relative-time.tsx";
 export { CollectionView } from "./collection-view.tsx";
-export { DetailPageRenderer } from "./detail-page-renderer.tsx";
+export { DetailPageRenderer, pageColumns } from "./detail-page-renderer.tsx";
 export { ElementList } from "./elements.tsx";
 export { type ViewHost, ViewHostContext } from "./host.ts";
 export { LineIcon } from "./icons.tsx";

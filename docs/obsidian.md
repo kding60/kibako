@@ -92,6 +92,8 @@ servings: 2
 
 Kibako notes open as pages; the pencil switches to markdown. Ticking a task or a bookmark, or setting a practice rating or a review day, changes that one line of the file. Everything else is edited as markdown. Ticking ingredients and cooking steps is only for the moment and is not saved.
 
+A long note with several headings lists them beside it, under **On this page**, when the pane is wide enough. Press one to go there; the one you are reading is marked.
+
 **Linked from**, at the bottom of a page, lists the notes that link to it, ordinary ones included, with the words around each link. A `[[Priya Raman]]` in a recipe or a journal entry is enough; there is nothing to write on Priya's own note. Notes in your templates folder and in the folders you hide are left out.
 
 ## Types

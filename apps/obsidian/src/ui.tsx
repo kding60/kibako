@@ -9,6 +9,7 @@ import {
   ElementList,
   EmptyState,
   PageHeader,
+  pageColumns,
   RecordMark,
   type ViewActions,
   type ViewHost,
@@ -339,12 +340,11 @@ export function NotePage({
   const { type, record } = note;
   const { cards } = type.view.collection;
   const suggested: WaitingSuggestion[] = host.store.suggestions.filter((s) => s.note === record.id);
-  // One column holds words and code alike, as wide as Obsidian's own readable line.
-  const { sidebar, sidebar_position } = note.detail;
   const face = cards?.cover && coverFace(cards.cover, record.data, note.title);
   // A big empty poster would say nothing about the note.
   const cover = face?.tall && !face.photo ? undefined : face;
-  const oneColumn = !cover && (!sidebar || sidebar_position === "top");
+  // One column holds words and code alike, as wide as Obsidian's own readable line.
+  const { two } = pageColumns(note.detail, record.data);
   const page = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // The button that brought the person here went with the page before.
@@ -357,7 +357,9 @@ export function NotePage({
       tabIndex={-1}
       className={cn(
         "mx-auto px-4 py-6 outline-none min-[26rem]:px-6 sm:px-8 sm:py-8",
-        oneColumn ? "max-w-[48rem] [--measure:none]" : "max-w-[70rem]",
+        cover ? "max-w-[70rem]" : "max-w-[48rem] [--measure:none]",
+        // Until there is room for the second column, it stands under the first.
+        !cover && two && "lg:max-w-[70rem] lg:[--measure:62ch]",
       )}
     >
       <Problems problems={note.problems} open={edit} />

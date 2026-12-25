@@ -309,6 +309,44 @@ describe("the practice rating", () => {
   });
 });
 
+describe("a page of words", () => {
+  const names = ["Why", "How", "Who", "Cost"];
+  const page = (data: Record<string, unknown>) =>
+    render(
+      <DetailPageRenderer
+        data={record("Ferry", data)}
+        config={{
+          header: { title: "data.title" },
+          main: [
+            { type: "markdown", field: "data.intro" },
+            ...names.map((title) => ({ type: "markdown" as const, title, field: `data.${title}` })),
+          ],
+          sidebar: [{ type: "list", title: "Questions", field: "data.questions" }],
+        }}
+        now={new Date()}
+        timeZone="UTC"
+      />,
+    );
+  const long = Object.fromEntries(names.map((n) => [n, "word ".repeat(100)]));
+
+  it("lists the headings of a long one beside it, and goes to the one pressed", () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    page({ intro: "First", ...long });
+    const outline = within(screen.getByRole("navigation", { name: "On this page" }));
+    expect(outline.getAllByRole("button").map((b) => b.textContent)).toEqual(names);
+    fireEvent.click(outline.getByRole("button", { name: "Who" }));
+    expect(screen.getByRole("heading", { name: "Who" })).toHaveFocus();
+    expect(scroll.mock.contexts).toEqual([screen.getByRole("heading", { name: "Who" })]);
+  });
+
+  it("has no list of headings, nor an empty column, when it is short", () => {
+    page({ ...Object.fromEntries(names.map((n) => [n, "A word."])) });
+    expect(screen.queryByRole("navigation")).toBeNull();
+    expect(screen.queryByRole("complementary")).toBeNull();
+  });
+});
+
 describe("a table", () => {
   const table: CollectionSpec = {
     cards: {
