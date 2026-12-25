@@ -137,6 +137,8 @@ export function arrange<R extends Browsable>(
   ];
 }
 
+type Compared = Pick<CollectionSpec, "table" | "browse">;
+
 /** What a column says: its value, and the values in the line under it. */
 const saidIn = ({ field, note }: Figure): FieldRef[] => [
   field,
@@ -144,18 +146,17 @@ const saidIn = ({ field, note }: Figure): FieldRef[] => [
 ];
 
 /** The fields a table shows or is ordered by that no note has a value for. */
-export function emptyFields({ table, browse }: CollectionSpec, records: readonly Browsable[]): FieldRef[] {
+export function emptyFields({ table, browse }: Compared, records: readonly Browsable[]): FieldRef[] {
   if (!table || records.length === 0) return [];
   const asked = new Set([...table.columns.flatMap(saidIn), ...(browse?.sorts ?? []).map((s) => s.field)]);
   return [...asked].filter((f) => !records.some((r) => toStringList(getField(r.data, f)).length > 0));
 }
 
 /** The table without the columns that would say nothing, and without ordering by what no note has. */
-export function withoutEmpty(spec: CollectionSpec, empty: readonly FieldRef[]): CollectionSpec {
+export function withoutEmpty(spec: Compared, empty: readonly FieldRef[]): Compared {
   const { table, browse } = spec;
   if (!table || empty.length === 0) return spec;
   return {
-    ...spec,
     table: { ...table, columns: table.columns.filter((c) => saidIn(c).some((f) => !empty.includes(f))) },
     ...(browse ? { browse: { ...browse, sorts: browse.sorts.filter((s) => !empty.includes(s.field)) } } : {}),
   };

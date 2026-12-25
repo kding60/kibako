@@ -34,10 +34,11 @@ export function TableView({
   order?: TableOrder;
 }) {
   const { columns } = table;
-  const said = new Set(
-    groups.flatMap((g) => g.records.map((r) => (table.date && valueText(r.data, table.date)) ?? "")),
-  );
-  const [day] = said.size === 1 ? said : [];
+  const { date } = table;
+  const [first] = groups.flatMap((g) => g.records.slice(0, 1));
+  const from = date && first && getField(first.data, date.field);
+  const sameDay = date && groups.every((g) => g.records.every((r) => getField(r.data, date.field) === from));
+  const day = sameDay && first ? valueText(first.data, date) : undefined;
   const hints = columns.filter((c) => c.hint);
   const ranged = columns.flatMap(({ field, range }) => (range ? [{ field, range }] : []));
   const lines = groups.some((g) =>
