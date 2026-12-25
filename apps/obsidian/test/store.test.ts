@@ -68,7 +68,10 @@ function vaultOf(texts: Map<string, string>) {
         })),
       );
       return {
-        frontmatter: { kibako: /^kibako: (.+)$/m.exec(lines.join("\n"))?.[1] },
+        frontmatter: {
+          kibako: /^kibako: (.+)$/m.exec(lines.join("\n"))?.[1],
+          archived: lines.includes("archived: true"),
+        },
         links: found.filter((l) => !l.key),
         frontmatterLinks: found.filter((l) => l.key),
       };
@@ -150,6 +153,15 @@ describe("ticking a task", () => {
   });
 });
 
+it("an archived note leaves its collection and comes back", async () => {
+  const [people] = store.collections();
+  expect([people?.files.length, people?.archived.length]).toEqual([1, 0]);
+  expect(await store.setArchived(PRIYA, true)).toMatchObject({ ok: true });
+  expect(store.collections()[0]).toMatchObject({ files: [], archived: [{ path: PRIYA }] });
+  await store.setArchived(PRIYA, false);
+  expect(store.collections()[0]?.files).toHaveLength(1);
+});
+
 describe("a suggested deletion", () => {
   const file = "_suggestions/1.md";
   const suggestion = (version: string): WaitingSuggestion => ({
@@ -218,10 +230,10 @@ describe("the journal", () => {
     "ideas.md",
   ];
   const daily = { enabled: true, instance: { options: { folder: "daily" } as Record<string, string> } };
+  const internalPlugins = { getPluginById: (id: string) => (id === "daily-notes" ? daily : null) };
   beforeEach(() => {
     for (const path of paths) texts.set(path, "## Done\nWords.\n");
     made = vaultOf(texts);
-    const internalPlugins = { getPluginById: (id: string) => (id === "daily-notes" ? daily : null) };
     store = new Store(Object.assign(made.app, { internalPlugins }));
     daily.enabled = true;
     daily.instance.options = { folder: "daily" };
@@ -234,6 +246,17 @@ describe("the journal", () => {
     expect(others()).toEqual(expect.arrayContaining(["daily/2026-13-40.md", "daily/plan.md", "ideas.md"]));
     expect(others()).not.toContain("daily/2026-12-22.md");
     expect(store.ordinaryNotes()).toHaveLength(store.otherNotes().length + 2);
+  });
+
+  it("has a day kept in a category's folder, and the category does not", async () => {
+    texts.set("_types/problem.md", readFileSync(resolve(TYPES, "problem.md"), "utf8"));
+    for (const path of ["study/2026-12-22.md", "study/Tips.md"]) texts.set(path, "Words.");
+    store = new Store(Object.assign(vaultOf(texts).app, { internalPlugins }));
+    daily.instance.options = { folder: "study" };
+    await store.loadTypes();
+    expect(dates()).toEqual(["2026-12-22"]);
+    expect(store.listing().categories[0]?.notes.map((f) => f.path)).toEqual(["study/Tips.md"]);
+    expect(store.days().map((d) => store.listNameOf(d.file))).toEqual(["Journal"]);
   });
 
   it("follows the settings: another format, or turned off", () => {
@@ -263,4 +286,19 @@ describe("the journal", () => {
     made.app.fileManager.getNewFileParent = () => ({ path: "/" }) as TFolder;
     expect(dates()).toEqual([]);
   });
+});
+
+it("lists each ordinary note once: with its category, under Other notes, or nowhere when hidden", async () => {
+  texts.set("_types/problem.md", readFileSync(resolve(TYPES, "problem.md"), "utf8"));
+  for (const path of ["study/Tips.md", "study/old/Draft.md", "journal/Monday.md"]) texts.set(path, "Words.");
+  made = vaultOf(texts);
+  store = new Store(made.app);
+  store.hiddenFolders = ["study/old"];
+  await store.loadTypes();
+  const { alone, categories, others } = store.listing();
+  expect(alone.map((c) => [c.type.id, c.files.length])).toEqual([["person", 1]]);
+  expect(categories.map((c) => [c.name, c.notes.map((f) => f.path)])).toEqual([["Study", ["study/Tips.md"]]]);
+  expect(others.map((f) => f.path)).toEqual(["journal/Monday.md"]);
+  const notes = [...(categories[0]?.notes ?? []), ...others];
+  expect(notes.map((f) => store.listNameOf(f))).toEqual(["Study", "Other notes"]);
 });

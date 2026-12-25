@@ -97,7 +97,12 @@ export function createVaultServer(options: {
       return said(
         types.length === 0
           ? "There are no types in this vault yet."
-          : types.map((t) => `- ${t.id} (${t.name}, ${t.notes}): ${t.about}`).join("\n"),
+          : types
+              .map(
+                (t) =>
+                  `- ${t.id} (${t.name}, ${t.notes}${t.archived > 0 ? ` and ${t.archived} archived` : ""}): ${t.about}`,
+              )
+              .join("\n"),
       );
     }),
   );
@@ -107,7 +112,7 @@ export function createVaultServer(options: {
     {
       title: "Search notes",
       description:
-        "Find notes whose title or text holds every word of the query. Leave the query empty to list a type's notes.",
+        "Find notes whose title or text holds every word of the query. Leave the query empty to list a type's notes. Archived ones come last: the user has put them away, so bring one up only when it matters.",
       inputSchema: z.strictObject({
         query: z.string().max(200).default("").describe("One or two plain words work best."),
         type: z.string().max(64).optional(),
@@ -118,7 +123,10 @@ export function createVaultServer(options: {
     guard(async ({ query, type, limit }) => {
       const { total, notes } = await library.search(query, type, limit);
       if (total === 0) return said("No notes match.");
-      const lines = notes.map((n) => `- ${n.path} (${n.type}): ${n.title}${n.line ? `\n  ${n.line}` : ""}`);
+      const lines = notes.map(
+        (n) =>
+          `- ${n.path} (${n.type}${n.archived ? ", archived" : ""}): ${n.title}${n.line ? `\n  ${n.line}` : ""}`,
+      );
       if (total > notes.length)
         lines.push(`… and ${total - notes.length} more. Add a word to narrow it down.`);
       return said(lines.join("\n"));
@@ -233,4 +241,5 @@ Properties go between two --- lines and start with the type: \`kibako: <type>\`.
 - list: \`tags: [weeknight, air-fryer]\` (no spaces inside a tag); minutes: \`25\`; date: \`2026-12-23\`, or \`--04-12\` without a year; choice: one of its options; link: a full https:// address; image: leave it out.
 - checklist: \`- 200 g rice noodles (soaked)\`; tasks: \`- [ ] Send the plan (due 2026-12-28)\`; steps: \`1. Soak the noodles.\`; list: \`- One thing\`; log: \`- 2026-12-01: Lunch in town (in person)\`, ending optionally in: in person, call, video, message, email or event; text: any markdown.
 - Link a person or thing that has a note of its own, and say why: \`- [[Priya Raman]]: it's for her\`. It shows on that note's page too, with those words.
+- \`archived: true\` in any type puts a note away: its collection no longer shows it. Only when the user asks.
 - Every section except text is one flat list. Never set a field marked \`pin\`: it is the user's own.`;

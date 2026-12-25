@@ -267,11 +267,38 @@
 }
 /* On a phone the rail's rows are finger-sized, and "add one", which needs a pointer to appear, is only in
    New note at the top. */
-.is-mobile .kibako .kibako-rail-item {
+.is-mobile .kibako :is(.kibako-rail-item, .kibako-rail-heading) {
   height: 2.75rem;
+}
+.is-mobile .kibako .kibako-rail-toggle {
+  width: 2.25rem;
+  left: 0;
 }
 .is-mobile .kibako .kibako-rail-add {
   display: none;
+}
+/* What can be moved is held and dragged by the whole row: no selected words, and no preview of its link. */
+.kibako-rail-sections {
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.kibako-rail-sections[data-moving] {
+  cursor: grabbing;
+}
+.kibako-rail-sections[data-moving] [data-move] {
+  pointer-events: none;
+}
+.kibako-rail-sections [data-moved] {
+  position: relative;
+  z-index: 1;
+  background: var(--sidebar);
+  outline: 1px solid var(--sidebar-border);
+  box-shadow: var(--shadow-card-hover);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .kibako-rail-sections[data-moving] [data-move]:not([data-moved]) {
+    transition: transform 150ms ease-out;
+  }
 }
 /* Obsidian gives links their own weight. */
 .kibako a {

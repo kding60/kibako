@@ -13,11 +13,24 @@ export interface BrowseState {
   sort: FieldRef;
   /** The other way round. */
   reverse?: boolean;
+  /** Notes that were put away: beside the others, or by themselves. Without it they are left out. */
+  archived?: "with" | "only";
 }
 
 interface Browsable {
   title?: string;
   data: Record<string, unknown>;
+}
+
+export const isArchived = (record: Browsable): boolean => record.data.archived === true;
+
+/** What there is to narrow. With none put away there is nothing to choose, whatever was chosen before. */
+export function inView<R extends Browsable>(
+  records: readonly R[],
+  archived: BrowseState["archived"],
+): readonly R[] {
+  if (archived === "with" || !records.some(isArchived)) return records;
+  return records.filter((r) => isArchived(r) === (archived === "only"));
 }
 
 /** Records under a value they share, or all of them under null. */
@@ -43,6 +56,7 @@ export function currentBrowse(spec: BrowseSpec, state: BrowseState | undefined):
     ),
     sort: known ? state.sort : "",
     ...(known && state.reverse ? { reverse: true } : {}),
+    ...(state.archived ? { archived: state.archived } : {}),
   };
 }
 

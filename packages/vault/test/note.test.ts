@@ -5,6 +5,7 @@ import {
   newNoteText,
   noteTypeOf,
   parseNote,
+  setArchived,
   setNoteType,
   setProperty,
   setTaskDone,
@@ -421,4 +422,30 @@ it.each([
   ["The line moved since", ""],
 ])("wordsAround says what a line says about its link: %j", (line, words) => {
   expect(wordsAround(line, "[[Priya Raman]]")).toBe(words);
+});
+
+describe("archiving", () => {
+  const text = "---\nkibako: person # hers\n# my own words\n---\n## Notes\nTall.\n";
+  const person = typeOf("person");
+  const read = (t: string) => parseNote(person, t, { fileName: "Ada" });
+
+  it("is a property of every type, on one line of its own", () => {
+    const away = setArchived(text, true);
+    expect(away).toEqual({ ok: true, text: text.replace("words\n", "words\narchived: true\n") });
+    if (!away.ok) return;
+    expect(read(away.text)).toMatchObject({ data: { archived: true }, problems: [] });
+    expect(setArchived(away.text, false)).toEqual({ ok: true, text: away.text.replace("true", "false") });
+  });
+
+  it("says when it is written another way, and the note is not put away", () => {
+    const { data, problems } = read(text.replace("---\n##", "archived: yes\n---\n##"));
+    expect(data.archived).toBeUndefined();
+    expect(problems).toMatchObject([{ line: 4, message: "archived: write true or false" }]);
+  });
+
+  it("leaves a property of that name that means something else alone", () => {
+    const dated = text.replace("---\n##", "archived: 2024-03-01\n---\n##");
+    expect(read(dated).problems).toEqual([]);
+    expect(setArchived(dated, true)).toMatchObject({ ok: false });
+  });
 });

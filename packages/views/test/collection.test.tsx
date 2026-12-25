@@ -183,6 +183,66 @@ describe("CollectionView", () => {
   });
 });
 
+describe("archived notes", () => {
+  const all = [...records, record("Old one", { number: 3, level: "hard", archived: true })];
+  const choose = (value: string) =>
+    fireEvent.change(screen.getByLabelText("Archived"), { target: { value } });
+
+  it("are out of sight, and of every count, until they are asked for", () => {
+    const onBrowse = vi.fn();
+    render(<View records={all} onBrowse={onBrowse} />);
+    expect(listed()).toEqual(["Two Sum", "Atoi", "Trie"]);
+    expect(within(screen.getByLabelText("Level")).queryByText(/Hard/)).toBeNull();
+    choose("with");
+    expect(listed()).toEqual(["Two Sum", "Old one", "Atoi", "Trie"]);
+    expect(screen.getAllByText("Archived", { selector: "p" })).toHaveLength(1);
+    expect(within(screen.getByLabelText("Level")).getByText("Hard (1)")).toBeInTheDocument();
+    choose("only");
+    expect(listed()).toEqual(["Old one"]);
+    expect(onBrowse).toHaveBeenLastCalledWith(expect.objectContaining({ archived: "only" }));
+    choose("");
+    expect(listed()).toEqual(["Two Sum", "Atoi", "Trie"]);
+  });
+
+  it("counts them within the other choices, and Show all takes every choice back", () => {
+    render(<View records={all} />);
+    choose("only");
+    fireEvent.change(screen.getByLabelText("Level"), { target: { value: "hard" } });
+    expect(within(screen.getByLabelText("Archived")).getByText("Only archived (1)")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    expect(listed()).toEqual(["Two Sum", "Atoi", "Trie"]);
+    fireEvent.change(screen.getByLabelText("Level"), { target: { value: "easy" } });
+    expect(within(screen.getByLabelText("Archived")).getByText("Only archived (0)")).toBeInTheDocument();
+  });
+
+  it("after the last one is taken out, the next is not all there is to see", () => {
+    const { rerender } = render(<View records={all} />);
+    choose("only");
+    rerender(<View records={records} />);
+    rerender(<View records={all} />);
+    expect(listed()).toEqual(["Two Sum", "Atoi", "Trie"]);
+  });
+
+  it("have no menu when there are none", () => {
+    render(<View browse={{ seen: "all", filters: {}, sort: "", archived: "only" }} />);
+    expect(screen.queryByLabelText("Archived")).toBeNull();
+    expect(listed()).toHaveLength(3);
+  });
+
+  it("can be asked for without anything else to choose, and from a page with nothing else", () => {
+    const { browse: _, ...plain } = config;
+    const { unmount } = render(<View records={all} config={plain} />);
+    expect(listed()).not.toContain("Old one");
+    choose("only");
+    expect(listed()).toEqual(["Old one"]);
+    unmount();
+    render(<View records={all.slice(-1)} />);
+    fireEvent.click(screen.getByRole("button", { name: "Show archived" }));
+    expect(listed()).toEqual(["Old one"]);
+    expect(document.body).not.toHaveFocus();
+  });
+});
+
 describe("the day to practise again", () => {
   const review = { field: "data.review", label: "Review" };
   const page = (data: Record<string, unknown>) => (
@@ -306,6 +366,44 @@ describe("the practice rating", () => {
     const band = screen.getByRole("complementary", { name: "At a glance" });
     expect(band).toHaveTextContent("Overflow");
     expect(band.compareDocumentPosition(screen.getByText("Text"))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+});
+
+describe("a page of words", () => {
+  const names = ["Why", "How", "Who", "Cost"];
+  const page = (data: Record<string, unknown>) =>
+    render(
+      <DetailPageRenderer
+        data={record("Ferry", data)}
+        config={{
+          header: { title: "data.title" },
+          main: [
+            { type: "markdown", field: "data.intro" },
+            ...names.map((title) => ({ type: "markdown" as const, title, field: `data.${title}` })),
+          ],
+          sidebar: [{ type: "list", title: "Questions", field: "data.questions" }],
+        }}
+        now={new Date()}
+        timeZone="UTC"
+      />,
+    );
+  const long = Object.fromEntries(names.map((n) => [n, "word ".repeat(100)]));
+
+  it("lists the headings of a long one beside it, and goes to the one pressed", () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    page({ intro: "First", ...long });
+    const outline = within(screen.getByRole("navigation", { name: "On this page" }));
+    expect(outline.getAllByRole("button").map((b) => b.textContent)).toEqual(names);
+    fireEvent.click(outline.getByRole("button", { name: "Who" }));
+    expect(screen.getByRole("heading", { name: "Who" })).toHaveFocus();
+    expect(scroll.mock.contexts).toEqual([screen.getByRole("heading", { name: "Who" })]);
+  });
+
+  it("has no list of headings, nor an empty column, when it is short", () => {
+    page({ ...Object.fromEntries(names.map((n) => [n, "A word."])) });
+    expect(screen.queryByRole("navigation")).toBeNull();
+    expect(screen.queryByRole("complementary")).toBeNull();
   });
 });
 

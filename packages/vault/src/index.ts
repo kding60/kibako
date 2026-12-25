@@ -12,11 +12,13 @@ export {
   type VaultSnapshot,
 } from "./library.ts";
 export {
+  ARCHIVED_PROPERTY,
   type EditResult,
   newNoteText,
   noteTypeOf,
   type ParseOptions,
   parseNote,
+  setArchived,
   setNoteType,
   setProperty,
   setTaskDone,

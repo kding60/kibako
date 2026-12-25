@@ -1,8 +1,8 @@
 // pnpm preview <type or note> …: the plugin's pages in a browser without a window, for looking at a change.
-//   pnpm preview recipe "cooking/Beef Pho.md" journal journal:Learned
+//   pnpm preview recipe "cooking/Beef Pho.md" sidebar journal journal:Learned
 // Takes each from the made-up vault, wide and narrow, light and dark, and prints where the pictures are.
-// Only collections, notes and the Journal, without "Linked from" and waiting suggestions, and tables and callouts only
-// roughly as Obsidian draws them. Home, the sidebar, the other pages and everything Obsidian draws itself need
+// Only collections, notes, the sidebar and the Journal, without "Linked from" and waiting suggestions, and tables and
+// callouts only roughly as Obsidian draws them. Home, the other pages and everything Obsidian draws itself need
 // `pnpm pictures`. Needs Google Chrome.
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,6 +20,7 @@ const REPO = join(HERE, "../../../..");
 const DEMO = join(REPO, "tooling/pictures/demo");
 const TYPES = join(REPO, "packages/vault/types");
 const WIDTHS = { wide: 1080, narrow: 390 };
+const SIDEBAR = { side: 260 };
 
 const wanted = process.argv.slice(2).filter((arg) => arg !== "--");
 if (wanted.length === 0) {
@@ -40,7 +41,7 @@ const vault: Vault = {
 // A mistake in the type or the note being worked on is the likeliest thing to go wrong: say it with its line.
 const types = new Map(readdirSync(TYPES).map((f) => [f.replace(/\.md$/, ""), join(TYPES, f)]));
 const wrong = wanted.flatMap((what) => {
-  if (/^journal(:|$)/.test(what)) return [];
+  if (/^(journal(:|$)|sidebar$)/.test(what)) return [];
   const id = types.has(what) ? what : noteTypeOf(notes.get(what) ?? "");
   const file = id && types.get(id);
   if (!file) return [`"${what}" is not a type, nor the path of a note in ${DEMO} that has one`];
@@ -82,7 +83,7 @@ const [css] = await Promise.all([
 writeFileSync(join(out, "page.css"), css);
 writeFileSync(
   join(out, "index.html"),
-  '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="page.css"><style>body{margin:0}#pane{display:grid;min-height:100vh}.kibako-card,.kibako-row{content-visibility:visible!important}.callout{padding:12px;border-radius:4px;background:color-mix(in srgb,currentColor 6%,transparent)}.callout-title{font-weight:600}.kibako .prose-note :is(td,th){padding:4px 8px;border:1px solid var(--table-border-color,currentColor)}</style><body><div id="pane" class="kibako-pane"></div><script src="page.js"></script>',
+  '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="page.css"><style>body{margin:0}.theme-dark{color-scheme:dark}#pane{display:grid;min-height:100vh}.kibako-card,.kibako-row{content-visibility:visible!important}.callout{padding:12px;border-radius:4px;background:color-mix(in srgb,currentColor 6%,transparent)}.callout-title{font-weight:600}.kibako .prose-note :is(td,th){padding:4px 8px;border:1px solid var(--table-border-color,currentColor)}</style><body><div id="pane" class="kibako-pane"></div><script src="page.js"></script>',
 );
 
 const browser = await chromium.launch({ channel: "chrome" });
@@ -104,7 +105,7 @@ async function take(what: string, look: { size: string; width: number; theme: "l
   await page.goto(pathToFileURL(join(out, "index.html")).href);
   await page.evaluate((name) => document.body.classList.add(`theme-${name}`), look.theme);
   await page.evaluate(([v, w]) => window.draw(v, w), [vault, what] as const);
-  await page.locator("h1").first().waitFor({ timeout: 5000 });
+  await page.locator("h1, h2").first().waitFor({ timeout: 5000 });
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   const wider = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   if (wider > 0) errors.push(`${wider}px wider than the pane`);
@@ -116,7 +117,7 @@ async function take(what: string, look: { size: string; width: number; theme: "l
 
 try {
   for (const what of wanted) {
-    const looks = Object.entries(WIDTHS).flatMap(([size, width]) =>
+    const looks = Object.entries(what === "sidebar" ? SIDEBAR : WIDTHS).flatMap(([size, width]) =>
       (["light", "dark"] as const).map((theme) => ({ size, width, theme })),
     );
     const taken = await Promise.all(looks.map((look) => take(what, look)));

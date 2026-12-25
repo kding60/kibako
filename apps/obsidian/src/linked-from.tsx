@@ -38,7 +38,7 @@ export function LinkedFrom({
                 {words ? <span className="line-clamp-2 text-muted-foreground text-sm">{words}</span> : null}
               </span>
               <span className="hidden w-20 shrink-0 truncate text-right text-muted-foreground text-xs sm:block">
-                {note?.type.name ?? "Other notes"}
+                {note?.type.name ?? host.store.listNameOf(file)}
               </span>
             </a>
           </li>

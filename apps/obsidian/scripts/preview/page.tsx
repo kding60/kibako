@@ -7,11 +7,15 @@ import {
   parseTypeFile,
   partsOf,
   typeIdAt,
+  type VaultType,
 } from "@core/vault";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { UNARRANGED } from "../../src/arrangement.ts";
+import { byCategory } from "../../src/categories.ts";
 import { commonHeadings, dayName, type Entry, entriesOf } from "../../src/daily-notes.ts";
 import { Journal } from "../../src/journal.tsx";
+import { Sidebar } from "../../src/sidebar-view.tsx";
 import type { Day, LoadedNote } from "../../src/store.ts";
 import { Collection, type Host, NotePage, noteHref, Root } from "../../src/ui.tsx";
 
@@ -24,7 +28,7 @@ export interface Vault {
 
 declare global {
   interface Window {
-    /** `what`: a type ("recipe"), a note's path, "journal" or "journal:" and a heading. */
+    /** `what`: a type ("recipe"), a note's path, "sidebar", "journal" or "journal:" and a heading. */
     draw: (vault: Vault, what: string) => Promise<void>;
   }
 }
@@ -54,6 +58,38 @@ async function drawJournal(host: Host, vault: Vault, chosen: string | null): Pro
   );
 }
 
+/** The sidebar over the made-up vault; what is moved or closed stays so until the page goes. */
+function SidebarPreview({ host, vault, types }: { host: Host; vault: Vault; types: VaultType[] }) {
+  const [sidebar, arrangeSidebar] = useState(UNARRANGED);
+  const files = vault.texts
+    .filter(([path]) => !path.startsWith("_"))
+    .map(([path, text]) => ({ path, basename: path.replace(/^.*\/|\.md$/g, ""), id: noteTypeOf(text) }));
+  const collections = [...types]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((type) => ({ type, files: files.filter((f) => f.id === type.id), archived: [] }));
+  const others = files.filter(
+    (f) => !types.some((t) => t.id === f.id) && dayName(f.path, "journal") === null,
+  );
+  const store = {
+    ...host.store,
+    days: () => files.filter((f) => dayName(f.path, "journal")),
+    listing: () => byCategory(collections, others),
+  };
+  const shown = { ...host, store, sidebar, arrangeSidebar, current: "type:idea" } as unknown as Host;
+  return (
+    <div
+      className="workspace-leaf-content"
+      data-type="kibako-sidebar"
+      // Obsidian's own surface, which the sidebar stands on.
+      style={{ background: "var(--kibako-rail-surface)" }}
+    >
+      <Root host={shown} path="">
+        <Sidebar host={shown} />
+      </Root>
+    </div>
+  );
+}
+
 window.draw = async (vault, what) => {
   const types = vault.texts.flatMap(([path, text]) => {
     const id = typeIdAt(path);
@@ -77,7 +113,7 @@ window.draw = async (vault, what) => {
   const own = types.find((t) => t.id === what);
   const note = notes.find((n) => n.record.id === what);
   const [page, chosen = null] = what.split(":");
-  if (!own && !note && page !== "journal")
+  if (!own && !note && page !== "journal" && page !== "sidebar")
     throw new Error(`"${what}" is not a type, nor the path of a note that has one`);
 
   const nothing = () => {};
@@ -90,7 +126,9 @@ window.draw = async (vault, what) => {
     matchTheme: false,
   } as unknown as Host;
   const journal = page === "journal" ? await drawJournal(host, vault, chosen) : null;
-  createRoot(document.getElementById("pane") as HTMLElement).render(
+  const root = createRoot(document.getElementById("pane") as HTMLElement);
+  if (page === "sidebar") return root.render(<SidebarPreview host={host} vault={vault} types={types} />);
+  root.render(
     <Root host={host} path={what}>
       {own ? (
         <Collection

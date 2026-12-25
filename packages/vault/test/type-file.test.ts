@@ -93,6 +93,16 @@ sections:
   });
 });
 
+it("a type may have had a checkbox for archived notes before every type did", () => {
+  const type = typeOf(
+    "thing",
+    typeFile(
+      "name: T\nfolder: t\nfields:\n  archived: checkbox\n  star: checkbox\ncollection:\n  filter: [archived, star]",
+    ),
+  );
+  expect(type.view.collection.browse?.filters.map((f) => f.field)).toEqual(["data.star"]);
+});
+
 describe("problems name the line and what to do", () => {
   it.each([
     [
@@ -118,6 +128,11 @@ describe("problems name the line and what to do", () => {
       '7: fields.constructor: "constructor" is reserved',
     ],
     [
+      "what every note has",
+      "name: T\nfolder: t\nfields:\n  archived: date",
+      '7: fields.archived: "archived" is reserved',
+    ],
+    [
       "icon with a capital",
       "name: T\nfolder: t\nfields:\n  a: { type: number, icon: Map Pin }",
       "Icon names are lowercase",
@@ -134,7 +149,7 @@ describe("problems name the line and what to do", () => {
 });
 
 describe("the other starter types", () => {
-  it.each(["article", "shelf", "stock", "memory", "problem", "pattern", "topic"])(
+  it.each(["article", "shelf", "idea", "stock", "memory", "problem", "pattern", "topic"])(
     "%s is a usable type",
     (id) => {
       expect(typeOf(id).view.collection.cards?.body?.some((e) => e.type === "excerpt")).toBe(true);

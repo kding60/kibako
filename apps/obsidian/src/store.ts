@@ -1,5 +1,6 @@
 // The vault as Kibako records: types from `_types/`, notes parsed when shown and kept until they change.
 import {
+  ARCHIVED_PROPERTY,
   applyChange,
   canDelete,
   type EditResult,
@@ -15,6 +16,7 @@ import {
   partsOf,
   SUGGESTIONS_FOLDER,
   type Suggestion,
+  setArchived,
   setNoteType,
   setProperty,
   setTaskDone,
@@ -27,6 +29,7 @@ import {
 } from "@core/vault";
 import type { ViewRecord } from "@core/views";
 import { type App, moment, TFile } from "obsidian";
+import { byCategory, type Category, categoryOf } from "./categories.ts";
 import { commonHeadings, DAY_FORMAT, type DailyNotes, dayName, sameHeading } from "./daily-notes.ts";
 import { isLeftOut } from "./other-notes.ts";
 
@@ -51,6 +54,8 @@ export interface WaitingSuggestion extends Suggestion {
 export interface TypeCollection {
   type: VaultType;
   files: TFile[];
+  /** Those the person has put away: only the collection itself lists them, when asked to. */
+  archived: TFile[];
 }
 
 /** A daily note. */
@@ -58,6 +63,15 @@ export interface Day {
   file: TFile;
   /** YYYY-MM-DD */
   date: string;
+}
+
+/** Everything Kibako lists: each note is in one of these, once. */
+export interface Listing {
+  /** The collections in no category. */
+  alone: TypeCollection[];
+  categories: Category<TypeCollection, TFile>[];
+  /** The notes in no collection and in no category's folder, without the days of the journal. */
+  others: TFile[];
 }
 
 /** A note that links to another, and what it says there. */
@@ -77,7 +91,7 @@ export class Store {
   broken = new Map<string, Problem[]>();
   /** Oldest first. */
   suggestions: WaitingSuggestion[] = [];
-  /** Folders the person keeps out of Other notes. */
+  /** Folders whose ordinary notes the person keeps out of Kibako. */
   hiddenFolders: string[] = [];
   private cache = new Map<string, { mtime: number; note: LoadedNote }>();
   private lines = new Map<string, { mtime: number; line: string }>();
@@ -149,6 +163,16 @@ export class Store {
     return typeof id === "string" ? id : null;
   }
 
+  /** Whether the person has put this note away, from Obsidian's own index (no file read). */
+  isArchived(file: TFile): boolean {
+    return this.app.metadataCache.getFileCache(file)?.frontmatter?.[ARCHIVED_PROPERTY] === true;
+  }
+
+  /** A to Z: the one order, since the first type kept in a folder says what the folder is. */
+  typesByName(): VaultType[] {
+    return [...this.types.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }
+
   /** Every type with its notes, A to Z, from Obsidian's own index (no file read). */
   collections(): TypeCollection[] {
     const byType = new Map([...this.types.keys()].map((id): [string, TFile[]] => [id, []]));
@@ -156,9 +180,14 @@ export class Store {
       if (file.path.startsWith("_")) continue;
       byType.get(this.typeIdOf(file) ?? "")?.push(file);
     }
-    return [...this.types.values()]
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .map((type) => ({ type, files: byType.get(type.id) ?? [] }));
+    return this.typesByName().map((type) => {
+      const all = byType.get(type.id) ?? [];
+      return {
+        type,
+        files: all.filter((f) => !this.isArchived(f)),
+        archived: all.filter((f) => this.isArchived(f)),
+      };
+    });
   }
 
   /** Every note that is in no collection, except templates and the folders the person hides. */
@@ -258,7 +287,17 @@ export class Store {
     return found && found.position.start.line + 1;
   }
 
-  isOther(file: TFile): boolean {
+  listing(): Listing {
+    return byCategory(this.collections(), this.otherNotes());
+  }
+
+  /** Where this ordinary note is listed, said beside notes from other lists. */
+  listNameOf(file: TFile): string {
+    if (this.dateOf(file) !== null) return "Journal";
+    return categoryOf(file.path, this.typesByName()) ?? "Other notes";
+  }
+
+  isOrdinary(file: TFile): boolean {
     return (
       file.extension === "md" && !file.path.startsWith("_") && !this.types.has(this.typeIdOf(file) ?? "")
     );
@@ -341,6 +380,10 @@ export class Store {
   /** Name the note's type in its properties; its words stay as they are. */
   turnInto(file: TFile, type: VaultType): Promise<EditResult> {
     return this.edit(file.path, (text) => setNoteType(text, type.id));
+  }
+
+  setArchived(path: string, archived: boolean): Promise<EditResult> {
+    return this.edit(path, (text) => setArchived(text, archived));
   }
 
   typeAt(path: string): VaultType | null {

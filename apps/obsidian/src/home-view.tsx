@@ -2,6 +2,7 @@ import { collectHighlights, type Highlight } from "@core/vault/view";
 import type { ViewRecord } from "@core/views";
 import type { TFile } from "obsidian";
 import type { ReactNode } from "react";
+import { arranged } from "./arrangement.ts";
 import { Home, type Recent } from "./home.tsx";
 import { KIBAKO_ICON } from "./icon.tsx";
 import { ReactView } from "./react-view.tsx";
@@ -12,22 +13,22 @@ export const HOME_VIEW = "kibako-home";
 const COMING_UP = 6;
 const RECENT = 8;
 
-/** What is coming up in these collections, and what changed last in them and in `others`. */
+/** What is coming up in these collections, and what changed last in them and in `notes`. */
 export async function lately(
   store: Store,
   collections: readonly TypeCollection[],
-  others: readonly TFile[] = [],
+  notes: readonly TFile[],
 ): Promise<{ highlights: Highlight<ViewRecord>[]; recent: Recent[] }> {
   const [sources, recent] = await Promise.all([
     Promise.all(
       collections.map(async ({ type, files }) => {
         const rules = type.view.collection.highlights?.rules;
-        const notes = rules ? await store.readAll(files) : [];
-        return { rules, records: notes.map((n) => n.record) };
+        const read = rules ? await store.readAll(files) : [];
+        return { rules, records: read.map((n) => n.record) };
       }),
     ),
     Promise.all(
-      [...collections.flatMap((c) => c.files), ...others]
+      [...collections.flatMap((c) => c.files), ...notes]
         .sort((a, b) => b.stat.mtime - a.stat.mtime)
         .slice(0, RECENT)
         .map(async (file) => ({ file, note: (await store.readAll([file]))[0] ?? null })),
@@ -62,8 +63,7 @@ export class HomeView extends ReactView {
     return (
       <Home
         host={host}
-        collections={collections}
-        others={store.otherNotes().length}
+        listing={arranged(store.listing(), host.sidebar)}
         days={store.days().length}
         highlights={highlights}
         recent={recent}

@@ -19,7 +19,7 @@ This builds and copies three things, and prints each one:
 | --- | --- |
 | `.obsidian/plugins/kibako` | The plugin |
 | `.claude/skills/kibako` | Instructions for AI assistants, the checker, and a server for desktop apps |
-| `_types/` | Starter types (recipe, person, article, shelf, stock, memory, and problem, pattern and topic for studying). A type that is already there is never overwritten |
+| `_types/` | Starter types (recipe, person, article, shelf, idea, stock, memory, and problem, pattern and topic for studying). A type that is already there is never overwritten |
 
 Then turn on Kibako in Settings → Community plugins. Run the same command again to update. Needs Obsidian 1.10.2 or later.
 
@@ -36,6 +36,10 @@ The left sidebar has a **Kibako | Folders** switch at the top. Kibako has New no
 
 Collections that belong together can share a category: put `category: Study` in each of their type files, and the sidebar lists them under **Study** instead of under Collections. The heading opens a page with those collections, what is coming up in them and what changed last. Only the listing changes; the notes stay in their folders.
 
+The arrow beside a heading closes that part of the sidebar and opens it again. Drag a collection, **Notes** or a folder to another place under its heading, or a heading to move all of it; on a phone, hold it for a moment first. With the keyboard, Alt (Option on a Mac) and the up or down arrow move the one you are on. Home has the headings and the collections in the same order, and so does the category’s page. A new type first stands where it would by name. Moving a collection to another heading is done with `category` in its type file.
+
+A note without a type can be in a category too, such as a cheat sheet that is neither a problem nor a topic: keep it in the folder that holds the category’s collections, here `study/`, or anywhere below it. This works while every type kept in that folder has the same category. The sidebar has **Notes** for these under the collections, and the category’s page lists them.
+
 Home and the sidebar are built from your types, so a new file in `_types/` appears there by itself. The first sentence of a type file says what the collection is for, on its category's page and while the collection is still empty.
 
 The path in the bar above a note or a collection stays in Kibako too: in `study / problems`, **problems** opens Problems and **study** opens the Study page. A folder Kibako has no page for is shown in Obsidian's file list, and so is every folder while the sidebar is on Folders.
@@ -48,6 +52,8 @@ A collection opens as cards, as a list where the names matter most, or as a tabl
 </picture>
 
 A type can put a line above its cards: menus to show only some of the notes, and one for the order. A menu says what you chose in it, and **Show all** clears them. Before those, a type can have a button for each kind of note, as the Shelf does: one press shows only that kind, and **All** shows the rest again. In the order of something with set options, such as a status, cards stand under a heading for each. What you choose stays until you close Obsidian.
+
+**Archive** puts a note away without deleting or moving it: it leaves its collection, the counts, Home and "Pick one at random". It is the box at the top of a note's page, and in the menu Obsidian has for a file. Once a collection has archived notes, a menu above it says **Archived**: **Show archived** puts them among the others, each marked, and **Only archived** shows just those. **Unarchive** on the note's page takes it out again. It is one property, `archived: true`, that works in every type. Links to the note, and searching for it in Obsidian, work as before, and Obsidian's own Table lists it like any other. An assistant on the server can only suggest archiving a note, and search still finds archived ones for it, marked as such.
 
 A type with a bookmark, such as "bookmarked" for recipes or "important" for things to learn, has it on every card and row and at the top of the page. Click it to set it. On upright covers one that is not set shows when you point at the card.
 
@@ -67,7 +73,7 @@ Kibako reads the folder and the date format from Daily notes' settings and chang
 
 ### Other notes
 
-The rest of your ordinary notes, the ones without a `kibako` property, have their own heading in the sidebar, **Other notes**, with your folders and loose notes under it. The heading opens a page of all of them, by folder, with their first line and when they changed; a folder opens a page of its own. A note opens in the editor as always, and they appear in Home's "Recently changed". Your templates folder is left out, and so is any folder you name under "Folders to hide" in Kibako's settings.
+The rest of your ordinary notes, the ones without a `kibako` property, have their own heading in the sidebar, **Other notes**, with your folders and loose notes under it, except those in a category’s folder, which are listed with the category. The heading opens a page of all of them, by folder, with their first line and when they changed; a folder opens a page of its own. A note opens in the editor as always, and they appear in Home's "Recently changed". Your templates folder is left out, and so is any folder you name under "Folders to hide" in Kibako's settings.
 
 **Turn into…** makes one a recipe, a person or any other type. It is on the note's row, in the note's menu and in the command palette. It adds the `kibako` property and changes nothing else, and the note stays in its folder. If its headings don't fit the type, the note's page says which lines to fix. To undo it, delete the property.
 
@@ -91,6 +97,8 @@ servings: 2
 ```
 
 Kibako notes open as pages; the pencil switches to markdown. Ticking a task or a bookmark, or setting a practice rating or a review day, changes that one line of the file. Everything else is edited as markdown. Ticking ingredients and cooking steps is only for the moment and is not saved.
+
+A long note with several headings lists them beside it, under **On this page**, when the pane is wide enough. Press one to go there; the one you are reading is marked.
 
 **Linked from**, at the bottom of a page, lists the notes that link to it, ordinary ones included, with the words around each link. A `[[Priya Raman]]` in a recipe or a journal entry is enough; there is nothing to write on Priya's own note. Notes in your templates folder and in the folders you hide are left out.
 
@@ -123,7 +131,7 @@ It lists every line it could not read, dates that don't exist and photos that ar
 
 **Phone and web apps** (claude.ai, ChatGPT) need a server they can reach. It reads and writes the vault's private GitHub repo; see [Hosting the server](#hosting-the-server).
 
-Through either server an assistant sees only notes that have a type and are saved as UTF-8. It is told your ticked `always_know` memories at the start of each conversation. New notes and additions are saved at once. Changes and deletions wait for you. It can never set `always_know`.
+Through either server an assistant sees only notes that have a type and are saved as UTF-8. It is told your ticked `always_know` memories, except archived ones, at the start of each conversation. New notes and additions are saved at once. Changes and deletions wait for you. It can never set `always_know`.
 
 ## Suggestions
 

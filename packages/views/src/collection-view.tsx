@@ -5,13 +5,25 @@ import {
   currentBrowse,
   emptyFields,
   firstBrowse,
+  inView,
+  isArchived,
   isNarrowed,
   narrow,
   withoutEmpty,
 } from "@core/vault/view";
-import { type FocusEvent, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { BrowseBar } from "./browse-bar.tsx";
+import {
+  type FocusEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { ArchivedMenu, BrowseBar } from "./browse-bar.tsx";
 import { CardsView } from "./cards-view.tsx";
+import { buttonClass } from "./chrome/button.ts";
 import { EmptyState } from "./chrome/empty-state.tsx";
 import { SectionedCardsView } from "./sectioned-cards-view.tsx";
 import { TableView } from "./table-view.tsx";
@@ -25,18 +37,38 @@ export interface CollectionViewProps extends CollectionProps<CollectionSpec> {
   onBrowse: (state: BrowseState) => void;
   /** Opens one of these by chance. */
   onPick?: (records: readonly ViewRecord[]) => void;
+  /** One of several on the page. */
+  part?: boolean;
 }
+
+/** Without a `browse` in the type there is only what was put away to choose. */
+const PLAIN: BrowseState = { seen: "all", filters: {}, sort: "" };
 
 /** A type's whole collection: what stands above it to find a note with, then its cards, its index or its table. */
 export function CollectionView({
   browse,
   onBrowse,
   onPick,
+  part = false,
   config,
-  records,
+  records: all,
   ...shared
 }: CollectionViewProps) {
   const [chosen, setChosen] = useState(browse);
+  const box = useRef<HTMLDivElement>(null);
+  const keep = (next: BrowseState) => {
+    setChosen(next);
+    onBrowse(next);
+  };
+  const archived = useMemo(() => all.filter(isArchived).length, [all]);
+  const show = archived > 0 ? chosen?.archived : undefined;
+  // The last one was taken out: the next to be archived must not be all there is to see.
+  const over = archived === 0 && chosen?.archived === "only" ? chosen : undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `keep` is made anew each time
+  useEffect(() => {
+    if (over) keep({ ...over, archived: undefined });
+  }, [over]);
+  const records = useMemo(() => inView(all, show), [all, show]);
   const { cards, sections, table, browse: spec } = useFilled(config, records);
   const { cover } = cards;
   const pictured = useMemo(
@@ -54,18 +86,57 @@ export function CollectionView({
   );
   const said = [...filled, ...(by ? [by.field] : [])].join("\n");
   const plain = useMemo(() => withoutSaid(drawn, said === "" ? [] : said.split("\n")), [drawn, said]);
+  const putAway = part ? (
+    <p className="text-muted-foreground text-sm">Only archived notes here.</p>
+  ) : (
+    <EmptyState
+      title={archived === 1 ? "The only note here is archived" : `All ${archived} notes here are archived`}
+      illustration="search"
+      action={
+        <button
+          type="button"
+          className={buttonClass.outline}
+          onClick={() => {
+            keep({ ...(chosen ?? (spec ? firstBrowse(spec) : PLAIN)), archived: "with" });
+            // This button is about to go.
+            box.current?.focus();
+          }}
+        >
+          Show archived
+        </button>
+      }
+    >
+      Archiving only puts a note out of sight.
+    </EmptyState>
+  );
   if (!spec || !state)
-    return table ? (
-      <TableView
-        {...shared}
-        groups={[{ heading: null, records: [...records] }]}
-        config={cards}
-        table={table}
-      />
-    ) : sections ? (
-      <SectionedCardsView {...shared} records={records} config={cards} sections={sections} />
-    ) : (
-      <CardsView {...shared} records={records} config={drawn} />
+    return (
+      <Shown box={box} archived={show}>
+        {archived > 0 ? (
+          <div className="mb-6 -ml-2 flex text-sm">
+            <ArchivedMenu
+              all={archived}
+              left={archived}
+              value={show}
+              onChange={(next) => keep({ ...(chosen ?? PLAIN), ...next })}
+            />
+          </div>
+        ) : null}
+        {records.length === 0 && archived > 0 ? (
+          putAway
+        ) : table ? (
+          <TableView
+            {...shared}
+            groups={[{ heading: null, records: [...records] }]}
+            config={cards}
+            table={table}
+          />
+        ) : sections ? (
+          <SectionedCardsView {...shared} records={records} config={cards} sections={sections} />
+        ) : (
+          <CardsView {...shared} records={records} config={drawn} />
+        )}
+      </Shown>
     );
   const left = narrow(records, spec, state);
   const groups = arrange(left, spec, state);
@@ -74,22 +145,26 @@ export function CollectionView({
     // An order no note has a value for is only set aside: narrowing keeps it for when one does.
     const { sort, reverse } = chosen ?? firstBrowse(config.browse ?? spec);
     const same = next.sort === state.sort && (next.reverse ?? false) === (state.reverse ?? false);
-    const kept = same ? { ...next, sort, ...(reverse ? { reverse } : {}) } : next;
-    setChosen(kept);
-    onBrowse(kept);
+    keep(same ? { ...next, sort, ...(reverse ? { reverse } : {}) } : next);
   };
   return (
-    <div>
+    <Shown box={box} archived={show}>
       <BrowseBar
         spec={spec}
         state={state}
         records={records}
+        archived={{
+          all: archived,
+          left: narrow(archived > 0 ? inView(all, "only") : [], spec, state).length,
+        }}
         shown={left.length}
         onChange={choose}
         turns={table !== undefined}
         onPick={onPick && (() => onPick(left))}
       />
-      {left.length === 0 ? (
+      {records.length === 0 && archived > 0 ? (
+        putAway
+      ) : left.length === 0 ? (
         <EmptyState title="No notes match" illustration="search">
           Change what is chosen above to see more.
         </EmptyState>
@@ -131,6 +206,23 @@ export function CollectionView({
           )}
         </KeepsFocus>
       )}
+    </Shown>
+  );
+}
+
+/** With only what was put away in it, no note has to say that it was. */
+function Shown({
+  box,
+  archived,
+  children,
+}: {
+  box: RefObject<HTMLDivElement | null>;
+  archived: BrowseState["archived"];
+  children: ReactNode;
+}) {
+  return (
+    <div ref={box} tabIndex={-1} data-archived={archived} className="group/shown outline-none">
+      {children}
     </div>
   );
 }

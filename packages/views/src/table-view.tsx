@@ -1,8 +1,9 @@
 import type { Arranged, BrowseState, CardSpec, FieldDisplay, Figure, TableSpec } from "@core/vault/view";
-import { getField, placeInRange } from "@core/vault/view";
+import { getField, isArchived, placeInRange } from "@core/vault/view";
 import { cn } from "cn";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import { type CSSProperties, memo } from "react";
+import { ArchivedMark } from "./archived-mark.tsx";
 import { ElementList, ElementRenderer } from "./elements.tsx";
 import { None, RangeLine } from "./figure.tsx";
 import type { CollectionProps, ViewRecord } from "./types.ts";
@@ -166,7 +167,7 @@ const Row = memo(function Row({
   date?: FieldDisplay;
 }) {
   const day = date && valueText(record.data, date);
-  const signal = config.body.find((el) => el.type === "signal");
+  const signal = isArchived(record) ? undefined : config.body.find((el) => el.type === "signal");
   const title = scalarText(getField(record.data, config.header.title)) ?? record.title ?? "Untitled";
   const subtitle = subtitleText(record.data, config.header.subtitle);
   return (
@@ -196,6 +197,7 @@ const Row = memo(function Row({
         </div>
 
         {subtitle ? <p className="text-muted-foreground text-sm first-letter:uppercase">{subtitle}</p> : null}
+        <ArchivedMark record={record} />
         {day ? (
           <p className="text-muted-foreground text-xs">
             {date.label} {day}

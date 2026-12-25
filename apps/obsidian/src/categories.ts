@@ -1,13 +1,21 @@
-// How the collections are gathered under the categories their types name. No Obsidian here.
+// How the collections, and the notes that are in none, are gathered under the categories the types name.
+// No Obsidian here.
 
-interface Listed {
-  type: { category: string | null };
+interface Placed {
+  folder: string;
+  category: string | null;
 }
 
-export interface Category<T> {
+interface Listed {
+  type: Placed;
+}
+
+export interface Category<T, N> {
   /** As the first of its types writes it. */
   name: string;
   collections: T[];
+  /** The notes in its folders that are in no collection. */
+  notes: N[];
 }
 
 /** "Study" and "study" are one category. */
@@ -17,7 +25,7 @@ export const isCategory = (name: string, other: string | null): boolean =>
 const sameFolder = (path: string) => path.replace(/^\/+|\/+$/g, "").toLowerCase();
 
 /** What Kibako shows for a folder: the type kept in it, or the one category that all the types below it are in. */
-export function placeOf<T extends { folder: string; category: string | null }>(
+export function placeOf<T extends Placed>(
   folder: string,
   types: readonly T[],
 ): { type: T } | { category: string } | null {
@@ -30,12 +38,32 @@ export function placeOf<T extends { folder: string; category: string | null }>(
   return rest.every((t) => isCategory(category, t.category)) ? { category } : null;
 }
 
-/** The collections in no category, then the categories A to Z; each keeps the order it is given. */
-export function byCategory<T extends Listed>(
+/**
+ * The category a note is kept in: that of the nearest folder above it with a type's folder right in it, or
+ * that is one. Further up, a folder such as "areas" can hold much that has nothing to do with the category.
+ */
+export function categoryOf(path: string, types: readonly Placed[]): string | null {
+  const holders = new Set(types.map((t) => sameFolder(t.folder).replace(/\/?[^/]*$/, "")));
+  for (let end = path.lastIndexOf("/"); end > 0; end = path.lastIndexOf("/", end - 1)) {
+    const folder = path.slice(0, end);
+    const place = placeOf(folder, types);
+    if (!place) continue;
+    if ("type" in place) return place.type.category;
+    if (holders.has(sameFolder(folder))) return place.category;
+  }
+  return null;
+}
+
+/**
+ * The collections in no category, then the categories A to Z, each with the `notes` kept in its folders, and
+ * the notes that are in none. All keep the order they are given.
+ */
+export function byCategory<T extends Listed, N extends { path: string }>(
   collections: readonly T[],
-): { alone: T[]; categories: Category<T>[] } {
+  notes: readonly N[],
+): { alone: T[]; categories: Category<T, N>[]; others: N[] } {
   const alone: T[] = [];
-  const categories: Category<T>[] = [];
+  const categories: Category<T, N>[] = [];
   for (const collection of collections) {
     const { category } = collection.type;
     if (category === null) {
@@ -44,7 +72,22 @@ export function byCategory<T extends Listed>(
     }
     const known = categories.find((c) => isCategory(c.name, category));
     if (known) known.collections.push(collection);
-    else categories.push({ name: category, collections: [collection] });
+    else categories.push({ name: category, collections: [collection], notes: [] });
   }
-  return { alone, categories: categories.sort((a, b) => a.name.localeCompare(b.name)) };
+  const others: N[] = [];
+  const types = collections.map((c) => c.type);
+  // Worked out once for each folder: a vault has far fewer of them than notes.
+  const ofFolder = new Map<string, Category<T, N> | undefined>();
+  for (const note of notes) {
+    const folder = note.path.slice(0, note.path.lastIndexOf("/") + 1);
+    if (!ofFolder.has(folder)) {
+      const name = categoryOf(note.path, types);
+      ofFolder.set(
+        folder,
+        categories.find((c) => isCategory(c.name, name)),
+      );
+    }
+    (ofFolder.get(folder)?.notes ?? others).push(note);
+  }
+  return { alone, categories: categories.sort((a, b) => a.name.localeCompare(b.name)), others };
 }

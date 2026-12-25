@@ -16,6 +16,7 @@ import {
 } from "./suggestions.ts";
 import { firstParagraph, type Problem, splice } from "./text.ts";
 import { parseTypeFile, typeIdAt, type VaultType } from "./type-file.ts";
+import { isArchived } from "./view/index.ts";
 
 export interface VaultSnapshot {
   /** Markdown files outside hidden folders, by vault path. */
@@ -48,6 +49,8 @@ export interface NoteSummary {
   title: string;
   /** The first line that matched, when the match was not in the title. */
   line?: string;
+  /** The person has put it away. */
+  archived?: true;
 }
 
 export type Saved =
@@ -124,14 +127,14 @@ export class VaultLibrary {
     return { notes, types, guides, entries, parse };
   }
 
-  async types(): Promise<{ id: string; name: string; notes: number; about: string }[]> {
+  async types(): Promise<{ id: string; name: string; notes: number; archived: number; about: string }[]> {
     const { types, guides, entries } = await this.load();
-    return [...types.values()].map((t) => ({
-      id: t.id,
-      name: t.name,
-      notes: entries.filter((e) => e.type === t).length,
-      about: firstParagraph(guides.get(t.id) ?? ""),
-    }));
+    return [...types.values()].map((t) => {
+      const all = entries.filter((e) => e.type === t);
+      const archived = all.filter((e) => isArchived(e.note)).length;
+      const about = firstParagraph(guides.get(t.id) ?? "");
+      return { id: t.id, name: t.name, notes: all.length - archived, archived, about };
+    });
   }
 
   /** The type file itself: it already says when to save one, how to write it and which fields it has. */
@@ -156,15 +159,31 @@ export class VaultLibrary {
         ? undefined
         : e.text.split(/\r?\n/).find((l) => words.some((w) => fold(l).includes(w) && !title.includes(w)));
       return [
-        { inTitle, path: e.path, type: e.type.id, title: e.note.title, line: line?.trim().slice(0, 200) },
+        {
+          inTitle,
+          archived: isArchived(e.note),
+          path: e.path,
+          type: e.type.id,
+          title: e.note.title,
+          line: line?.trim().slice(0, 200),
+        },
       ];
     });
-    found.sort((a, b) => Number(b.inTitle) - Number(a.inTitle) || a.title.localeCompare(b.title));
+    found.sort(
+      (a, b) =>
+        Number(a.archived) - Number(b.archived) ||
+        Number(b.inTitle) - Number(a.inTitle) ||
+        a.title.localeCompare(b.title),
+    );
     return {
       total: found.length,
-      notes: found
-        .slice(0, limit)
-        .map(({ path, type, title, line }) => ({ path, type, title, ...(line ? { line } : {}) })),
+      notes: found.slice(0, limit).map(({ path, type, title, line, archived }) => ({
+        path,
+        type,
+        title,
+        ...(line ? { line } : {}),
+        ...(archived ? { archived } : {}),
+      })),
     };
   }
 
@@ -182,7 +201,7 @@ export class VaultLibrary {
   async pinned(): Promise<PinnedNote[]> {
     const { entries } = await this.load();
     return entries
-      .filter((e) => e.type.fields.some((f) => f.pin && e.note.data[f.key] === true))
+      .filter((e) => !isArchived(e.note) && e.type.fields.some((f) => f.pin && e.note.data[f.key] === true))
       .slice(0, MAX_PINNED)
       .map((e) => {
         const text = e.type.sections.find((s) => s.type === "text" && typeof e.note.data[s.key] === "string");
@@ -221,7 +240,9 @@ export class VaultLibrary {
     const same = entries.find((e) => e.type === type && fold(e.note.title) === fold(note.title));
     if (same && !input.allowDuplicate)
       return no(
-        `"${same.path}" has the same title. Change that note instead, or pass allow_duplicate if this really is another one.`,
+        isArchived(same.note)
+          ? `"${same.path}" has the same title, but the user has archived it. Ask whether to add to that one, or pass allow_duplicate for a new one.`
+          : `"${same.path}" has the same title. Change that note instead, or pass allow_duplicate if this really is another one.`,
       );
     return this.store(
       { path, text, previous: null, message: `Add ${path} (${input.from})` },

@@ -298,6 +298,9 @@
     overflow-x: auto;
     overflow-wrap: normal;
   }
+  .prose-note pre {
+    overflow-x: auto;
+  }
   .prose-note > * + * {
     margin-top: 0.625em;
   }
@@ -322,6 +325,10 @@
     text-decoration: underline;
     text-decoration-thickness: 1px;
     text-underline-offset: 0.2em;
+  }
+  /* A rule at the end of a section: the next heading already sets it apart. */
+  .prose-note > hr:last-child {
+    display: none;
   }
   .prose-note strong {
     font-weight: 600;

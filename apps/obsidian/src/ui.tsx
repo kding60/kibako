@@ -1,6 +1,6 @@
 // What a pane or a Bases view draws: the shared Kibako views around notes from the vault.
 import { firstWords, type Problem, type VaultType } from "@core/vault";
-import type { BrowseState } from "@core/vault/view";
+import { type BrowseState, isArchived } from "@core/vault/view";
 import {
   buttonClass,
   CollectionView,
@@ -9,6 +9,7 @@ import {
   ElementList,
   EmptyState,
   PageHeader,
+  pageColumns,
   RecordMark,
   type ViewActions,
   type ViewHost,
@@ -18,7 +19,9 @@ import {
 import { cn } from "cn";
 import { type App, Keymap, Notice, type PaneType, TFile, type WorkspaceLeaf } from "obsidian";
 import { Component, type MouseEvent, type ReactNode, useEffect, useRef } from "react";
+import type { Arrangement } from "./arrangement.ts";
 import { NoteContext } from "./context.ts";
+import { Icon } from "./icon.tsx";
 import { Markdown } from "./markdown.tsx";
 import type { LoadedNote, Store, WaitingSuggestion } from "./store.ts";
 import { Suggestions } from "./suggestions.tsx";
@@ -35,7 +38,7 @@ export interface Host {
   openCollection: (type: VaultType, pane: PaneType | boolean) => void;
   openSuggestions: (pane?: PaneType | boolean) => void;
   openHome: (pane?: PaneType | boolean) => void;
-  /** `folder`: one folder at the top of the vault; without it, every other note. */
+  /** `folder`: one folder at the top of the vault; without it, every note under Other notes. */
   openOther: (pane?: PaneType | boolean, folder?: string) => void;
   /** The daily notes, one after the other. */
   openJournal: (pane?: PaneType | boolean) => void;
@@ -45,9 +48,13 @@ export interface Host {
   write: (file: TFile, pane: PaneType | boolean, line?: number) => void;
   /** The page of one category of collections. */
   openCategory: (name: string, pane: PaneType | boolean) => void;
+  /** The ordinary notes in one category's folders. */
+  openNotesOf: (category: string, pane: PaneType | boolean) => void;
   openSettings: () => void;
   /** Ask which type, then make this ordinary note one of it. */
   turnInto: (file: TFile) => void;
+  /** Puts a note of a type away, or takes it out again. */
+  archive: (file: TFile, archived: boolean) => void;
   /** Ask which type, then start a note of it. */
   newNote: () => void;
   newNoteOf: (type: VaultType) => void;
@@ -55,10 +62,13 @@ export interface Host {
   browse: Map<string, BrowseState>;
   /** Opens one of these notes by chance; without them, one of what is chosen above the type's collection. */
   pick: (type: VaultType, from?: readonly ViewRecord[]) => void;
-  /** Where the main pane is, for the sidebar: "home", "suggestions", "journal", "other", "folder:<name>", "category:<name>", "note:<path>", "type:<id>" or nowhere of ours. */
+  /** Where the main pane is, for the sidebar: "home", "suggestions", "journal", "other", "folder:<name>", "category:<name>", "notes:<category>", "note:<path>", "type:<id>" or nowhere of ours. */
   current: string | null;
   /** Whether the Kibako sidebar is in sight. */
   railShown: boolean;
+  /** How the person arranged the sidebar; the same object until they change it. */
+  sidebar: Arrangement;
+  arrangeSidebar: (next: Arrangement) => void;
 }
 
 const NOTE = "kibako-note:";
@@ -66,6 +76,7 @@ const NOTE = "kibako-note:";
 const FILE = "kibako-file:";
 const COLLECTION = "kibako-type:";
 const CATEGORY = "kibako-category:";
+const NOTES = "kibako-notes:";
 export const HOME_HREF = "/";
 export const SUGGESTIONS_HREF = "kibako-suggestions:";
 export const OTHER_HREF = "kibako-other:";
@@ -74,6 +85,7 @@ export const folderHref = (name: string) => `${OTHER_HREF}${encodeURIComponent(n
 export const fileHref = (file: TFile) => `${FILE}${encodeURIComponent(file.path)}`;
 export const noteHref = (record: ViewRecord) => `${NOTE}${encodeURIComponent(record.id)}`;
 export const categoryHref = (name: string) => `${CATEGORY}${encodeURIComponent(name)}`;
+export const notesHref = (category: string) => `${NOTES}${encodeURIComponent(category)}`;
 export const collectionHref = (type: VaultType) => `${COLLECTION}${type.id}`;
 /** The time in steps of a quarter of an hour, the same object within one: what a card says follows the day. */
 let clock = new Date(0);
@@ -110,6 +122,7 @@ export function Root({ host, path, children }: { host: Host; path: string; child
       if (type) host.openCollection(type, pane);
     } else if (href.startsWith(CATEGORY))
       host.openCategory(decodeURIComponent(href.slice(CATEGORY.length)), pane);
+    else if (href.startsWith(NOTES)) host.openNotesOf(decodeURIComponent(href.slice(NOTES.length)), pane);
     else if (href === HOME_HREF) host.openHome(pane);
     else if (href === SUGGESTIONS_HREF) host.openSuggestions(pane);
     else if (href === JOURNAL_HREF) host.openJournal(pane);
@@ -176,25 +189,39 @@ function TypeCards({
   type,
   notes,
   as,
+  asked,
 }: {
   host: Host;
   type: VaultType;
   notes: LoadedNote[];
+  /** The base asks for archived notes only, so they are in sight at once. */
+  asked: boolean;
   /** "part": beside other groups. "embed": the only one, but inside something else. */
   as: "page" | "embed" | "part";
 }) {
   const { collection } = type.view;
   const { browse: _, ...plain } = collection;
+  const page = as === "page";
   return (
     <CollectionView
       records={notes.map((n) => n.record)}
-      config={as === "page" ? collection : as === "embed" ? plain : { cards: collection.cards }}
+      config={page ? collection : as === "embed" ? plain : { cards: collection.cards }}
       actions={host.actions}
       now={now()}
       timeZone={timeZone()}
-      browse={host.browse.get(type.id)}
-      onBrowse={(state) => host.browse.set(type.id, state)}
+      browse={
+        page
+          ? host.browse.get(type.id)
+          : asked
+            ? { seen: "all", filters: {}, sort: "", archived: "with" }
+            : undefined
+      }
+      // What is chosen in a note or a base of the person's own is not the collection's.
+      onBrowse={(state) => {
+        if (page) host.browse.set(type.id, state);
+      }}
       onPick={(records) => host.pick(type, records)}
+      part={as === "part"}
     />
   );
 }
@@ -218,6 +245,7 @@ export function Collection({
 }) {
   const shown = new Set(groups.flatMap((g) => g.notes.map((n) => n.record.id)));
   const waiting = host.store.suggestions.filter((s) => shown.has(s.note)).length;
+  const asked = !own && groups.every((g) => g.notes.every((n) => isArchived(n.record)));
   const blocks = groups.flatMap(({ heading, notes }) =>
     [...new Set(notes.map((n) => n.type))].map((type, _i, all) => ({
       type,
@@ -225,9 +253,8 @@ export function Collection({
       heading: all.length > 1 ? [heading, type.name].filter(Boolean).join(" · ") : heading,
     })),
   );
-  const filed = own
-    ? (host.store.collections().find((c) => c.type.id === own.id)?.files.length ?? 0)
-    : skipped;
+  const kept = own && host.store.collections().find((c) => c.type.id === own.id);
+  const filed = own ? (kept ? kept.files.length + kept.archived.length : 0) : skipped;
   // Kibako puts these in order itself, so Obsidian's own Sort and Group would do nothing or undo it.
   const { browse, sections } = own?.view.collection ?? {};
   const ordered = (browse || sections?.rest.letters) && groups.every((g) => g.heading === null);
@@ -268,6 +295,7 @@ export function Collection({
             host={host}
             type={type}
             notes={notes}
+            asked={asked}
             as={blocks.length > 1 || heading !== null ? "part" : own ? "page" : "embed"}
           />
         </section>
@@ -339,12 +367,11 @@ export function NotePage({
   const { type, record } = note;
   const { cards } = type.view.collection;
   const suggested: WaitingSuggestion[] = host.store.suggestions.filter((s) => s.note === record.id);
-  // One column holds words and code alike, as wide as Obsidian's own readable line.
-  const { sidebar, sidebar_position } = note.detail;
   const face = cards?.cover && coverFace(cards.cover, record.data, note.title);
   // A big empty poster would say nothing about the note.
   const cover = face?.tall && !face.photo ? undefined : face;
-  const oneColumn = !cover && (!sidebar || sidebar_position === "top");
+  // One column holds words and code alike, as wide as Obsidian's own readable line.
+  const { two } = pageColumns(note.detail, record.data);
   const page = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // The button that brought the person here went with the page before.
@@ -357,10 +384,32 @@ export function NotePage({
       tabIndex={-1}
       className={cn(
         "mx-auto px-4 py-6 outline-none min-[26rem]:px-6 sm:px-8 sm:py-8",
-        oneColumn ? "max-w-[48rem] [--measure:none]" : "max-w-[70rem]",
+        cover ? "max-w-[70rem]" : "max-w-[48rem] [--measure:none]",
+        // Until there is room for the second column, it stands under the first.
+        !cover && two && "lg:max-w-[70rem] lg:[--measure:62ch]",
       )}
     >
       <Problems problems={note.problems} open={edit} />
+      {isArchived(record) ? (
+        <p className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground text-sm">
+          <span className="inline-flex items-center gap-2">
+            <Icon name="archive" />
+            Archived: hidden in {type.name}.
+          </span>
+          <button
+            type="button"
+            className="link rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => {
+              const file = host.app.vault.getAbstractFileByPath(record.id);
+              if (file instanceof TFile) host.archive(file, false);
+              // This line is about to go.
+              page.current?.focus({ preventScroll: true });
+            }}
+          >
+            Unarchive
+          </button>
+        </p>
+      ) : null}
       <Suggestions host={host} items={suggested} className="mb-7" />
       <DetailPageRenderer
         data={record}

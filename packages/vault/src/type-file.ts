@@ -203,8 +203,10 @@ export interface VaultType {
 export type TypeResult = { type: VaultType | null; problems: Problem[] };
 
 const ref = (key: string) => `data.${key}`;
+/** A property of every type. One with a checkbox of that name means the same by it. */
+const ARCHIVED = "archived";
 /** Keys the note format itself uses, and two that reach Object.prototype. */
-const RESERVED = new Set(["title", "kibako", "constructor", "prototype"]);
+const RESERVED = new Set(["title", "kibako", ARCHIVED, "constructor", "prototype"]);
 
 export const isoOrYearly = z
   .string()
@@ -619,13 +621,16 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
     known || collection.tabs || collection.filter || sorts.length > 0
       ? {
           ...(known ? { practice: { field: ref(known.key), label: known.label } } : {}),
-          filters: [...new Set(named([...(tabs ? [tabs] : []), ...(collection.filter ?? [])]))].map((f) => ({
-            field: ref(f.key),
-            label: f.label,
-            ...ordered(f),
-            ...(f.type === "checkbox" ? { ticked: true as const } : {}),
-            ...(f.key === tabs ? { tabs: true as const } : {}),
-          })),
+          filters: [...new Set(named([...(tabs ? [tabs] : []), ...(collection.filter ?? [])]))]
+            // The collection has a menu for that already.
+            .filter((f) => f.key !== ARCHIVED)
+            .map((f) => ({
+              field: ref(f.key),
+              label: f.label,
+              ...ordered(f),
+              ...(f.type === "checkbox" ? { ticked: true as const } : {}),
+              ...(f.key === tabs ? { tabs: true as const } : {}),
+            })),
           ...(columns.length > 0 && !collection.sort ? { by_name: true as const } : {}),
           sorts: sorts.map((f) => ({
             field: ref(f.key),
@@ -761,7 +766,8 @@ function referenceProblems(
     if (f.range && !f.range.from && !f.range.mark)
       out.push({ path: [...path, "range"], message: "A range needs from and to, or a mark" });
     for (const key of namesIn(f.note)) need(key, [...path, "note"], [...SORTABLE, "date", "list"]);
-    if (RESERVED.has(f.key)) out.push({ path, message: `"${f.key}" is reserved; choose another name` });
+    if (RESERVED.has(f.key) && !(f.key === ARCHIVED && f.type === "checkbox"))
+      out.push({ path, message: `"${f.key}" is reserved; choose another name` });
   }
   const seen = new Map<string, string>(fields.map((f) => [f.key, `field "${f.key}"`]));
   for (const s of sections) {
@@ -861,7 +867,10 @@ export function parseTypeFile(id: string, text: string): TypeResult {
     };
   }
 
-  const shape: Record<string, z.ZodType> = { title: z.string().trim().min(1) };
+  const shape: Record<string, z.ZodType> = {
+    title: z.string().trim().min(1),
+    archived: z.boolean().optional(),
+  };
   for (const f of fields) shape[f.key] = f.required ? fieldSchema(f) : fieldSchema(f).optional();
   for (const s of sections) shape[s.key] = s.required ? sectionSchema(s) : sectionSchema(s).optional();
 
