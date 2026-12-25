@@ -1,4 +1,4 @@
-import { ItemView, type WorkspaceLeaf } from "obsidian";
+import { ItemView, type Menu, type WorkspaceLeaf } from "obsidian";
 import type { ReactNode } from "react";
 import { createRoot, type Root as ReactRoot } from "react-dom/client";
 import { Redraw } from "./redraw.ts";
@@ -17,6 +17,18 @@ export abstract class ReactView extends ItemView {
   }
 
   protected abstract draw(host: Host): ReactNode | Promise<ReactNode>;
+
+  /** There is no file to rename or delete here, and Obsidian opens no menu that is empty. */
+  override onPaneMenu(menu: Menu, source: string): void {
+    super.onPaneMenu(menu, source);
+    if (source !== "more-options") return;
+    menu.addItem((item) =>
+      item
+        .setTitle("Kibako settings")
+        .setIcon("settings")
+        .onClick(() => this.host().openSettings()),
+    );
+  }
 
   protected override async onOpen(): Promise<void> {
     this.contentEl.addClass("kibako-pane");

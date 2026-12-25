@@ -1,4 +1,4 @@
-import { FileView, type TFile, type WorkspaceLeaf } from "obsidian";
+import { FileView, type Menu, type TFile, type WorkspaceLeaf } from "obsidian";
 import { createRoot, type Root as ReactRoot } from "react-dom/client";
 import { LinkedFrom } from "./linked-from.tsx";
 import { Redraw } from "./redraw.ts";
@@ -32,6 +32,12 @@ export class PageView extends FileView {
   /** Only the plugin opens this view; it never claims a file extension. */
   override canAcceptExtension(): boolean {
     return false;
+  }
+
+  /** Obsidian fills the menu of a file only for views it edits files in: rename, move, delete and the rest. */
+  override onPaneMenu(menu: Menu, source: string): void {
+    super.onPaneMenu(menu, source);
+    if (this.file) this.app.workspace.trigger("file-menu", menu, this.file, source, this.leaf);
   }
 
   protected override async onOpen(): Promise<void> {
