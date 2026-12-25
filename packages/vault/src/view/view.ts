@@ -19,8 +19,28 @@ export interface FieldDisplay {
   label: string;
   renderer?: Renderer;
   unit?: string;
+  /** Always this many digits after the point. */
+  decimals?: number;
   /** Highest rating (default 5). */
   max?: number;
+}
+
+/** Where a number stands: on a line from one field's number to another's, against a third's. */
+export interface RangeSpec {
+  /** The two ends. */
+  from?: FieldRef;
+  to?: FieldRef;
+  /** What the number is measured against, a tick on the line. */
+  mark?: FieldRef;
+}
+
+/** One figure and what makes sense of it, in a page's numbers and in a table's cells. */
+export interface Figure extends FieldDisplay {
+  /** What to know before reading it, the same for every note: "if its pace lasts 5 years". */
+  hint?: string;
+  range?: RangeSpec;
+  /** A line under it, words and other fields' values in turn. */
+  note?: (string | FieldDisplay)[];
 }
 
 /** How a signal line is emphasised: warn (waiting on you) or neutral. */
@@ -156,7 +176,7 @@ export type DetailBlock =
 
 /** What the band under a page's title can hold. */
 export type StripBlock =
-  | { type: "stat_row"; stats: { label: string; field: FieldRef; unit?: string; renderer?: "rating" }[] }
+  | { type: "stat_row"; stats: Figure[] }
   /**
    * "Why now" lines: every rule that matches, but at most one per field (the first in rule order), so
    * two rules about the same tasks never both show.
@@ -202,20 +222,37 @@ export interface SectionsSpec {
   };
 }
 
-/** What stands above a collection to find a note with. The title is always one of the orders. */
+/** What stands above a collection to find a note with. The name is always one of the orders. */
 export interface BrowseSpec {
   /** The rating that tells new from seen; with it, one can be picked by chance. */
   practice?: { field: FieldRef; label: string };
   /** `order`: the values in the type's own order. `ticked`: a checkbox, which only asks for the ticked ones. */
   filters: { field: FieldRef; label: string; order?: string[]; ticked?: true }[];
+  /** It opens by name, whatever the orders. */
+  by_name?: true;
   /** The first is how the collection opens. By "value", notes stand under the value they share. */
-  sorts: { field: FieldRef; label: string; by: "number" | "value"; order?: string[] }[];
+  sorts: {
+    field: FieldRef;
+    label: string;
+    by: "number" | "value";
+    order?: string[];
+    high_first?: true;
+  }[];
+}
+
+/** One line for each note: its name, then these. */
+export interface TableSpec {
+  columns: Figure[];
+  /** The day the figures are from: once above the table when it is the same for all. */
+  date?: FieldDisplay;
 }
 
 export interface CollectionSpec {
   cards: CardSpec;
   browse?: BrowseSpec;
   sections?: SectionsSpec;
+  /** With it the notes are lines of a table instead of cards. */
+  table?: TableSpec;
   /** Home's "Coming up": a record appears there when one of these rules matches. */
   highlights?: { rules: SignalRule[] };
 }

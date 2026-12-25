@@ -13,6 +13,7 @@
     "format": "biome format --write .",
     "check": "biome check . && pnpm typecheck && pnpm test",
     "obsidian:install": "pnpm --filter @app/obsidian install:vault",
+    "preview": "pnpm --filter @app/obsidian preview",
     "pictures": "pnpm --filter @tooling/pictures shoot"
   },
   "devDependencies": {

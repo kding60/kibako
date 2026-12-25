@@ -225,3 +225,119 @@ describe("the practice rating", () => {
     expect(band.compareDocumentPosition(screen.getByText("Text"))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 });
+
+describe("a table", () => {
+  const table: CollectionSpec = {
+    cards: {
+      header: {
+        title: "data.title",
+        subtitle: "data.company",
+        right: [{ type: "toggle", field: "data.liked", label: "Favorite", icon: "star" }],
+      },
+      body: [],
+    },
+    table: {
+      columns: [
+        { field: "data.gain", label: "Gain", renderer: "number", unit: "%" },
+        { field: "data.flags", label: "Take care" },
+      ],
+    },
+    browse: {
+      filters: [],
+      sorts: [
+        { field: "data.gain", label: "Gain", by: "number", high_first: true },
+        { field: "data.kind", label: "Kind", by: "value" },
+      ],
+    },
+  };
+  const stocks = [
+    record("AAA", { company: "Alpha", gain: 4, kind: "slow", flags: ["a", "b", "c", "d", "e"] }),
+    record("BBB", { gain: 12.5, kind: "fast" }),
+    record("CCC", { kind: "slow" }),
+    record("DDD", { gain: 10, kind: "fast" }),
+  ];
+  it("opens with the highest first and those without a value last", () => {
+    render(<View records={stocks} config={table} />);
+    expect(listed()).toEqual(["BBB", "DDD", "AAA", "CCC"]);
+    const row = screen.getByRole("rowheader", { name: /AAA/ }).closest("tr") as HTMLElement;
+    expect(row).toHaveTextContent("Alpha");
+    expect(row).toHaveTextContent("a, b, c and 2 more");
+  });
+
+  it("is ordered from its headings, and turned round by a second click", () => {
+    const onBrowse = vi.fn();
+    render(<View records={stocks} config={table} onBrowse={onBrowse} />);
+    const heading = screen.getByRole("columnheader", { name: "Gain" });
+    expect(heading).toHaveAttribute("aria-sort", "descending");
+    fireEvent.click(within(heading).getByRole("button"));
+    expect(heading).toHaveAttribute("aria-sort", "ascending");
+    expect(listed()).toEqual(["AAA", "DDD", "BBB", "CCC"]);
+    expect(onBrowse).toHaveBeenLastCalledWith(expect.objectContaining({ reverse: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Name" }));
+    expect(listed()).toEqual(["AAA", "BBB", "CCC", "DDD"]);
+    expect(within(screen.getByRole("columnheader", { name: "Take care" })).queryByRole("button")).toBeNull();
+  });
+
+  it("lets a note be made a favorite from its line", () => {
+    patchField.mockClear();
+    render(<View records={stocks} config={table} />);
+    const row = screen.getByRole("link", { name: "AAA" }).closest("tr") as HTMLElement;
+    fireEvent.click(within(row).getByRole("button", { name: "Favorite" }));
+    expect(patchField).toHaveBeenCalledWith(stocks[0], "data.liked", true);
+  });
+
+  it("moves its lines to another order instead of drawing them anew", () => {
+    render(<View records={stocks} config={table} />);
+    const line = screen.getByRole("link", { name: "AAA" }).closest("tr");
+    fireEvent.change(screen.getByLabelText("Sort by"), { target: { value: "" } });
+    expect(screen.getByRole("link", { name: "AAA" }).closest("tr")).toBe(line);
+    fireEvent.click(screen.getByRole("button", { name: "Other way round" }));
+    expect(listed()).toEqual(["DDD", "CCC", "BBB", "AAA"]);
+  });
+
+  it("says from when its figures are: once, or in each line when they differ", () => {
+    const date = { field: "data.day", label: "Figures from", renderer: "date" } as const;
+    const config = { ...table, table: { columns: table.table?.columns ?? [], date } };
+    const dated = (a: string, b: string) => [record("AAA", { gain: 1, day: a }), record("BBB", { day: b })];
+    const { rerender } = render(<View records={dated("2026-12-23", "2026-12-23")} config={config} />);
+    expect(screen.getAllByText(/Figures from Dec 23, 2026/)).toHaveLength(1);
+    rerender(<View records={dated("2026-12-23", "2026-12-24")} config={config} />);
+    expect(screen.getAllByText(/Figures from Dec/)).toHaveLength(2);
+  });
+
+  it("leaves out a column no note fills, and ordering by it, until one does", () => {
+    const pe = { field: "data.pe", label: "P/E", note: ["earned ", { field: "data.eps", label: "Earned" }] };
+    const config: CollectionSpec = {
+      ...table,
+      table: { columns: [pe, ...(table.table?.columns ?? [])] },
+      browse: { filters: [{ field: "data.kind", label: "Kind" }], sorts: table.browse?.sorts ?? [] },
+    };
+    const headings = () => [...document.querySelectorAll("thead th")].map((h) => h.textContent);
+    const orders = () => within(screen.getByLabelText("Sort by")).getAllByRole("option");
+    const { rerender } = render(
+      <View
+        records={[record("AAA", { kind: "slow", flags: [] }), record("BBB", { kind: "" })]}
+        config={config}
+      />,
+    );
+    expect(headings()).toEqual(["Name"]);
+    expect(orders().map((o) => o.textContent)).toEqual(["Kind", "Name"]);
+    // The line under a figure is enough: a loss has no P/E.
+    const loss = record("AAA", { kind: "slow", eps: -2 });
+    const sold = record("BBB", { kind: "fast", gain: 0 });
+    rerender(<View records={[loss, sold]} config={config} />);
+    expect(headings()).toEqual(["Name", "P/E", "Gain"]);
+    expect(listed()).toEqual(["BBB", "AAA"]);
+    // What is chosen above takes no column away.
+    fireEvent.change(screen.getByLabelText("Kind"), { target: { value: "slow" } });
+    expect(listed()).toEqual(["AAA"]);
+    expect(headings()).toEqual(["Name", "P/E", "Gain"]);
+  });
+
+  it("without anything to choose is only the rows", () => {
+    const { browse: _, ...plain } = table;
+    render(<View records={stocks} config={plain} />);
+    expect(listed()).toEqual(["AAA", "BBB", "CCC", "DDD"]);
+    expect(within(screen.getAllByRole("columnheader")[0] as HTMLElement).queryByRole("button")).toBeNull();
+  });
+});

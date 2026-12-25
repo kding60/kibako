@@ -86,6 +86,31 @@ describe("arrange", () => {
   });
 });
 
+describe("arrange, the other way round", () => {
+  const sorts = spec.sorts.map((s) => (s.field === "data.number" ? { ...s, high_first: true as const } : s));
+  const by = (sort: string, reverse?: boolean) =>
+    arrange(records, { ...spec, sorts }, state({ sort, reverse })).map((g) => [g.heading, titles(g.records)]);
+
+  it("what has no value still comes last", () => {
+    expect(by("data.level", true)).toEqual([
+      ["medium", ["Atoi", "Trie"]],
+      ["easy", ["Two Sum"]],
+      [null, ["Loose"]],
+    ]);
+    expect(by("", true)).toEqual([[null, ["Two Sum", "Trie", "Loose", "Atoi"]]]);
+  });
+
+  it("the highest can come first, and turn round too", () => {
+    expect(by("data.number")).toEqual([[null, ["Trie", "Atoi", "Two Sum", "Loose"]]]);
+    expect(by("data.number", true)).toEqual([[null, ["Two Sum", "Atoi", "Trie", "Loose"]]]);
+  });
+
+  it("is kept with its order, and dropped with it", () => {
+    expect(currentBrowse(spec, state({ sort: "data.number", reverse: true })).reverse).toBe(true);
+    expect(currentBrowse(spec, state({ sort: "data.gone", reverse: true })).reverse).toBeUndefined();
+  });
+});
+
 it("a choice the type file no longer offers is dropped", () => {
   const old: BrowseState = { seen: "new", filters: { "data.gone": "x" }, sort: "data.gone" };
   expect(currentBrowse({ filters: [], sorts: [] }, old)).toEqual({ seen: "all", filters: {}, sort: "" });

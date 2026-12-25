@@ -39,6 +39,12 @@ function outsideTokens(): string {
   return `body{${colours.join(";")}}`;
 }
 
+export const pluginCss = (): Promise<string> =>
+  buildCss({
+    source: join(APP, "src"),
+    extra: `${outsideTokens()}\n${readFileSync(join(APP, "src/styles.css"), "utf8")}`,
+  });
+
 export async function buildAll(): Promise<void> {
   rmSync(DIST, { recursive: true, force: true });
   mkdirSync(join(DIST, "plugin"), { recursive: true });
@@ -74,10 +80,7 @@ export async function buildAll(): Promise<void> {
         logLevel: "warning",
       }),
     ),
-    buildCss({
-      source: join(APP, "src"),
-      extra: `${outsideTokens()}\n${readFileSync(join(APP, "src/styles.css"), "utf8")}`,
-    }).then((css) => writeFileSync(join(DIST, "plugin/styles.css"), css)),
+    pluginCss().then((css) => writeFileSync(join(DIST, "plugin/styles.css"), css)),
   ]);
   cpSync(join(APP, "manifest.json"), join(DIST, "plugin/manifest.json"));
   cpSync(join(VAULT, "skill/SKILL.md"), join(DIST, "skill/SKILL.md"));

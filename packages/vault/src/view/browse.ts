@@ -1,7 +1,7 @@
 // Finding a note in a long collection: narrow it, order it, or let chance choose. Pure.
 import { getField } from "./get-field.ts";
 import { toFiniteNumber, toStringList } from "./values.ts";
-import type { BrowseSpec, FieldRef } from "./view.ts";
+import type { BrowseSpec, CollectionSpec, FieldRef, Figure } from "./view.ts";
 
 /** What the person has chosen above a collection. */
 export interface BrowseState {
@@ -11,6 +11,8 @@ export interface BrowseState {
   filters: Record<FieldRef, string>;
   /** The field to order by; "" is the title. */
   sort: FieldRef;
+  /** The other way round. */
+  reverse?: boolean;
 }
 
 interface Browsable {
@@ -27,18 +29,20 @@ export interface Arranged<R> {
 export const firstBrowse = (spec: BrowseSpec): BrowseState => ({
   seen: "all",
   filters: {},
-  sort: spec.sorts[0]?.field ?? "",
+  sort: spec.by_name ? "" : (spec.sorts[0]?.field ?? ""),
 });
 
 /** The type file may have changed since the person chose: what it no longer names is dropped. */
 export function currentBrowse(spec: BrowseSpec, state: BrowseState | undefined): BrowseState {
   if (!state) return firstBrowse(spec);
+  const known = state.sort === "" || spec.sorts.some((s) => s.field === state.sort);
   return {
     seen: spec.practice ? state.seen : "all",
     filters: Object.fromEntries(
       Object.entries(state.filters).filter(([field]) => spec.filters.some((f) => f.field === field)),
     ),
-    sort: state.sort === "" || spec.sorts.some((s) => s.field === state.sort) ? state.sort : "",
+    sort: known ? state.sort : "",
+    ...(known && state.reverse ? { reverse: true } : {}),
   };
 }
 
@@ -102,7 +106,7 @@ export function choicesOf(
     .sort((a, b) => inOrder(filter.order)(a.value, b.value));
 }
 
-/** Records in the chosen order; those without a value come last, and equals go by title. */
+/** Records in the chosen order; those without a value come last either way, and equals go by title. */
 export function arrange<R extends Browsable>(
   records: readonly R[],
   spec: BrowseSpec,
@@ -110,13 +114,13 @@ export function arrange<R extends Browsable>(
 ): Arranged<R>[] {
   const sorted = [...records].sort((a, b) => byText(a.title ?? "", b.title ?? ""));
   const sort = spec.sorts.find((s) => s.field === state.sort);
-  if (!sort) return [{ heading: null, records: sorted }];
+  if (!sort) return [{ heading: null, records: state.reverse ? sorted.reverse() : sorted }];
   if (sort.by === "number") {
-    const value = (r: R) => toFiniteNumber(getField(r.data, sort.field)) ?? Number.POSITIVE_INFINITY;
-    // Infinity - Infinity is not a number.
-    return [
-      { heading: null, records: sorted.sort((a, b) => (value(a) === value(b) ? 0 : value(a) - value(b))) },
-    ];
+    const down = (sort.high_first ?? false) !== (state.reverse ?? false);
+    const value = (r: R) => toFiniteNumber(getField(r.data, sort.field));
+    const has = (r: R) => value(r) !== undefined;
+    const valued = sorted.filter(has).sort((a, b) => ((value(a) ?? 0) - (value(b) ?? 0)) * (down ? -1 : 1));
+    return [{ heading: null, records: [...valued, ...sorted.filter((r) => !has(r))] }];
   }
   const groups = new Map<string, R[]>();
   const without: R[] = [];
@@ -127,10 +131,34 @@ export function arrange<R extends Browsable>(
   }
   return [
     ...[...groups]
-      .sort(([a], [b]) => inOrder(sort.order)(a, b))
+      .sort(([a], [b]) => inOrder(sort.order)(a, b) * (state.reverse ? -1 : 1))
       .map(([heading, grouped]) => ({ heading, records: grouped })),
     ...(without.length > 0 ? [{ heading: null, records: without }] : []),
   ];
+}
+
+/** What a column says: its value, and the values in the line under it. */
+const saidIn = ({ field, note }: Figure): FieldRef[] => [
+  field,
+  ...(note ?? []).flatMap((part) => (typeof part === "string" ? [] : [part.field])),
+];
+
+/** The fields a table shows or is ordered by that no note has a value for. */
+export function emptyFields({ table, browse }: CollectionSpec, records: readonly Browsable[]): FieldRef[] {
+  if (!table || records.length === 0) return [];
+  const asked = new Set([...table.columns.flatMap(saidIn), ...(browse?.sorts ?? []).map((s) => s.field)]);
+  return [...asked].filter((f) => !records.some((r) => toStringList(getField(r.data, f)).length > 0));
+}
+
+/** The table without the columns that would say nothing, and without ordering by what no note has. */
+export function withoutEmpty(spec: CollectionSpec, empty: readonly FieldRef[]): CollectionSpec {
+  const { table, browse } = spec;
+  if (!table || empty.length === 0) return spec;
+  return {
+    ...spec,
+    table: { ...table, columns: table.columns.filter((c) => saidIn(c).some((f) => !empty.includes(f))) },
+    ...(browse ? { browse: { ...browse, sorts: browse.sorts.filter((s) => !empty.includes(s.field)) } } : {}),
+  };
 }
 
 /** One of them by chance, and not `last` unless it is the only one. `chance` is from 0 up to 1. */

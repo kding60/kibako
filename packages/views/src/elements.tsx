@@ -8,7 +8,7 @@ import { LineIcon, ViewIcon } from "./icons.tsx";
 import type { ViewActions, ViewRecord } from "./types.ts";
 import { usePress } from "./use-press.ts";
 import { factValue, initialsOf, tintStyle } from "./utils/card.ts";
-import { formatNumber, humanize, scalarText, toFiniteNumber } from "./utils/format.ts";
+import { formatNumber, humanize, scalarText, toFiniteNumber, unitText } from "./utils/format.ts";
 
 export interface ElementProps {
   element: ViewElement;
@@ -105,11 +105,16 @@ function Facts({
           // biome-ignore lint/suspicious/noArrayIndexKey: positional config
           <li key={i} className="inline-flex min-w-0 items-start gap-1.5" title={item.label}>
             <LineIcon name={item.icon} className="size-3.5 text-muted-foreground" />
-            <span className="sr-only">{item.label}: </span>
+            {/* A date alone doesn't say what happened then. */}
+            {item.renderer === "date" ? (
+              <span className="text-muted-foreground">{item.label}</span>
+            ) : (
+              <span className="sr-only">{item.label}: </span>
+            )}
             {n !== undefined ? (
               <span className="tabular">
-                {formatNumber(n)}
-                {item.unit ? <span className="text-muted-foreground">{`\u00a0${item.unit}`}</span> : null}
+                {formatNumber(n, item.decimals)}
+                {item.unit ? <span className="text-muted-foreground">{unitText(item.unit)}</span> : null}
               </span>
             ) : text !== undefined ? (
               <span className="inline-block max-w-full truncate first-letter:uppercase">{text}</span>

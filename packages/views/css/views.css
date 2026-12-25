@@ -231,6 +231,10 @@
     content-visibility: auto;
     contain-intrinsic-block-size: auto 15rem;
   }
+  .kibako-row {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 5.5rem;
+  }
   /* Serif roles. Newsreader's optical-size axis follows the font size automatically. */
   .t-page {
     @apply font-heading;
@@ -285,6 +289,14 @@
   /* Words keep to a readable line; code and tables take the width there is. */
   .prose-measure > :not(pre, table, :has(pre, table)) {
     max-width: var(--measure);
+  }
+  /* A table breaks between words, never inside one, and is scrolled when it is still too wide. */
+  .prose-note table {
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-wrap: normal;
   }
   .prose-note > * + * {
     margin-top: 0.625em;

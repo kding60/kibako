@@ -26,9 +26,23 @@ export function toFiniteNumber(value: unknown): number | undefined {
   return undefined;
 }
 
-export function formatNumber(value: number, maxFractionDigits = 2): string {
-  return new Intl.NumberFormat("en-US", { maximumFractionDigits: maxFractionDigits }).format(value);
+/** With `decimals` always so many digits after the point, else at most two. */
+export function formatNumber(value: number, decimals?: number): string {
+  let format = formats.get(decimals);
+  if (!format) {
+    format = new Intl.NumberFormat("en-US", {
+      minimumFractionDigits: decimals ?? 0,
+      maximumFractionDigits: decimals ?? 2,
+    });
+    formats.set(decimals, format);
+  }
+  return format.format(value);
 }
+/** Making one is slow, and a table of thousands of notes needs it tens of thousands of times. */
+const formats = new Map<number | undefined, Intl.NumberFormat>();
+
+/** A unit as it follows its number: "610 kcal", but "18%" and "3×". */
+export const unitText = (unit: string): string => (/^[%×]/.test(unit) ? unit : `\u00a0${unit}`);
 
 /** Compact scalar text for unknown values (objects render nothing). */
 export function scalarText(value: unknown): string | undefined {

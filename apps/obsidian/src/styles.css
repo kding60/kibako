@@ -309,6 +309,34 @@ body:not(.is-mobile) .kibako li:is(:hover, :has(> .kibako-turn :focus-visible)) 
   --text-normal: var(--foreground);
   font-family: inherit;
 }
+/* The reset takes away the room in a callout. */
+.kibako .prose-note .callout {
+  padding: 0.75em 1em;
+}
+.kibako .prose-note .callout-content > * + * {
+  margin-top: 0.625em;
+}
+.kibako .prose-note .callout-content > :first-child {
+  margin-top: 0.75em;
+}
+/* Callouts and tables on the page's own paper: a callout keeps its icon in its colour. */
+.kibako:not(.kibako-match) .prose-note {
+  --table-border-color: var(--border);
+  --table-header-border-color: var(--border);
+}
+.kibako:not(.kibako-match) .prose-note .callout {
+  --table-border-color: var(--border);
+  --table-header-border-color: var(--border);
+  border-radius: 8px;
+  background: var(--muted);
+  mix-blend-mode: normal;
+}
+.kibako:not(.kibako-match) .prose-note .callout .callout {
+  border: 1px solid var(--border);
+}
+.kibako:not(.kibako-match) .prose-note .callout-title {
+  color: var(--foreground);
+}
 /* "Use my theme's colours": Kibako's roles, filled from the active Obsidian theme. */
 .kibako.kibako-match {
   --background: var(--background-primary);
