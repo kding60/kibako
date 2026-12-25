@@ -97,7 +97,12 @@ export function createVaultServer(options: {
       return said(
         types.length === 0
           ? "There are no types in this vault yet."
-          : types.map((t) => `- ${t.id} (${t.name}, ${t.notes}): ${t.about}`).join("\n"),
+          : types
+              .map(
+                (t) =>
+                  `- ${t.id} (${t.name}, ${t.notes}${t.archived > 0 ? ` and ${t.archived} archived` : ""}): ${t.about}`,
+              )
+              .join("\n"),
       );
     }),
   );

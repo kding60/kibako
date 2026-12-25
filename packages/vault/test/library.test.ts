@@ -69,6 +69,18 @@ describe("a note the person has archived", () => {
       [PATH, true],
     ]);
     expect(await library.pinned()).toEqual([]);
+    expect((await library.types())[0]).toMatchObject({ id: "recipe", notes: 1, archived: 1 });
+  });
+
+  it("is not made archived, and not taken for one still in use", async () => {
+    away(PATH);
+    const create = (text: string) =>
+      library.create({ type: "recipe", name: "Apple Pie!", text, from: "Claude" });
+    expect(await create(notes.get(PATH) ?? "")).toMatchObject({ ok: false, message: /Leave out archived/ });
+    expect(await create(PIE.replace("---\n", "---\ntitle: Apple pie\n"))).toMatchObject({
+      ok: false,
+      message: /archived it/,
+    });
   });
 
   it("is archived, and taken out again, only when the person agrees", async () => {

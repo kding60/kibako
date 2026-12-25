@@ -204,6 +204,25 @@ describe("archived notes", () => {
     expect(listed()).toEqual(["Two Sum", "Atoi", "Trie"]);
   });
 
+  it("counts them within the other choices, and Show all takes every choice back", () => {
+    render(<View records={all} />);
+    choose("only");
+    fireEvent.change(screen.getByLabelText("Level"), { target: { value: "hard" } });
+    expect(within(screen.getByLabelText("Archived")).getByText("Only archived (1)")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    expect(listed()).toEqual(["Two Sum", "Atoi", "Trie"]);
+    fireEvent.change(screen.getByLabelText("Level"), { target: { value: "easy" } });
+    expect(within(screen.getByLabelText("Archived")).getByText("Only archived (0)")).toBeInTheDocument();
+  });
+
+  it("after the last one is taken out, the next is not all there is to see", () => {
+    const { rerender } = render(<View records={all} />);
+    choose("only");
+    rerender(<View records={records} />);
+    rerender(<View records={all} />);
+    expect(listed()).toEqual(["Two Sum", "Atoi", "Trie"]);
+  });
+
   it("have no menu when there are none", () => {
     render(<View browse={{ seen: "all", filters: {}, sort: "", archived: "only" }} />);
     expect(screen.queryByLabelText("Archived")).toBeNull();

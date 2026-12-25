@@ -15,6 +15,7 @@ import {
   type FocusEvent,
   type ReactNode,
   type RefObject,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -36,6 +37,8 @@ export interface CollectionViewProps extends CollectionProps<CollectionSpec> {
   onBrowse: (state: BrowseState) => void;
   /** Opens one of these by chance. */
   onPick?: (records: readonly ViewRecord[]) => void;
+  /** One of several on the page. */
+  part?: boolean;
 }
 
 /** Without a `browse` in the type there is only what was put away to choose. */
@@ -46,14 +49,25 @@ export function CollectionView({
   browse,
   onBrowse,
   onPick,
+  part = false,
   config,
   records: all,
   ...shared
 }: CollectionViewProps) {
   const [chosen, setChosen] = useState(browse);
   const box = useRef<HTMLDivElement>(null);
+  const keep = (next: BrowseState) => {
+    setChosen(next);
+    onBrowse(next);
+  };
   const archived = useMemo(() => all.filter(isArchived).length, [all]);
   const show = archived > 0 ? chosen?.archived : undefined;
+  // The last one was taken out: the next to be archived must not be all there is to see.
+  const over = archived === 0 && chosen?.archived === "only" ? chosen : undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `keep` is made anew each time
+  useEffect(() => {
+    if (over) keep({ ...over, archived: undefined });
+  }, [over]);
   const records = useMemo(() => inView(all, show), [all, show]);
   const { cards, sections, table, browse: spec } = useFilled(config, records);
   const { cover } = cards;
@@ -72,11 +86,9 @@ export function CollectionView({
   );
   const said = [...filled, ...(by ? [by.field] : [])].join("\n");
   const plain = useMemo(() => withoutSaid(drawn, said === "" ? [] : said.split("\n")), [drawn, said]);
-  const keep = (next: BrowseState) => {
-    setChosen(next);
-    onBrowse(next);
-  };
-  const putAway = (
+  const putAway = part ? (
+    <p className="text-muted-foreground text-sm">Only archived notes here.</p>
+  ) : (
     <EmptyState
       title={archived === 1 ? "The only note here is archived" : `All ${archived} notes here are archived`}
       illustration="search"
@@ -94,7 +106,7 @@ export function CollectionView({
         </button>
       }
     >
-      They are as you left them, only out of sight.
+      Archiving only puts a note out of sight.
     </EmptyState>
   );
   if (!spec || !state)
@@ -103,7 +115,8 @@ export function CollectionView({
         {archived > 0 ? (
           <div className="mb-6 -ml-2 flex text-sm">
             <ArchivedMenu
-              count={archived}
+              all={archived}
+              left={archived}
               value={show}
               onChange={(next) => keep({ ...(chosen ?? PLAIN), ...next })}
             />
@@ -140,7 +153,10 @@ export function CollectionView({
         spec={spec}
         state={state}
         records={records}
-        archived={archived}
+        archived={{
+          all: archived,
+          left: narrow(archived > 0 ? inView(all, "only") : [], spec, state).length,
+        }}
         shown={left.length}
         onChange={choose}
         turns={table !== undefined}

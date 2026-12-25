@@ -53,7 +53,7 @@ A collection opens as cards, as a list where the names matter most, or as a tabl
 
 A type can put a line above its cards: menus to show only some of the notes, and one for the order. A menu says what you chose in it, and **Show all** clears them. Before those, a type can have a button for each kind of note, as the Shelf does: one press shows only that kind, and **All** shows the rest again. In the order of something with set options, such as a status, cards stand under a heading for each. What you choose stays until you close Obsidian.
 
-**Archive** puts a note away without deleting or moving it: it leaves its collection, the counts, Home and "Pick one at random". It is the box at the top of a note's page, and in the menu Obsidian has for a file. Once a collection has archived notes, a menu above it says **Archived**: **Show archived** puts them among the others, each marked, and **Only archived** shows just those. **Unarchive** on the note's page takes it out again. It is one property, `archived: true`, that works in every type. Links to the note, and searching for it in Obsidian, work as before, and Obsidian's own Table lists it like any other. An assistant on the server can only suggest archiving a note.
+**Archive** puts a note away without deleting or moving it: it leaves its collection, the counts, Home and "Pick one at random". It is the box at the top of a note's page, and in the menu Obsidian has for a file. Once a collection has archived notes, a menu above it says **Archived**: **Show archived** puts them among the others, each marked, and **Only archived** shows just those. **Unarchive** on the note's page takes it out again. It is one property, `archived: true`, that works in every type. Links to the note, and searching for it in Obsidian, work as before, and Obsidian's own Table lists it like any other. An assistant on the server can only suggest archiving a note, and search still finds archived ones for it, marked as such.
 
 A type with a bookmark, such as "bookmarked" for recipes or "important" for things to learn, has it on every card and row and at the top of the page. Click it to set it. On upright covers one that is not set shows when you point at the card.
 
@@ -131,7 +131,7 @@ It lists every line it could not read, dates that don't exist and photos that ar
 
 **Phone and web apps** (claude.ai, ChatGPT) need a server they can reach. It reads and writes the vault's private GitHub repo; see [Hosting the server](#hosting-the-server).
 
-Through either server an assistant sees only notes that have a type and are saved as UTF-8. It is told your ticked `always_know` memories at the start of each conversation. New notes and additions are saved at once. Changes and deletions wait for you. It can never set `always_know`.
+Through either server an assistant sees only notes that have a type and are saved as UTF-8. It is told your ticked `always_know` memories, except archived ones, at the start of each conversation. New notes and additions are saved at once. Changes and deletions wait for you. It can never set `always_know`.
 
 ## Suggestions
 

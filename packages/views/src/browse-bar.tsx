@@ -19,8 +19,8 @@ export interface BrowseBarProps {
   onChange: (state: BrowseState) => void;
   /** Every record of the collection, chosen or not. */
   records: readonly ViewRecord[];
-  /** How many of the type's notes were put away. */
-  archived: number;
+  /** How many of the type's notes were put away, and how many of those what is chosen would leave. */
+  archived: { all: number; left: number };
   /** How many are left. */
   shown: number;
   /** The headings that turn the order round are not there in a narrow pane; a button is. */
@@ -136,7 +136,7 @@ export function BrowseBar({
           ),
         )}
         <ArchivedMenu
-          count={archived}
+          {...archived}
           value={state.archived}
           onChange={({ archived }) => onChange({ ...state, archived })}
         />
@@ -151,7 +151,8 @@ export function BrowseBar({
             type="button"
             className="link rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
             onClick={() => {
-              onChange(inTab);
+              const { archived: _, ...cleared } = inTab;
+              onChange(cleared);
               // This button is about to go.
               bar.current?.focus();
             }}
@@ -203,15 +204,17 @@ const capital = (text: string) => text.charAt(0).toLocaleUpperCase("en-US") + te
 
 /** Whether to show the notes that were put away. Nothing while there are none. */
 export function ArchivedMenu({
-  count,
+  all,
+  left,
   value,
   onChange,
 }: {
-  count: number;
+  all: number;
+  left: number;
   value: BrowseState["archived"];
   onChange: (chosen: Pick<BrowseState, "archived">) => void;
 }) {
-  if (count === 0) return null;
+  if (all === 0) return null;
   return (
     <Menu
       label="Archived"
@@ -220,7 +223,7 @@ export function ArchivedMenu({
       onChange={(next) => onChange({ archived: next === "with" || next === "only" ? next : undefined })}
       options={[
         { value: "with", name: "Show archived" },
-        { value: "only", name: "Only archived", count },
+        { value: "only", name: "Only archived", count: left },
       ]}
     />
   );

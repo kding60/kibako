@@ -54,7 +54,7 @@ export function Home({
   const waiting = host.store.suggestions;
   const { alone, categories, others } = listing;
   const collections = [...alone, ...categories.flatMap((c) => c.collections)];
-  const empty = collections.every((c) => c.files.length === 0) && waiting.length === 0;
+  const empty = collections.every((c) => c.files.length + c.archived.length === 0) && waiting.length === 0;
   return (
     <div className="mx-auto max-w-[70rem] px-4 pt-7 pb-16 sm:px-8 sm:pt-10">
       <PageHeader

@@ -1,5 +1,5 @@
 import type { CardSpec } from "@core/vault/view";
-import { getField } from "@core/vault/view";
+import { getField, isArchived } from "@core/vault/view";
 import { cn } from "cn";
 import { memo } from "react";
 import { ArchivedMark } from "./archived-mark.tsx";
@@ -134,10 +134,13 @@ export const CardRenderer = memo(function CardRenderer({
       </header>
       {config.body.length > 0 ? (
         <div className={cn("flex flex-1 flex-col gap-2.5 pt-2.5 pb-3.5 empty:pt-0", side)}>
-          {config.body.map((el, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: positional config
-            <ElementRenderer key={i} element={el} {...shared} />
-          ))}
+          {config.body.map((el, i) =>
+            // What was put away asks for nothing any more.
+            el.type === "signal" && isArchived(record) ? null : (
+              // biome-ignore lint/suspicious/noArrayIndexKey: positional config
+              <ElementRenderer key={i} element={el} {...shared} />
+            ),
+          )}
         </div>
       ) : (
         <div className="pb-3.5" />

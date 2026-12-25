@@ -93,6 +93,16 @@ sections:
   });
 });
 
+it("a type may have had a checkbox for archived notes before every type did", () => {
+  const type = typeOf(
+    "thing",
+    typeFile(
+      "name: T\nfolder: t\nfields:\n  archived: checkbox\n  star: checkbox\ncollection:\n  filter: [archived, star]",
+    ),
+  );
+  expect(type.view.collection.browse?.filters.map((f) => f.field)).toEqual(["data.star"]);
+});
+
 describe("problems name the line and what to do", () => {
   it.each([
     [
@@ -119,8 +129,8 @@ describe("problems name the line and what to do", () => {
     ],
     [
       "what every note has",
-      "name: T\nfolder: t\nfields:\n  archived: checkbox",
-      "7: fields.archived: Notes of every type have archived already; take this line out",
+      "name: T\nfolder: t\nfields:\n  archived: date",
+      '7: fields.archived: "archived" is reserved',
     ],
     [
       "icon with a capital",

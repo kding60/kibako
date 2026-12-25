@@ -189,18 +189,19 @@ function TypeCards({
   type,
   notes,
   as,
+  asked,
 }: {
   host: Host;
   type: VaultType;
   notes: LoadedNote[];
+  /** The base asks for archived notes only, so they are in sight at once. */
+  asked: boolean;
   /** "part": beside other groups. "embed": the only one, but inside something else. */
   as: "page" | "embed" | "part";
 }) {
   const { collection } = type.view;
   const { browse: _, ...plain } = collection;
   const page = as === "page";
-  // A base that asks for archived notes only shows them; elsewhere they are out of sight at first.
-  const asked = !page && notes.every((n) => isArchived(n.record));
   return (
     <CollectionView
       records={notes.map((n) => n.record)}
@@ -220,6 +221,7 @@ function TypeCards({
         if (page) host.browse.set(type.id, state);
       }}
       onPick={(records) => host.pick(type, records)}
+      part={as === "part"}
     />
   );
 }
@@ -243,6 +245,7 @@ export function Collection({
 }) {
   const shown = new Set(groups.flatMap((g) => g.notes.map((n) => n.record.id)));
   const waiting = host.store.suggestions.filter((s) => shown.has(s.note)).length;
+  const asked = !own && groups.every((g) => g.notes.every((n) => isArchived(n.record)));
   const blocks = groups.flatMap(({ heading, notes }) =>
     [...new Set(notes.map((n) => n.type))].map((type, _i, all) => ({
       type,
@@ -292,6 +295,7 @@ export function Collection({
             host={host}
             type={type}
             notes={notes}
+            asked={asked}
             as={blocks.length > 1 || heading !== null ? "part" : own ? "page" : "embed"}
           />
         </section>

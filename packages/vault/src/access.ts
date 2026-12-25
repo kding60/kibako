@@ -88,7 +88,10 @@ export function judge(type: VaultType, before: string | null, after: string): Ve
     if (!sameValue(was, is))
       return { kind: "refuse", message: `Only the user sets "${key}", in Obsidian. Leave it as it is.` };
   }
-  if (before === null) return { kind: "apply" };
+  if (before === null)
+    return next[ARCHIVED_PROPERTY] === true
+      ? { kind: "refuse", message: "Leave out archived: the user would not come across the new note." }
+      : { kind: "apply" };
   // Nothing is lost, but the person would no longer come across it.
   const away = next[ARCHIVED_PROPERTY] === true;
   if (away !== (old[ARCHIVED_PROPERTY] === true))

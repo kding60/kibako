@@ -176,7 +176,9 @@ export function parseNote(type: VaultType, text: string, options: ParseOptions):
         }
         if (key === ARCHIVED_PROPERTY) {
           if (typeof value === "boolean") data[key] = value;
-          else if (value !== null && value !== "") report(line, `${key}: write true or false`);
+          // Anything else, such as a date, is a property of the person's own.
+          else if (typeof value === "string" && /^(yes|no|on|off|true|false)$/i.test(value.trim()))
+            report(line, `${key}: write true or false`);
           continue;
         }
         const field = type.fields.find((f) => f.key === key);
@@ -489,8 +491,12 @@ export function setProperty(type: VaultType, text: string, key: string, value: u
 }
 
 /** Put a note of any type away, or take it out again. Only that line changes. */
-export const setArchived = (text: string, archived: boolean): EditResult =>
-  writeProperty(text, ARCHIVED_PROPERTY, archived);
+export function setArchived(text: string, archived: boolean): EditResult {
+  const now = readProperties(splitNote(text).yaml)?.[ARCHIVED_PROPERTY];
+  if (typeof now !== "boolean" && now !== undefined && now !== null)
+    return { ok: false, message: `This note’s “archived” property says something else. Rename it first.` };
+  return writeProperty(text, ARCHIVED_PROPERTY, archived);
+}
 
 function writeProperty(text: string, key: string, value: boolean | number | null): EditResult {
   const { yaml, bodyStart, lines } = splitNote(text);

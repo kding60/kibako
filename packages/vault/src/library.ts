@@ -127,14 +127,14 @@ export class VaultLibrary {
     return { notes, types, guides, entries, parse };
   }
 
-  async types(): Promise<{ id: string; name: string; notes: number; about: string }[]> {
+  async types(): Promise<{ id: string; name: string; notes: number; archived: number; about: string }[]> {
     const { types, guides, entries } = await this.load();
-    return [...types.values()].map((t) => ({
-      id: t.id,
-      name: t.name,
-      notes: entries.filter((e) => e.type === t).length,
-      about: firstParagraph(guides.get(t.id) ?? ""),
-    }));
+    return [...types.values()].map((t) => {
+      const all = entries.filter((e) => e.type === t);
+      const archived = all.filter((e) => isArchived(e.note)).length;
+      const about = firstParagraph(guides.get(t.id) ?? "");
+      return { id: t.id, name: t.name, notes: all.length - archived, archived, about };
+    });
   }
 
   /** The type file itself: it already says when to save one, how to write it and which fields it has. */
@@ -240,7 +240,9 @@ export class VaultLibrary {
     const same = entries.find((e) => e.type === type && fold(e.note.title) === fold(note.title));
     if (same && !input.allowDuplicate)
       return no(
-        `"${same.path}" has the same title. Change that note instead, or pass allow_duplicate if this really is another one.`,
+        isArchived(same.note)
+          ? `"${same.path}" has the same title, but the user has archived it. Ask whether to add to that one, or pass allow_duplicate for a new one.`
+          : `"${same.path}" has the same title. Change that note instead, or pass allow_duplicate if this really is another one.`,
       );
     return this.store(
       { path, text, previous: null, message: `Add ${path} (${input.from})` },

@@ -257,7 +257,8 @@ const IndexRow = memo(function IndexRow({
 }) {
   const parts = subtitleText(record.data, config.header.subtitle);
   const subtitle = parts === under ? undefined : parts;
-  const signal = says === "what" ? undefined : config.body.find((el) => el.type === "signal");
+  const signal =
+    says === "what" || isArchived(record) ? undefined : config.body.find((el) => el.type === "signal");
   const facts = says === "why" ? undefined : config.body.find((el) => el.type === "facts");
   const practice = config.body.find((el) => el.type === "practice");
   return (

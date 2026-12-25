@@ -1,5 +1,5 @@
 import type { Arranged, BrowseState, CardSpec, FieldDisplay, Figure, TableSpec } from "@core/vault/view";
-import { getField, placeInRange } from "@core/vault/view";
+import { getField, isArchived, placeInRange } from "@core/vault/view";
 import { cn } from "cn";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import { type CSSProperties, memo } from "react";
@@ -167,7 +167,7 @@ const Row = memo(function Row({
   date?: FieldDisplay;
 }) {
   const day = date && valueText(record.data, date);
-  const signal = config.body.find((el) => el.type === "signal");
+  const signal = isArchived(record) ? undefined : config.body.find((el) => el.type === "signal");
   const title = scalarText(getField(record.data, config.header.title)) ?? record.title ?? "Untitled";
   const subtitle = subtitleText(record.data, config.header.subtitle);
   return (

@@ -7,7 +7,7 @@ description: Save and edit the user's typed notes (recipes, people, articles, bo
 
 A Kibako note is an ordinary markdown note whose `kibako` property names its type. Each type is described by `_types/<type>.md`: when to save one, how to write it, and a yaml block with its fields (note properties) and sections (`## Heading` lists).
 
-Notes whose pin property is on (`always_know: true` in memory) are what the user wants every assistant to know. Read those before you give advice about the user's life or work: `grep -l "^always_know: true" memory/*.md`.
+Notes whose pin property is on (`always_know: true` in memory) are what the user wants every assistant to know. Read those before you give advice about the user's life or work: `grep -l "^always_know: true" memory/*.md`, except archived ones.
 
 ## Saving or changing a note
 
