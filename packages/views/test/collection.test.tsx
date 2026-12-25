@@ -132,6 +132,36 @@ describe("CollectionView", () => {
     expect(card()).toHaveTextContent(/^Atoi$/);
   });
 
+  it("tall covers wait for the first picture, and leave the excerpt to the page", () => {
+    const cover = {
+      field: "data.title",
+      photo_field: "data.front",
+      label_field: "data.level",
+      icon: "books" as const,
+      tall: true as const,
+    };
+    const subtitle = { fields: ["data.level", "data.number"], separator: " · " };
+    const body = [{ type: "excerpt" as const, field: "data.said" }];
+    const cards = { cover, header: { title: "data.title", subtitle }, body };
+    const [atoi, ...others] = records.map((r) => ({ ...r, data: { ...r.data, said: "Liked it" } }));
+    const { container, rerender } = render(
+      <View config={{ cards }} records={[atoi, ...others] as typeof records} />,
+    );
+    const card = () => screen.getByRole("link", { name: "Atoi" }).closest("article");
+    expect(container.querySelector("[data-cover]")).toBeNull();
+    expect(card()).toHaveTextContent("Atoimedium · 8Liked it");
+    // The lines of an index have no cover: they keep the word that would be on it.
+    const { sections } = config;
+    rerender(<View config={{ cards, sections }} records={records} />);
+    expect(screen.getByRole("link", { name: "Atoi" }).closest("li")).toHaveTextContent(/medium/i);
+    const front = { ...atoi, data: { ...atoi?.data, front: { src: "a.svg", alt: "Atoi" } } };
+    rerender(<View config={{ cards }} records={[front, ...others] as typeof records} />);
+    expect(container.querySelectorAll('[data-cover="photo"]')).toHaveLength(1);
+    expect(container.querySelectorAll('[data-cover="tint"]')).toHaveLength(2);
+    expect(card()).toHaveTextContent("mediumAtoi8");
+    expect(card()).not.toHaveTextContent("Liked it");
+  });
+
   it("a bookmark is set from its row, and one press shows only those", async () => {
     render(<View records={[...records.slice(0, 2), record("Two Sum", { number: 1, star: true })]} />);
     const atoi = screen.getByRole("link", { name: "Atoi" }).closest("li") as HTMLElement;

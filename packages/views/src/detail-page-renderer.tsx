@@ -174,7 +174,7 @@ export function DetailPageRenderer({
     ) : null;
 
   const coverSubtitle =
-    cover && subtitle && subtitle.toLowerCase() !== cover.label?.toLowerCase() ? (
+    cover && subtitle && (cover.tall || subtitle.toLowerCase() !== cover.label?.toLowerCase()) ? (
       <p className="t-lead mt-2 first-letter:uppercase">{subtitle}</p>
     ) : null;
   const face = cover ? (

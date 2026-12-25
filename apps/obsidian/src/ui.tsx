@@ -341,7 +341,10 @@ export function NotePage({
   const suggested: WaitingSuggestion[] = host.store.suggestions.filter((s) => s.note === record.id);
   // One column holds words and code alike, as wide as Obsidian's own readable line.
   const { sidebar, sidebar_position } = note.detail;
-  const oneColumn = !cards?.cover && (!sidebar || sidebar_position === "top");
+  const face = cards?.cover && coverFace(cards.cover, record.data, note.title);
+  // A big empty poster would say nothing about the note.
+  const cover = face?.tall && !face.photo ? undefined : face;
+  const oneColumn = !cover && (!sidebar || sidebar_position === "top");
   const page = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // The button that brought the person here went with the page before.
@@ -363,7 +366,7 @@ export function NotePage({
         data={record}
         config={note.detail}
         patchField={(ref, value, index) => host.store.patch(record, ref, value, index)}
-        cover={cards?.cover ? coverFace(cards.cover, record.data, note.title) : undefined}
+        cover={cover}
         leading={
           cards?.header.left?.some((e) => e.type === "avatar") ? (
             <RecordMark cards={cards} record={record} size="xl" />

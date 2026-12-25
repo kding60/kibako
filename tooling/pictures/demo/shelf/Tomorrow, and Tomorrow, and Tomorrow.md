@@ -5,6 +5,7 @@ by: Gabrielle Zevin
 year: "2022"
 status: finished
 recommended_by: Sam
+cover: "[[Tomorrow, and Tomorrow, and Tomorrow.svg]]"
 tags: [friendship, games]
 ---
 ## Thoughts

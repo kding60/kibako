@@ -71,14 +71,14 @@ export function BrowseBar({ spec, state, onChange, records, shown, turns, onPick
               aria-pressed={(tab ?? null) === value}
               onClick={() => filterBy(tabs.field, value)}
               className={cn(
-                "inline-flex h-10 items-baseline gap-1.5 rounded-sm px-2.5 leading-10 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring sm:h-7 sm:leading-7",
+                "inline-flex h-10 items-baseline gap-1.5 rounded-sm px-2 leading-10 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring sm:h-7 sm:px-2.5 sm:leading-7",
                 (tab ?? null) === value
                   ? "bg-foreground font-semibold text-background"
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
               {value === null ? "All" : capital(humanize(value))}{" "}
-              <span className="tabular font-normal text-xs">{count}</span>
+              <span className="tabular font-normal text-xs max-sm:hidden">{count}</span>
             </button>
           ))}
         </div>

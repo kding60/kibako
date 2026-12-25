@@ -16,7 +16,7 @@ import { EmptyState } from "./chrome/empty-state.tsx";
 import { SectionedCardsView } from "./sectioned-cards-view.tsx";
 import { TableView } from "./table-view.tsx";
 import type { CollectionProps, ViewRecord } from "./types.ts";
-import { withoutSaid } from "./utils/card.ts";
+import { forCovers, hasPicture, withoutSaid } from "./utils/card.ts";
 
 export interface CollectionViewProps extends CollectionProps<CollectionSpec> {
   /** What was chosen the last time this collection was open. */
@@ -38,6 +38,13 @@ export function CollectionView({
 }: CollectionViewProps) {
   const [chosen, setChosen] = useState(browse);
   const { cards, sections, table, browse: spec } = useFilled(config, records);
+  const { cover } = cards;
+  const pictured = useMemo(
+    () => cover !== undefined && records.some((r) => hasPicture(cover, r.data)),
+    [cover, records],
+  );
+  // Lines of a table or an index have no cover to say its label.
+  const drawn = useMemo(() => forCovers(cards, pictured), [cards, pictured]);
   const state = spec && currentBrowse(spec, chosen);
   // Notes under the values of a choice get headings; words anyone can write would each have their own.
   const by = spec?.sorts.find((s) => s.field === state?.sort && s.order && !(s.field in state.filters));
@@ -46,7 +53,7 @@ export function CollectionView({
     f.order && f.field in (state?.filters ?? {}) ? f.field : [],
   );
   const said = [...filled, ...(by ? [by.field] : [])].join("\n");
-  const plain = useMemo(() => withoutSaid(cards, said === "" ? [] : said.split("\n")), [cards, said]);
+  const plain = useMemo(() => withoutSaid(drawn, said === "" ? [] : said.split("\n")), [drawn, said]);
   if (!spec || !state)
     return table ? (
       <TableView
@@ -58,7 +65,7 @@ export function CollectionView({
     ) : sections ? (
       <SectionedCardsView {...shared} records={records} config={cards} sections={sections} />
     ) : (
-      <CardsView {...shared} records={records} config={cards} />
+      <CardsView {...shared} records={records} config={drawn} />
     );
   const left = narrow(records, spec, state);
   const groups = arrange(left, spec, state);

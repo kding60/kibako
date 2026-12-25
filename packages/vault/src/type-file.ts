@@ -522,8 +522,8 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
     ...stats.flatMap((key) => namesIn(byKey.get(key)?.note)),
     ...subtitleKeys,
     ...(image ? [image] : []),
-    // Written on the cover, which opens the page too.
-    ...(coverSpec?.label ? [coverSpec.label] : []),
+    // Written on the cover, which opens the page too. A tall one has it only on its card.
+    ...(coverSpec?.label && !coverSpec.tall ? [coverSpec.label] : []),
   ]);
   if (card.bookmark) placed.add(card.bookmark);
   if (known) placed.add(known.key);

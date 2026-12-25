@@ -86,10 +86,12 @@ export function CoverBand({
         </span>
       ) : null}
       {label && face.tall ? (
-        // A tag in the corner: posters have words of their own at the foot.
-        <span className="absolute top-2 left-2 max-w-[55%] truncate rounded-sm bg-card px-1.5 py-0.5 text-foreground text-xs shadow-(--shadow-card) ring-1 ring-(--scrim)/25 first-letter:uppercase dark:ring-foreground/40">
-          {humanize(label)}
-        </span>
+        // A tag in the corner: posters have words of their own at the foot. The page says it beside the title.
+        variant === "hero" ? null : (
+          <span className="absolute top-2 left-2 max-w-[55%] truncate rounded-sm bg-card px-1.5 py-0.5 text-foreground text-xs shadow-(--shadow-card) ring-1 ring-(--scrim)/25 first-letter:uppercase dark:ring-foreground/40">
+            {humanize(label)}
+          </span>
+        )
       ) : label ? (
         <span
           className={cn("absolute font-heading italic first-letter:uppercase", photo && "on-photo", v.label)}

@@ -7,6 +7,7 @@ status: finished
 rating: 5
 recommended_by: Elena
 finished: 2026-08-17
+cover: "[[Piranesi.svg]]"
 tags: [fantasy, mystery]
 favorite: true
 ---
