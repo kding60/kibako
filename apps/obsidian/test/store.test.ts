@@ -1,11 +1,16 @@
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { versionOf } from "@core/vault";
-import type { App } from "obsidian";
+import type { App, TFolder } from "obsidian";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LoadedNote, WaitingSuggestion } from "../src/store.ts";
 
-vi.mock("obsidian", () => ({ TFile: class {} }));
+vi.mock("obsidian", async () => ({
+  TFile: class {},
+  // The one that comes with Obsidian's own package.
+  moment: createRequire(createRequire(import.meta.url).resolve("obsidian/package.json"))("moment"),
+}));
 const { TFile } = await import("obsidian");
 const { Store } = await import("../src/store.ts");
 
@@ -201,5 +206,61 @@ it("a note lists the notes that link to it, newest first, with what each says", 
   expect((await store.linkedTo(priya, 9)).items[2]).toMatchObject({
     note: { type: { id: "person" } },
     words: "How you met",
+  });
+});
+
+describe("the journal", () => {
+  const paths = [
+    "daily/2026-12-22.md",
+    "daily/2026-12-03.md",
+    "daily/2026-13-40.md",
+    "daily/plan.md",
+    "ideas.md",
+  ];
+  const daily = { enabled: true, instance: { options: { folder: "daily" } as Record<string, string> } };
+  beforeEach(() => {
+    for (const path of paths) texts.set(path, "## Done\nWords.\n");
+    made = vaultOf(texts);
+    const internalPlugins = { getPluginById: (id: string) => (id === "daily-notes" ? daily : null) };
+    store = new Store(Object.assign(made.app, { internalPlugins }));
+    daily.enabled = true;
+    daily.instance.options = { folder: "daily" };
+  });
+  const dates = () => store.days().map((d) => d.date);
+  const others = () => store.otherNotes().map((f) => f.path);
+
+  it("has the notes Daily notes made, newest first, and Other notes has the rest", () => {
+    expect(dates()).toEqual(["2026-12-22", "2026-12-03"]);
+    expect(others()).toEqual(expect.arrayContaining(["daily/2026-13-40.md", "daily/plan.md", "ideas.md"]));
+    expect(others()).not.toContain("daily/2026-12-22.md");
+    expect(store.ordinaryNotes()).toHaveLength(store.otherNotes().length + 2);
+  });
+
+  it("follows the settings: another format, or turned off", () => {
+    expect(dates()).toHaveLength(2);
+    daily.instance.options = { folder: "daily", format: "YYYY-DD-MM" };
+    expect(dates()).toEqual(["2026-03-12"]);
+    daily.enabled = false;
+    expect(dates()).toEqual([]);
+    expect(others()).toContain("daily/2026-12-22.md");
+  });
+
+  it("leaves out a hidden folder, and reads a day again only when it changed", async () => {
+    const [day] = store.days();
+    if (!day) throw new Error("no day");
+    const read = vi.spyOn(made.vault, "cachedRead");
+    expect(await store.partsOf(day)).toEqual([{ heading: "Done", text: "Words." }]);
+    await store.partsOf(day);
+    expect(read).toHaveBeenCalledTimes(1);
+    store.hiddenFolders = ["daily"];
+    expect(dates()).toEqual([]);
+  });
+
+  it("without a folder of their own they are where Obsidian puts new notes", () => {
+    daily.instance.options = {};
+    made.app.fileManager.getNewFileParent = () => ({ path: "daily" }) as TFolder;
+    expect(dates()).toEqual(["2026-12-22", "2026-12-03"]);
+    made.app.fileManager.getNewFileParent = () => ({ path: "/" }) as TFolder;
+    expect(dates()).toEqual([]);
   });
 });

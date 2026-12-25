@@ -1,7 +1,7 @@
 // pnpm preview <type or note> …: the plugin's pages in a browser without a window, for looking at a change.
-//   pnpm preview recipe "cooking/Beef Pho.md"
+//   pnpm preview recipe "cooking/Beef Pho.md" journal journal:Learned
 // Takes each from the made-up vault, wide and narrow, light and dark, and prints where the pictures are.
-// Only collections and notes, without "Linked from" and waiting suggestions, and tables and callouts only
+// Only collections, notes and the Journal, without "Linked from" and waiting suggestions, and tables and callouts only
 // roughly as Obsidian draws them. Home, the sidebar, the other pages and everything Obsidian draws itself need
 // `pnpm pictures`. Needs Google Chrome.
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -40,6 +40,7 @@ const vault: Vault = {
 // A mistake in the type or the note being worked on is the likeliest thing to go wrong: say it with its line.
 const types = new Map(readdirSync(TYPES).map((f) => [f.replace(/\.md$/, ""), join(TYPES, f)]));
 const wrong = wanted.flatMap((what) => {
+  if (/^journal(:|$)/.test(what)) return [];
   const id = types.has(what) ? what : noteTypeOf(notes.get(what) ?? "");
   const file = id && types.get(id);
   if (!file) return [`"${what}" is not a type, nor the path of a note in ${DEMO} that has one`];

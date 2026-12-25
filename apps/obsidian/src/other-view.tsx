@@ -88,7 +88,13 @@ export class OtherView extends ReactView {
               </a>
             ) : undefined
           }
-          description={only ? undefined : "Everything in this vault that isn’t in a collection."}
+          description={
+            only
+              ? undefined
+              : host.store.days().length > 0
+                ? "Everything in this vault that isn’t in a collection or the journal."
+                : "Everything in this vault that isn’t in a collection."
+          }
         />
         {files.length === 0 ? (
           <EmptyState title={only ? "Nothing in this folder now" : "No other notes"} illustration="caught-up">

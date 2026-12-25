@@ -32,7 +32,7 @@ Then turn on Kibako in Settings → Community plugins. Run the same command agai
   <img src="images/home.webp" alt="Home: two changes waiting for review, the collections with those for Study under their own heading, recently changed notes, and promises, reviews and birthdays coming up.">
 </picture>
 
-The left sidebar has a **Kibako | Folders** switch at the top. Kibako has New note, Home, Suggestions and every type with its count; the plus beside a type starts a note of that type. Folders is Obsidian's own file list. "Kibako: Switch sidebar between Kibako and folders" does the same from the command palette, and can have a hotkey. Turning the plugin on in Obsidian's settings opens both the sidebar and Home, so turning it off and on brings them back if you have closed them.
+The left sidebar has a **Kibako | Folders** switch at the top. Kibako has New note, Home, Suggestions, Journal and every type with its count; the plus beside a type starts a note of that type. Folders is Obsidian's own file list. "Kibako: Switch sidebar between Kibako and folders" does the same from the command palette, and can have a hotkey. Turning the plugin on in Obsidian's settings opens both the sidebar and Home, so turning it off and on brings them back if you have closed them.
 
 Collections that belong together can share a category: put `category: Study` in each of their type files, and the sidebar lists them under **Study** instead of under Collections. The heading opens a page with those collections, what is coming up in them and what changed last. Only the listing changes; the notes stay in their folders.
 
@@ -57,9 +57,17 @@ For something you practise, such as problems or flash cards, a type can have a r
 
 The sidebars, the row of tabs and the status bar share one colour, and tables and notes in the editor have the same paper, ink and type as the pages. "Use my theme's colours" in Kibako's settings turns all of it off and keeps your Obsidian theme.
 
+### Journal
+
+When Obsidian's own **Daily notes** (Settings → Core plugins) has made some, the sidebar has **Journal**: your days, newest first and by month, with what you wrote under each heading. Headings you left empty are not shown, and a long day ends with **Read the rest**. The **Heading** menu shows one heading by itself on all days, such as everything you learned; it has the `#` and `##` headings that are on more than one day, ten at most.
+
+It is for reading back. You write in the note as always: the pencil beside a day opens it in the editor, at the heading when you are reading only one, and **Write today's note** opens today's or makes it from your template. The sidebar stays as it is, and Back returns to the Journal. Saved changes show up there right away. Checkboxes are ticked in the note, not here.
+
+Kibako reads the folder and the date format from Daily notes' settings and changes nothing in the notes. They have no type, so assistants connected through a Kibako server don't see them.
+
 ### Other notes
 
-Ordinary notes, the ones without a `kibako` property, have their own heading in the sidebar, **Other notes**, with your folders and loose notes under it. The heading opens a page of all of them, by folder, with their first line and when they changed; a folder opens a page of its own. A note opens in the editor as always, and they appear in Home's "Recently changed". Your templates folder is left out, and so is any folder you name under "Folders to hide" in Kibako's settings.
+The rest of your ordinary notes, the ones without a `kibako` property, have their own heading in the sidebar, **Other notes**, with your folders and loose notes under it. The heading opens a page of all of them, by folder, with their first line and when they changed; a folder opens a page of its own. A note opens in the editor as always, and they appear in Home's "Recently changed". Your templates folder is left out, and so is any folder you name under "Folders to hide" in Kibako's settings.
 
 **Turn into…** makes one a recipe, a person or any other type. It is on the note's row, in the note's menu and in the command palette. It adds the `kibako` property and changes nothing else, and the note stays in its folder. If its headings don't fit the type, the note's page says which lines to fix. To undo it, delete the property.
 

@@ -6,7 +6,7 @@ interface Listed {
 }
 
 /** "/Daily/ " → "daily": the way folders are compared, as most computers do. */
-const folderKey = (folder: string) =>
+export const folderKey = (folder: string) =>
   folder
     .trim()
     .replace(/^\/+|\/+$/g, "")

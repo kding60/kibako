@@ -9,6 +9,12 @@ export class Component {
 export class TFile {}
 export class Notice {}
 export class Menu {}
+export const addIcon = () => {};
+/** Every icon is a pencil here: only the button that edits a day has one on these pages. */
+export function setIcon(el: HTMLElement): void {
+  el.innerHTML =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21.2 6.8a1 1 0 0 0-4-4L3.8 16.2a2 2 0 0 0-.5.8l-1.3 4.4a.5.5 0 0 0 .6.6L7 20.7a2 2 0 0 0 .8-.5zM15 5l4 4"/></svg>';
+}
 export const Keymap = { isModEvent: () => false };
 
 /** `> [!note]- Title`: folded, as Obsidian first shows it. Its icon and colours are left out. */

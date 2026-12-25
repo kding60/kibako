@@ -37,6 +37,12 @@ export interface Host {
   openHome: (pane?: PaneType | boolean) => void;
   /** `folder`: one folder at the top of the vault; without it, every other note. */
   openOther: (pane?: PaneType | boolean, folder?: string) => void;
+  /** The daily notes, one after the other. */
+  openJournal: (pane?: PaneType | boolean) => void;
+  /** Today's daily note, made from the person's template when it is not there yet. */
+  openToday: () => void;
+  /** An ordinary note in the editor, ready to write in. `line` from 1. */
+  write: (file: TFile, pane: PaneType | boolean, line?: number) => void;
   /** The page of one category of collections. */
   openCategory: (name: string, pane: PaneType | boolean) => void;
   openSettings: () => void;
@@ -49,7 +55,7 @@ export interface Host {
   browse: Map<string, BrowseState>;
   /** Opens one of these notes by chance; without them, one of what is chosen above the type's collection. */
   pick: (type: VaultType, from?: readonly ViewRecord[]) => void;
-  /** Where the main pane is, for the sidebar: "home", "suggestions", "other", "folder:<name>", "category:<name>", "note:<path>", "type:<id>" or nowhere of ours. */
+  /** Where the main pane is, for the sidebar: "home", "suggestions", "journal", "other", "folder:<name>", "category:<name>", "note:<path>", "type:<id>" or nowhere of ours. */
   current: string | null;
   /** Whether the Kibako sidebar is in sight. */
   railShown: boolean;
@@ -63,6 +69,7 @@ const CATEGORY = "kibako-category:";
 export const HOME_HREF = "/";
 export const SUGGESTIONS_HREF = "kibako-suggestions:";
 export const OTHER_HREF = "kibako-other:";
+export const JOURNAL_HREF = "kibako-journal:";
 export const folderHref = (name: string) => `${OTHER_HREF}${encodeURIComponent(name)}`;
 export const fileHref = (file: TFile) => `${FILE}${encodeURIComponent(file.path)}`;
 export const noteHref = (record: ViewRecord) => `${NOTE}${encodeURIComponent(record.id)}`;
@@ -104,10 +111,13 @@ export function Root({ host, path, children }: { host: Host; path: string; child
       host.openCategory(decodeURIComponent(href.slice(CATEGORY.length)), pane);
     else if (href === HOME_HREF) host.openHome(pane);
     else if (href === SUGGESTIONS_HREF) host.openSuggestions(pane);
+    else if (href === JOURNAL_HREF) host.openJournal(pane);
     else if (href.startsWith(OTHER_HREF))
       host.openOther(pane, decodeURIComponent(href.slice(OTHER_HREF.length)));
     else if (link?.classList.contains("internal-link")) {
-      void host.app.workspace.openLinkText(link.dataset.href ?? href, path, pane);
+      // Several notes can be on one page: a link is read from the one it is in.
+      const from = link.closest<HTMLElement>("[data-source]")?.dataset.source ?? path;
+      void host.app.workspace.openLinkText(link.dataset.href ?? href, from, pane);
     } else return;
     event.preventDefault();
   };

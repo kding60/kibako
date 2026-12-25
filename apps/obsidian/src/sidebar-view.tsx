@@ -12,6 +12,7 @@ import {
   folderHref,
   HOME_HREF,
   type Host,
+  JOURNAL_HREF,
   OTHER_HREF,
   SUGGESTIONS_HREF,
 } from "./ui.tsx";
@@ -150,6 +151,11 @@ function Sidebar({ host }: { host: Host }) {
             </span>
           ) : null}
         </Item>
+        {store.days().length > 0 ? (
+          <Item href={JOURNAL_HREF} icon="calendar-days" current={current === "journal"}>
+            Journal
+          </Item>
+        ) : null}
       </div>
       {alone.length > 0 || categories.length === 0 ? (
         <>
