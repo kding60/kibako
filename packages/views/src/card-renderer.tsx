@@ -124,7 +124,7 @@ export const CardRenderer = memo(function CardRenderer({
         )}
       </header>
       {config.body.length > 0 ? (
-        <div className={cn("flex flex-1 flex-col gap-2.5 pt-2.5 pb-3.5", side)}>
+        <div className={cn("flex flex-1 flex-col gap-2.5 pt-2.5 pb-3.5 empty:pt-0", side)}>
           {config.body.map((el, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: positional config
             <ElementRenderer key={i} element={el} {...shared} />
