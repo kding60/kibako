@@ -36,6 +36,8 @@ The left sidebar has a **Kibako | Folders** switch at the top. Kibako has New no
 
 Collections that belong together can share a category: put `category: Study` in each of their type files, and the sidebar lists them under **Study** instead of under Collections. The heading opens a page with those collections, what is coming up in them and what changed last. Only the listing changes; the notes stay in their folders.
 
+A note without a type can be in a category too, such as a cheat sheet that is neither a problem nor a topic: keep it in the folder that holds the category’s collections, here `study/`, or anywhere below it. This works while every type kept in that folder has the same category. The sidebar has **Notes** for these under the collections, and the category’s page lists them.
+
 Home and the sidebar are built from your types, so a new file in `_types/` appears there by itself. The first sentence of a type file says what the collection is for, on its category's page and while the collection is still empty.
 
 The path in the bar above a note or a collection stays in Kibako too: in `study / problems`, **problems** opens Problems and **study** opens the Study page. A folder Kibako has no page for is shown in Obsidian's file list, and so is every folder while the sidebar is on Folders.
@@ -67,7 +69,7 @@ Kibako reads the folder and the date format from Daily notes' settings and chang
 
 ### Other notes
 
-The rest of your ordinary notes, the ones without a `kibako` property, have their own heading in the sidebar, **Other notes**, with your folders and loose notes under it. The heading opens a page of all of them, by folder, with their first line and when they changed; a folder opens a page of its own. A note opens in the editor as always, and they appear in Home's "Recently changed". Your templates folder is left out, and so is any folder you name under "Folders to hide" in Kibako's settings.
+The rest of your ordinary notes, the ones without a `kibako` property, have their own heading in the sidebar, **Other notes**, with your folders and loose notes under it, except those in a category’s folder, which are listed with the category. The heading opens a page of all of them, by folder, with their first line and when they changed; a folder opens a page of its own. A note opens in the editor as always, and they appear in Home's "Recently changed". Your templates folder is left out, and so is any folder you name under "Folders to hide" in Kibako's settings.
 
 **Turn into…** makes one a recipe, a person or any other type. It is on the note's row, in the note's menu and in the command palette. It adds the `kibako` property and changes nothing else, and the note stays in its folder. If its headings don't fit the type, the note's page says which lines to fix. To undo it, delete the property.
 

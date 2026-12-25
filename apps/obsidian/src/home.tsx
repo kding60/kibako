@@ -11,9 +11,8 @@ import {
 import { cn } from "cn";
 import type { TFile } from "obsidian";
 import { type ReactNode, useId } from "react";
-import { byCategory } from "./categories.ts";
 import { Icon } from "./icon.tsx";
-import type { LoadedNote, TypeCollection } from "./store.ts";
+import type { Listing, LoadedNote, TypeCollection } from "./store.ts";
 import { titleOf } from "./suggestions.tsx";
 import {
   categoryHref,
@@ -22,6 +21,7 @@ import {
   type Host,
   JOURNAL_HREF,
   noteHref,
+  notesHref,
   OTHER_HREF,
   SUGGESTIONS_HREF,
 } from "./ui.tsx";
@@ -39,23 +39,21 @@ export interface Recent {
 
 export function Home({
   host,
-  collections,
-  others,
+  listing,
   days,
   highlights,
   recent,
 }: {
   host: Host;
-  collections: TypeCollection[];
-  /** How many notes are in no collection, without the daily ones. */
-  others: number;
+  listing: Listing;
   /** How many daily notes there are. */
   days: number;
   highlights: Highlight<ViewRecord>[];
   recent: Recent[];
 }) {
   const waiting = host.store.suggestions;
-  const { alone, categories } = byCategory(collections);
+  const { alone, categories, others } = listing;
+  const collections = [...alone, ...categories.flatMap((c) => c.collections)];
   const empty = collections.every((c) => c.files.length === 0) && waiting.length === 0;
   return (
     <div className="mx-auto max-w-[70rem] px-4 pt-7 pb-16 sm:px-8 sm:pt-10">
@@ -80,11 +78,11 @@ export function Home({
         {/* The Kibako sidebar already lists these; with folders there, or no sidebar, they are here. */}
         {collections.length > 0 && (!host.railShown || empty) ? (
           <>
-            {alone.length > 0 || others > 0 || days > 0 ? (
+            {alone.length > 0 || others.length > 0 || days > 0 ? (
               <Section title="Collections" className="lg:col-start-1" listClassName={TWO_ACROSS}>
                 <CollectionRows collections={alone} />
                 <NotesRow title="Journal" icon="calendar-days" href={JOURNAL_HREF} count={days} />
-                <NotesRow title="Other notes" icon="files" href={OTHER_HREF} count={others} />
+                <NotesRow title="Other notes" icon="files" href={OTHER_HREF} count={others.length} />
               </Section>
             ) : null}
             {categories.map((category) => (
@@ -96,6 +94,12 @@ export function Home({
                 listClassName={TWO_ACROSS}
               >
                 <CollectionRows collections={category.collections} />
+                <NotesRow
+                  title="Notes"
+                  icon="files"
+                  href={notesHref(category.name)}
+                  count={category.notes.length}
+                />
               </Section>
             ))}
           </>
@@ -203,7 +207,7 @@ export function RecentlyChanged({ host, recent }: { host: Host; recent: Recent[]
               {note?.record.title ?? file.basename}
             </span>
             <span className="hidden w-20 shrink-0 truncate text-muted-foreground text-xs sm:block">
-              {note?.type.name ?? (host.store.dateOf(file) === null ? "Other notes" : "Journal")}
+              {note?.type.name ?? host.store.listNameOf(file)}
             </span>
             <RelativeTime
               value={new Date(file.stat.mtime)}

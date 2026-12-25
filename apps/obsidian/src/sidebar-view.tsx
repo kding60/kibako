@@ -1,6 +1,5 @@
 import { cn } from "cn";
 import { Fragment, type ReactNode } from "react";
-import { byCategory } from "./categories.ts";
 import { Icon, KIBAKO_ICON } from "./icon.tsx";
 import { topLevel } from "./other-notes.ts";
 import { ReactView } from "./react-view.tsx";
@@ -13,6 +12,7 @@ import {
   HOME_HREF,
   type Host,
   JOURNAL_HREF,
+  notesHref,
   OTHER_HREF,
   SUGGESTIONS_HREF,
 } from "./ui.tsx";
@@ -100,7 +100,16 @@ function Heading({
   );
 }
 
-function Collections({ host, collections }: { host: Host; collections: TypeCollection[] }) {
+function Collections({
+  host,
+  collections,
+  children,
+}: {
+  host: Host;
+  collections: TypeCollection[];
+  /** What stands below them. */
+  children?: ReactNode;
+}) {
   return (
     <ul className="flex flex-col gap-px">
       {collections.map(({ type, files }) => (
@@ -122,6 +131,7 @@ function Collections({ host, collections }: { host: Host; collections: TypeColle
           </button>
         </li>
       ))}
+      {children}
     </ul>
   );
 }
@@ -129,9 +139,8 @@ function Collections({ host, collections }: { host: Host; collections: TypeColle
 function Sidebar({ host }: { host: Host }) {
   const { store, current } = host;
   const waiting = store.suggestions.length;
-  const others = store.otherNotes();
+  const { alone, categories, others } = store.listing();
   const { folders, loose } = topLevel(others);
-  const { alone, categories } = byCategory(store.collections());
   return (
     <nav aria-label="Kibako" className="flex min-h-full flex-col px-3 pt-2 pb-3 text-sidebar-foreground">
       <div className="flex flex-col gap-px">
@@ -166,16 +175,25 @@ function Sidebar({ host }: { host: Host }) {
       {store.types.size === 0 ? (
         <p className="px-2.5 text-rail-muted text-sm">No types yet. Add one to the _types folder.</p>
       ) : null}
-      {categories.map(({ name, collections }) => (
+      {categories.map(({ name, collections, notes }) => (
         <Fragment key={name}>
           <Heading
             href={categoryHref(name)}
-            count={collections.reduce((sum, c) => sum + c.files.length, 0)}
+            count={collections.reduce((sum, c) => sum + c.files.length, notes.length)}
             current={current === `category:${name}`}
           >
             {name}
           </Heading>
-          <Collections host={host} collections={collections} />
+          <Collections host={host} collections={collections}>
+            {notes.length > 0 ? (
+              <li>
+                <Item href={notesHref(name)} icon="files" current={current === `notes:${name}`}>
+                  <span className="min-w-0 flex-1 truncate">Notes</span>
+                  <span className="tabular text-rail-muted text-xs">{notes.length}</span>
+                </Item>
+              </li>
+            ) : null}
+          </Collections>
         </Fragment>
       ))}
       {others.length > 0 ? (

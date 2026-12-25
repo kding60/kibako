@@ -13,7 +13,7 @@ The notes in your vault are the only copy. There is no database, no account, and
 
 ## Your notes stay markdown
 
-A note that says `kibako: recipe` opens as a recipe, with its photo, times, scalable ingredients and a cooking mode. The pencil shows the markdown. Notes without a kind are listed under Other notes and open in the editor as always.
+A note that says `kibako: recipe` opens as a recipe, with its photo, times, scalable ingredients and a cooking mode. The pencil shows the markdown. Notes without a kind have lists of their own and open in the editor as always.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/markdown-dark.webp">

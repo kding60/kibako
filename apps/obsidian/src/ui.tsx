@@ -36,7 +36,7 @@ export interface Host {
   openCollection: (type: VaultType, pane: PaneType | boolean) => void;
   openSuggestions: (pane?: PaneType | boolean) => void;
   openHome: (pane?: PaneType | boolean) => void;
-  /** `folder`: one folder at the top of the vault; without it, every other note. */
+  /** `folder`: one folder at the top of the vault; without it, every note under Other notes. */
   openOther: (pane?: PaneType | boolean, folder?: string) => void;
   /** The daily notes, one after the other. */
   openJournal: (pane?: PaneType | boolean) => void;
@@ -46,6 +46,8 @@ export interface Host {
   write: (file: TFile, pane: PaneType | boolean, line?: number) => void;
   /** The page of one category of collections. */
   openCategory: (name: string, pane: PaneType | boolean) => void;
+  /** The ordinary notes in one category's folders. */
+  openNotesOf: (category: string, pane: PaneType | boolean) => void;
   openSettings: () => void;
   /** Ask which type, then make this ordinary note one of it. */
   turnInto: (file: TFile) => void;
@@ -56,7 +58,7 @@ export interface Host {
   browse: Map<string, BrowseState>;
   /** Opens one of these notes by chance; without them, one of what is chosen above the type's collection. */
   pick: (type: VaultType, from?: readonly ViewRecord[]) => void;
-  /** Where the main pane is, for the sidebar: "home", "suggestions", "journal", "other", "folder:<name>", "category:<name>", "note:<path>", "type:<id>" or nowhere of ours. */
+  /** Where the main pane is, for the sidebar: "home", "suggestions", "journal", "other", "folder:<name>", "category:<name>", "notes:<category>", "note:<path>", "type:<id>" or nowhere of ours. */
   current: string | null;
   /** Whether the Kibako sidebar is in sight. */
   railShown: boolean;
@@ -67,6 +69,7 @@ const NOTE = "kibako-note:";
 const FILE = "kibako-file:";
 const COLLECTION = "kibako-type:";
 const CATEGORY = "kibako-category:";
+const NOTES = "kibako-notes:";
 export const HOME_HREF = "/";
 export const SUGGESTIONS_HREF = "kibako-suggestions:";
 export const OTHER_HREF = "kibako-other:";
@@ -75,6 +78,7 @@ export const folderHref = (name: string) => `${OTHER_HREF}${encodeURIComponent(n
 export const fileHref = (file: TFile) => `${FILE}${encodeURIComponent(file.path)}`;
 export const noteHref = (record: ViewRecord) => `${NOTE}${encodeURIComponent(record.id)}`;
 export const categoryHref = (name: string) => `${CATEGORY}${encodeURIComponent(name)}`;
+export const notesHref = (category: string) => `${NOTES}${encodeURIComponent(category)}`;
 export const collectionHref = (type: VaultType) => `${COLLECTION}${type.id}`;
 /** The time in steps of a quarter of an hour, the same object within one: what a card says follows the day. */
 let clock = new Date(0);
@@ -111,6 +115,7 @@ export function Root({ host, path, children }: { host: Host; path: string; child
       if (type) host.openCollection(type, pane);
     } else if (href.startsWith(CATEGORY))
       host.openCategory(decodeURIComponent(href.slice(CATEGORY.length)), pane);
+    else if (href.startsWith(NOTES)) host.openNotesOf(decodeURIComponent(href.slice(NOTES.length)), pane);
     else if (href === HOME_HREF) host.openHome(pane);
     else if (href === SUGGESTIONS_HREF) host.openSuggestions(pane);
     else if (href === JOURNAL_HREF) host.openJournal(pane);

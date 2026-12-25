@@ -27,6 +27,7 @@ import {
 } from "@core/vault";
 import type { ViewRecord } from "@core/views";
 import { type App, moment, TFile } from "obsidian";
+import { byCategory, type Category, categoryOf } from "./categories.ts";
 import { commonHeadings, DAY_FORMAT, type DailyNotes, dayName, sameHeading } from "./daily-notes.ts";
 import { isLeftOut } from "./other-notes.ts";
 
@@ -60,6 +61,15 @@ export interface Day {
   date: string;
 }
 
+/** Everything Kibako lists: each note is in one of these, once. */
+export interface Listing {
+  /** The collections in no category. */
+  alone: TypeCollection[];
+  categories: Category<TypeCollection, TFile>[];
+  /** The notes in no collection and in no category's folder, without the days of the journal. */
+  others: TFile[];
+}
+
 /** A note that links to another, and what it says there. */
 export interface LinkedNote {
   file: TFile;
@@ -77,7 +87,7 @@ export class Store {
   broken = new Map<string, Problem[]>();
   /** Oldest first. */
   suggestions: WaitingSuggestion[] = [];
-  /** Folders the person keeps out of Other notes. */
+  /** Folders whose ordinary notes the person keeps out of Kibako. */
   hiddenFolders: string[] = [];
   private cache = new Map<string, { mtime: number; note: LoadedNote }>();
   private lines = new Map<string, { mtime: number; line: string }>();
@@ -149,6 +159,11 @@ export class Store {
     return typeof id === "string" ? id : null;
   }
 
+  /** A to Z: the one order, since the first type kept in a folder says what the folder is. */
+  typesByName(): VaultType[] {
+    return [...this.types.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }
+
   /** Every type with its notes, A to Z, from Obsidian's own index (no file read). */
   collections(): TypeCollection[] {
     const byType = new Map([...this.types.keys()].map((id): [string, TFile[]] => [id, []]));
@@ -156,9 +171,7 @@ export class Store {
       if (file.path.startsWith("_")) continue;
       byType.get(this.typeIdOf(file) ?? "")?.push(file);
     }
-    return [...this.types.values()]
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .map((type) => ({ type, files: byType.get(type.id) ?? [] }));
+    return this.typesByName().map((type) => ({ type, files: byType.get(type.id) ?? [] }));
   }
 
   /** Every note that is in no collection, except templates and the folders the person hides. */
@@ -258,7 +271,17 @@ export class Store {
     return found && found.position.start.line + 1;
   }
 
-  isOther(file: TFile): boolean {
+  listing(): Listing {
+    return byCategory(this.collections(), this.otherNotes());
+  }
+
+  /** Where this ordinary note is listed, said beside notes from other lists. */
+  listNameOf(file: TFile): string {
+    if (this.dateOf(file) !== null) return "Journal";
+    return categoryOf(file.path, this.typesByName()) ?? "Other notes";
+  }
+
+  isOrdinary(file: TFile): boolean {
     return (
       file.extension === "md" && !file.path.startsWith("_") && !this.types.has(this.typeIdOf(file) ?? "")
     );

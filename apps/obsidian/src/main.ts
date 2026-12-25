@@ -42,7 +42,7 @@ interface Settings {
   matchTheme: boolean;
   /** Go to Home whenever the vault opens. Without it, Home shows only when no tab is open. */
   startAtHome: boolean;
-  /** Folders whose notes are not listed under Other notes or on Home. */
+  /** Folders whose ordinary notes Kibako lists nowhere. */
   hiddenFolders: string[];
   /** The Kibako sidebar and Home have been shown once; after that the person's own choice stays. */
   welcomed: boolean;
@@ -110,9 +110,10 @@ export default class KibakoPlugin extends Plugin {
     this.addCommands();
     this.registerEvent(
       this.app.workspace.on("file-menu", (menu, file) => {
-        if (!(file instanceof TFile) || this.store.types.size === 0 || !this.store.isOther(file)) return;
+        if (!(file instanceof TFile) || this.store.types.size === 0 || !this.store.isOrdinary(file)) return;
         menu.addItem((item) =>
           item
+            .setSection("action")
             .setTitle("Turn into…")
             .setIcon(KIBAKO_ICON)
             .onClick(() => this.turnInto(file)),
@@ -178,6 +179,7 @@ export default class KibakoPlugin extends Plugin {
           ...(line === undefined ? {} : { eState: { line: line - 1 } }),
         }),
       openCategory: (name, pane) => void this.openCategory(name, pane),
+      openNotesOf: (category, pane) => void this.openOther(pane, "", category),
       turnInto: (file) => this.turnInto(file),
       openSettings: () => {
         // Not in Obsidian's published types, but what its own "Settings" button does.
@@ -204,13 +206,20 @@ export default class KibakoPlugin extends Plugin {
     if (view.getViewType() === SUGGESTIONS_VIEW) return "suggestions";
     if (view.getViewType() === JOURNAL_VIEW) return "journal";
     if (view instanceof CategoryView) return `category:${view.category}`;
-    if (view instanceof OtherView) return view.folder === "" ? "other" : `folder:${view.folder}`;
+    if (view instanceof OtherView) {
+      if (view.category !== "") return `notes:${view.category}`;
+      return view.folder === "" ? "other" : `folder:${view.folder}`;
+    }
     const { file } = view as { file?: TFile | null };
     if (!file) return null;
     const type = this.typeOfBase(file.path) ?? this.store.typeAt(file.path);
     if (type) return `type:${type.id}`;
     if (!this.store.ordinaryNotes().includes(file)) return null;
     if (this.store.dateOf(file) !== null) return "journal";
+    const { categories, others } = this.store.listing();
+    const category = categories.find((c) => c.notes.includes(file));
+    if (category) return `notes:${category.name}`;
+    if (!others.includes(file)) return null;
     const folder = topFolder(file.path);
     return folder === null ? `note:${file.path}` : `folder:${folder}`;
   }
@@ -398,7 +407,7 @@ export default class KibakoPlugin extends Plugin {
         .slice(0, crumbs.indexOf(crumb) + 1)
         .map((el) => el.textContent)
         .join("/");
-      const place = placeOf(folder, [...this.store.types.values()]);
+      const place = placeOf(folder, this.store.typesByName());
       const daily = this.store.dailyNotes();
       // Also the folders of the years in it, when the days are kept that way.
       const journal =
@@ -407,7 +416,7 @@ export default class KibakoPlugin extends Plugin {
         folderKey(daily.folder) !== "" &&
         inFolder(`${folder}/`, daily.folder) &&
         this.store.days().some((day) => inFolder(day.file.path, folder));
-      const loose = this.store.otherNotes().some((file) => topFolder(file.path) === folder);
+      const loose = this.store.listing().others.some((file) => topFolder(file.path) === folder);
       if (!place && !journal && !loose) return;
       event.stopPropagation();
       const pane = Keymap.isModEvent(event);
@@ -539,7 +548,7 @@ export default class KibakoPlugin extends Plugin {
       name: "Turn this note into…",
       checkCallback: (checking) => {
         const file = this.activeNote()?.file;
-        if (!file || this.store.types.size === 0 || !this.store.isOther(file)) return false;
+        if (!file || this.store.types.size === 0 || !this.store.isOrdinary(file)) return false;
         if (!checking) this.turnInto(file);
         return true;
       },
@@ -568,7 +577,7 @@ export default class KibakoPlugin extends Plugin {
     then: (type: VaultType) => void,
     { label = (type: VaultType) => type.name, always = false } = {},
   ): void {
-    const types = [...this.store.types.values()].sort((a, b) => a.name.localeCompare(b.name));
+    const types = this.store.typesByName();
     if (types.length === 0) new Notice("There are no types yet. Add one to the _types folder.");
     else if (types.length === 1 && types[0] && !always) then(types[0]);
     else new TypePicker(this, types, placeholder, then, label).open();
@@ -602,10 +611,10 @@ export default class KibakoPlugin extends Plugin {
       .setViewState({ type: CATEGORY_VIEW, state: { category }, active: true });
   }
 
-  private async openOther(pane: PaneType | boolean, folder = ""): Promise<void> {
+  private async openOther(pane: PaneType | boolean, folder = "", category = ""): Promise<void> {
     await this.app.workspace
       .getLeaf(pane)
-      .setViewState({ type: OTHER_VIEW, state: { folder }, active: true });
+      .setViewState({ type: OTHER_VIEW, state: { folder, category }, active: true });
   }
 
   private async openJournal(pane: PaneType | boolean): Promise<void> {
@@ -773,7 +782,7 @@ class KibakoSettings extends PluginSettingTab {
     new Setting(containerEl)
       .setName("Folders to hide")
       .setDesc(
-        "One per line. Their notes stay out of Other notes, Journal and Home. Your templates folder is always left out.",
+        "One per line. Kibako doesn’t list notes without a type from these folders. Your templates folder is always left out.",
       )
       .addTextArea((t) =>
         t
