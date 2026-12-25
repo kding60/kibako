@@ -47,9 +47,9 @@ A collection opens as cards, as a list where the names matter most, or as a tabl
   <img src="images/table.webp" alt="The recipes as an Obsidian table with small photos, cuisine, servings, times, calories and tags.">
 </picture>
 
-A type can put a line above its cards: menus to show only some of the notes, and one for the order. A menu says what you chose in it, and **Show all** clears them. Above those, a type can have a button for each kind of note, as the Shelf does: one press shows only that kind, and **All** shows the rest again. What you choose stays until you close Obsidian.
+A type can put a line above its cards: menus to show only some of the notes, and one for the order. A menu says what you chose in it, and **Show all** clears them. Before those, a type can have a button for each kind of note, as the Shelf does: one press shows only that kind, and **All** shows the rest again. In the order of something with set options, such as a status, cards stand under a heading for each. What you choose stays until you close Obsidian.
 
-A type with a bookmark, such as "bookmarked" for recipes or "important" for things to learn, has it on every card and row and at the top of the page. Click it to set it.
+A type with a bookmark, such as "bookmarked" for recipes or "important" for things to learn, has it on every card and row and at the top of the page. Click it to set it. On upright covers one that is not set shows when you point at the card.
 
 For something you practise, such as problems or flash cards, a type can have a rating of how well you know it. The stars are on every row and at the top of the page: click one to set it, click it again to take it away. The first menu has **Not seen yet** for the notes without a rating and **Seen before** for the rest, and **Pick one at random** opens one of those shown. **Pick another** on its page goes on from there.
 

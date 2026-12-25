@@ -58,7 +58,14 @@ export const CardRenderer = memo(function CardRenderer({
           {/* The bookmark sits on the cover: a solid card-stock disc with a shadow, so it keeps its
               shape and contrast on any photo as well as on a tint. In dark mode the disc is dark too, so
               its ring is light: the disc keeps its edge on a dark photo. */}
-          <div className="absolute top-2 right-2 [&_a]:rounded-full [&_a]:bg-card [&_button]:size-10 [&_button]:justify-center [&_button]:rounded-full [&_button]:bg-card [&_button]:px-0 [&_button]:shadow-(--shadow-card) [&_button]:ring-1 [&_button]:ring-(--scrim)/25 [&_button]:hover:bg-card dark:[&_button]:ring-foreground/40 sm:[&_button]:size-8">
+          <div
+            className={cn(
+              // On a wall of covers only the pressed ones stay; the rest come with the pointer or the focus.
+              cover.tall &&
+                "transition-opacity [@media(hover:hover)]:not-has-[[aria-pressed=true]]:not-group-hover/card:not-focus-within:opacity-0",
+              "absolute top-2 right-2 [&_a]:rounded-full [&_a]:bg-card [&_button]:size-10 [&_button]:justify-center [&_button]:rounded-full [&_button]:bg-card [&_button]:px-0 [&_button]:shadow-(--shadow-card) [&_button]:ring-1 [&_button]:ring-(--scrim)/25 [&_button]:hover:bg-card dark:[&_button]:ring-foreground/40 sm:[&_button]:size-8",
+            )}
+          >
             <ElementList
               elements={config.header.right}
               record={record}

@@ -1,5 +1,5 @@
 // Pure helpers for the card design (covers, avatars, joined subtitles, summed facts).
-import type { CoverIcon, CoverSpec, SubtitleSpec } from "@core/vault/view";
+import type { CardSpec, CoverIcon, CoverSpec, FieldRef, SubtitleSpec } from "@core/vault/view";
 import { getField, type PhotoValue, readPhoto } from "@core/vault/view";
 import type { CSSProperties } from "react";
 import { scalarText, toFiniteNumber } from "./format.ts";
@@ -48,6 +48,31 @@ export function subtitleParts(data: Record<string, unknown>, spec: SubtitleSpec 
   return fields
     .map((f) => scalarText(getField(data, f))?.trim())
     .filter((p): p is string => p !== undefined && p !== "");
+}
+
+/** The card without what is already said about every one shown, by a heading or by what was chosen above. */
+export function withoutSaid(card: CardSpec, said: readonly FieldRef[]): CardSpec {
+  if (said.length === 0) return card;
+  const { cover, header, body } = card;
+  const { subtitle, ...rest } = header;
+  const { label_field, ...plain } = cover ?? { field: "" };
+  const left = (typeof subtitle === "object" ? subtitle.fields : [subtitle ?? []].flat()).filter(
+    (f) => !said.includes(f),
+  );
+  return {
+    ...(cover ? { cover: label_field && said.includes(label_field) ? plain : cover } : {}),
+    header: {
+      ...rest,
+      ...(left.length > 0
+        ? { subtitle: { fields: left, separator: typeof subtitle === "object" ? subtitle.separator : "" } }
+        : {}),
+    },
+    body: body.map((el) =>
+      el.type === "facts"
+        ? { ...el, items: el.items.filter((i) => Array.isArray(i.field) || !said.includes(i.field)) }
+        : el,
+    ),
+  };
 }
 
 /** Subtitle text: one field, or the present parts of several joined by the separator. */

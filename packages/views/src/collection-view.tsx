@@ -16,6 +16,7 @@ import { EmptyState } from "./chrome/empty-state.tsx";
 import { SectionedCardsView } from "./sectioned-cards-view.tsx";
 import { TableView } from "./table-view.tsx";
 import type { CollectionProps, ViewRecord } from "./types.ts";
+import { withoutSaid } from "./utils/card.ts";
 
 export interface CollectionViewProps extends CollectionProps<CollectionSpec> {
   /** What was chosen the last time this collection was open. */
@@ -37,7 +38,16 @@ export function CollectionView({
 }: CollectionViewProps) {
   const [chosen, setChosen] = useState(browse);
   const { cards, sections, table, browse: spec } = useFilled(config, records);
-  if (!spec)
+  const state = spec && currentBrowse(spec, chosen);
+  // Notes under the values of a choice get headings; words anyone can write would each have their own.
+  const by = spec?.sorts.find((s) => s.field === state?.sort && s.order && !(s.field in state.filters));
+  // Only a choice has one value: of a list, the card still has the others to say.
+  const filled = (spec?.filters ?? []).flatMap((f) =>
+    f.order && f.field in (state?.filters ?? {}) ? f.field : [],
+  );
+  const said = [...filled, ...(by ? [by.field] : [])].join("\n");
+  const plain = useMemo(() => withoutSaid(cards, said === "" ? [] : said.split("\n")), [cards, said]);
+  if (!spec || !state)
     return table ? (
       <TableView
         {...shared}
@@ -50,7 +60,6 @@ export function CollectionView({
     ) : (
       <CardsView {...shared} records={records} config={cards} />
     );
-  const state = currentBrowse(spec, chosen);
   const left = narrow(records, spec, state);
   const groups = arrange(left, spec, state);
   const arranged = groups.flatMap((g) => g.records);
@@ -104,7 +113,14 @@ export function CollectionView({
               groups={state.sort === "" && !isNarrowed(state) ? undefined : groups}
             />
           ) : (
-            <CardsView {...shared} records={arranged} config={cards} />
+            <CardsView
+              {...shared}
+              records={arranged}
+              config={plain}
+              // With no value on any of them there is nothing to put them under.
+              groups={by && groups.some((g) => g.heading !== null) ? groups : undefined}
+              nameless={by && `No ${by.label.toLowerCase()}`}
+            />
           )}
         </KeepsFocus>
       )}
@@ -137,7 +153,9 @@ function KeepsFocus({ children }: { children: ReactNode }) {
     const doc = box.current?.ownerDocument;
     if (!was || !doc || doc.activeElement !== doc.body) return;
     const now = rows();
-    if (now.some((row) => row.dataset.recordId === was.id)) return;
+    // Under another heading it is drawn anew, and the focus went with the old one.
+    const moved = now.find((row) => row.dataset.recordId === was.id);
+    if (moved) return moved.querySelector("a")?.focus();
     const row = now[was.at] ?? now.at(-1);
     (row?.querySelector<HTMLElement>("[role=slider]") ?? row?.querySelector("a"))?.focus();
   });

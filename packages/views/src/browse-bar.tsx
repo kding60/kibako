@@ -56,7 +56,11 @@ export function BrowseBar({ spec, state, onChange, records, shown, turns, onPick
     >
       {tabs ? (
         // biome-ignore lint/a11y/useSemanticElements: toggle buttons, not fields of a form
-        <div role="group" aria-label={tabs.label} className="-ml-2 flex w-full flex-wrap items-center gap-1">
+        <div
+          role="group"
+          aria-label={tabs.label}
+          className="mr-2 flex max-w-full flex-wrap rounded-md border border-input bg-card p-[3px]"
+        >
           {[
             { value: null, count: narrow(records, spec, { ...state, filters: menus }).length },
             ...tabs.choices,
@@ -67,13 +71,14 @@ export function BrowseBar({ spec, state, onChange, records, shown, turns, onPick
               aria-pressed={(tab ?? null) === value}
               onClick={() => filterBy(tabs.field, value)}
               className={cn(
-                QUIET,
-                "outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                (tab ?? null) === value && CHOSEN,
+                "inline-flex h-10 items-baseline gap-1.5 rounded-sm px-2.5 leading-10 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring sm:h-7 sm:leading-7",
+                (tab ?? null) === value
+                  ? "bg-foreground font-semibold text-background"
+                  : "text-muted-foreground hover:text-foreground",
               )}
             >
               {value === null ? "All" : capital(humanize(value))}{" "}
-              <span className="tabular font-normal text-muted-foreground text-xs">{count}</span>
+              <span className="tabular font-normal text-xs">{count}</span>
             </button>
           ))}
         </div>
@@ -122,7 +127,8 @@ export function BrowseBar({ spec, state, onChange, records, shown, turns, onPick
       </div>
       {isNarrowed({ ...state, filters: menus }) ? (
         <span className="flex items-center gap-3 text-muted-foreground">
-          <span role="status" className="tabular">
+          {/* Beside tabs there is no room for it, and the button that was pressed has the number. */}
+          <span role="status" className={cn("tabular", tabs && "sr-only")}>
             {shown} of {narrow(records, spec, inTab).length}
           </span>
           <button

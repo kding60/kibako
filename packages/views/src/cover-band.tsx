@@ -70,7 +70,7 @@ export function CoverBand({
             // A pixel over on every side, or the tint shows as a line when the box ends between two.
             className="absolute -inset-px -z-10 size-[calc(100%+2px)] max-w-none object-cover object-center"
           />
-          {label ? (
+          {label && !face.tall ? (
             <span
               aria-hidden
               className={cn("cover-scrim pointer-events-none absolute inset-x-0 bottom-0 -z-10", v.scrim)}
@@ -85,13 +85,14 @@ export function CoverBand({
           />
         </span>
       ) : null}
-      {label ? (
+      {label && face.tall ? (
+        // A tag in the corner: posters have words of their own at the foot.
+        <span className="absolute top-2 left-2 max-w-[55%] truncate rounded-sm bg-card px-1.5 py-0.5 text-foreground text-xs shadow-(--shadow-card) ring-1 ring-(--scrim)/25 first-letter:uppercase dark:ring-foreground/40">
+          {humanize(label)}
+        </span>
+      ) : label ? (
         <span
-          className={cn(
-            "absolute font-heading italic first-letter:uppercase",
-            photo && "on-photo",
-            face.tall ? "inset-x-3 bottom-2.5 truncate text-base" : v.label,
-          )}
+          className={cn("absolute font-heading italic first-letter:uppercase", photo && "on-photo", v.label)}
         >
           {humanize(label)}
         </span>

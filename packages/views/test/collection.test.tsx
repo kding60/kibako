@@ -99,6 +99,39 @@ describe("CollectionView", () => {
     expect(listed()).toHaveLength(3);
   });
 
+  it("cards stand under the options they share, and don't say again what is said above them", () => {
+    const sorts = [
+      { field: "data.level", label: "Level", by: "value" as const, order: ["medium", "easy"] },
+      { field: "data.number", label: "Number", by: "number" as const },
+    ];
+    const cards = { header: { title: "data.title", subtitle: "data.level" }, body: [] };
+    const filters = [{ field: "data.level", label: "Level", order: ["medium", "easy"], tabs: true as const }];
+    const plain = record("Unsorted", {});
+    const props = { config: { cards, browse: { filters, sorts } } };
+    const { rerender } = render(<View {...props} records={[...records, plain]} />);
+    const headings = () => screen.queryAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    const card = () => screen.getByRole("link", { name: "Atoi" }).closest("article");
+    expect(headings()).toEqual(["medium2", "easy1", "No level1"]);
+    expect(card()).toHaveTextContent(/^Atoi$/);
+    // Changed from outside, it moves to another heading and keeps the focus.
+    screen.getByRole("link", { name: "Atoi" }).focus();
+    rerender(
+      <View
+        {...props}
+        records={[record("Atoi", { number: 8, level: "easy" }), ...records.slice(1), plain]}
+      />,
+    );
+    expect(headings()).toEqual(["medium1", "easy2", "No level1"]);
+    expect(screen.getByRole("link", { name: "Atoi" })).toHaveFocus();
+    rerender(<View {...props} records={[...records, plain]} />);
+    // In another order the card says it itself.
+    fireEvent.change(screen.getByLabelText("Sort by"), { target: { value: "data.number" } });
+    expect(headings()).toEqual(["Two Sum", "Atoi", "Trie", "Unsorted"]);
+    expect(card()).toHaveTextContent("Atoimedium");
+    fireEvent.click(screen.getByRole("button", { name: "Medium 2" }));
+    expect(card()).toHaveTextContent(/^Atoi$/);
+  });
+
   it("a bookmark is set from its row, and one press shows only those", async () => {
     render(<View records={[...records.slice(0, 2), record("Two Sum", { number: 1, star: true })]} />);
     const atoi = screen.getByRole("link", { name: "Atoi" }).closest("li") as HTMLElement;
