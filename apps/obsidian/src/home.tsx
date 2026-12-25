@@ -77,9 +77,8 @@ export function Home({
         <ComingUp host={host} highlights={highlights} />
 
         {/* The Kibako sidebar already lists these; with folders there, or no sidebar, they are here. */}
-        {collections.length > 0 && (!host.railShown || empty) ? (
-          <>
-            {inOrder(
+        {collections.length > 0 && (!host.railShown || empty)
+          ? inOrder(
               [
                 ...(alone.length > 0 || others.length > 0 || days > 0
                   ? [{ key: COLLECTIONS, category: null }]
@@ -112,9 +111,8 @@ export function Home({
                   />
                 </Section>
               ),
-            )}
-          </>
-        ) : null}
+            )
+          : null}
 
         {empty ? (
           <EmptyState

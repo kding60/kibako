@@ -304,7 +304,6 @@ function useArrangement(host: Host) {
 }
 
 function Sections({ host }: { host: Host }) {
-  const { current } = host;
   const { now, latest, change } = useArrangement(host);
   const box = useRef<HTMLDivElement>(null);
   const [said, say] = useState("");
