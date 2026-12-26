@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import Prism from "prismjs";
+import "prismjs/components/prism-python.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sectionEditor } from "../src/section-editor.ts";
 
@@ -22,6 +24,7 @@ function writing(words: string, item?: string) {
     item,
     look: "list",
     label: "Things",
+    prism: async () => Prism,
     attach: async () => ({ ok: true, link: "[[a.jpg]]" }),
     onChange: changed,
     onLeave: left,
@@ -156,5 +159,80 @@ describe("in code", () => {
     view.contentDOM.dispatchEvent(tab);
     expect(tab.defaultPrevented).toBe(false);
     expect(now()).toBe("one|\n```\nb\n```");
+  });
+});
+
+describe("the colours of code", () => {
+  /** The words that have a colour, with it, once Prism is there. */
+  const coloured = async (words: string) => {
+    const made = writing(words);
+    await Promise.resolve();
+    const now = () =>
+      [...made.view.contentDOM.querySelectorAll<HTMLElement>(".token")].map(
+        (el) => `${el.className.replace("token ", "")}: ${el.textContent}`,
+      );
+    return { ...made, colours: now };
+  };
+
+  it("are those Prism gives the same words on the page", async () => {
+    const source = 'def f(a):\n    """one\n    two"""\n    return f"{a} & <b>" # done';
+    const { view, colours } = await coloured(`|\`\`\`python\n${source}\n\`\`\``);
+    const page = document.createElement("code");
+    page.innerHTML = Prism.highlight(source, Prism.languages.python as Prism.Grammar, "python");
+    const letters = (root: Element) => {
+      const out: string[] = [];
+      const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      while (walk.nextNode()) {
+        const style = walk.currentNode.parentElement?.closest(".token")?.className ?? "";
+        for (const letter of walk.currentNode.nodeValue ?? "")
+          if (letter !== "\n") out.push(`${letter} ${style}`);
+      }
+      return out;
+    };
+    const lines = document.createElement("div");
+    lines.append(
+      ...[...view.contentDOM.querySelectorAll(".cm-line")].slice(1, -1).map((l) => l.cloneNode(true)),
+    );
+    expect(letters(lines)).toEqual(letters(page));
+    expect(colours()).toContain("keyword: def");
+  });
+
+  it("follow what is typed, and end with the block", async () => {
+    const { view, colours } = await coloured("|return\n\n```python\nreturn\n```\nreturn");
+    expect(colours()).toEqual(["keyword: return"]);
+    const at = view.state.doc.line(4).from;
+    view.dispatch({ changes: { from: at, insert: "x" } });
+    expect(colours()).toEqual([]);
+    view.dispatch({ changes: { from: at, to: at + 1, insert: "if " } });
+    expect(colours()).toEqual(["keyword: if", "keyword: return"]);
+  });
+
+  it("come when the first block of code is written", async () => {
+    const { view, colours } = await coloured("one|");
+    view.dispatch({ changes: { from: 3, insert: "\n```Python\nreturn\n```" } });
+    await Promise.resolve();
+    expect(colours()).toEqual(["keyword: return"]);
+  });
+
+  it.each([
+    ["a quote", "|> ```python\n> return\n> ```", ["keyword: return"]],
+    ["a list", "|- a\n  ```python\n  return\n  ```", ["keyword: return"]],
+    ["no language", "|```\nreturn\n```", []],
+    ["a language nobody knows", "|```constructor\nreturn\n```", []],
+    ["what is not a language", "|```extend\nreturn\n```", []],
+  ])("in %s", async (_, words, expected) => {
+    expect((await coloured(words)).colours()).toEqual(expected);
+  });
+
+  it("are left out when Prism does not come", async () => {
+    const view = sectionEditor({
+      ...{ parent: document.body, value: "```python\nreturn\n```", at: 0, look: "markdown", label: "Things" },
+      prism: () => Promise.reject(new Error("no")),
+      attach: async () => ({ ok: false, message: "" }),
+      onChange: vi.fn(),
+      onLeave: vi.fn(),
+    });
+    await Promise.resolve();
+    expect(view.contentDOM.textContent).toContain("return");
   });
 });

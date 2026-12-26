@@ -2,6 +2,8 @@
 import { icons } from "lucide-react";
 import { micromark } from "micromark";
 import { gfmTable, gfmTableHtml } from "micromark-extension-gfm-table";
+import Prism from "prismjs";
+import "prismjs/components/prism-python.js";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -21,6 +23,9 @@ export function setIcon(el: HTMLElement, name: string): void {
 }
 export const Keymap = { isModEvent: () => false };
 export const Platform = { isMobile: false };
+
+/** Obsidian's has every language; the made-up notes need one that is not in the usual ones. */
+export const loadPrism = async () => Prism;
 
 /** `> [!note]- Title`: folded, as Obsidian first shows it. Its icon and colours are left out. */
 function callout(quote: HTMLQuoteElement): void {
@@ -45,5 +50,9 @@ export const MarkdownRenderer = {
     const linked = markdown.replace(/\[\[(?:[^\]|]*\|)?([^\]]+)\]\]/g, "[$1](#)");
     el.innerHTML = micromark(linked, { extensions: [gfmTable()], htmlExtensions: [gfmTableHtml()] });
     for (const quote of el.querySelectorAll("blockquote")) callout(quote);
+    for (const code of el.querySelectorAll("code[class*=language-]")) {
+      Prism.highlightElement(code);
+      code.parentElement?.removeAttribute("tabindex");
+    }
   },
 };
