@@ -28,7 +28,14 @@ export const isCategory = (name: string, other: string | null): boolean =>
 const trimmed = (path: string) => path.replace(/^\/+|\/+$/g, "");
 const sameFolder = (path: string) => trimmed(path).toLowerCase();
 
-/** What Kibako shows for a folder: the type kept in it, or the one category that all the types below it are in. */
+/** The category a folder at the top of the vault is named after. */
+const namedAfter = (folder: string, types: readonly Placed[]): string | null =>
+  types.find((t) => isCategory(sameFolder(folder), t.category))?.category ?? null;
+
+/**
+ * What Kibako shows for a folder: the type kept in it, or the one category that all the types below it are in, or
+ * else the category with its name.
+ */
 export function placeOf<T extends Placed>(
   folder: string,
   types: readonly T[],
@@ -37,15 +44,15 @@ export function placeOf<T extends Placed>(
   const type = types.find((t) => sameFolder(t.folder) === path);
   if (type) return { type };
   const [first, ...rest] = types.filter((t) => sameFolder(t.folder).startsWith(`${path}/`));
-  if (!first?.category) return null;
-  const { category } = first;
-  return rest.every((t) => isCategory(category, t.category)) ? { category } : null;
+  const shared = first?.category && rest.every((t) => isCategory(t.category ?? "", first.category));
+  const category = shared ? first.category : namedAfter(folder, types);
+  return category === null ? null : { category };
 }
 
 /**
  * Where a note without a type is listed, by the nearest folder above it that says so: with the type kept in that
- * folder, or with the category of the types whose folders are right in it. Further up, a folder such as "areas"
- * can hold much that has nothing to do with the category.
+ * folder, or with the category of the types whose folders are right in it, or whose name it has. Further up, a
+ * folder such as "areas" can hold much that has nothing to do with the category.
  */
 export function placeOfNote<T extends Placed>(
   path: string,
@@ -55,7 +62,9 @@ export function placeOfNote<T extends Placed>(
   for (let end = path.lastIndexOf("/"); end > 0; end = path.lastIndexOf("/", end - 1)) {
     const folder = path.slice(0, end);
     const place = placeOf(folder, types);
-    if (place && ("type" in place || holders.has(sameFolder(folder)))) return place;
+    if (!place) continue;
+    if ("type" in place || holders.has(sameFolder(folder)) || isCategory(sameFolder(folder), place.category))
+      return place;
   }
   return null;
 }
@@ -74,13 +83,19 @@ export function folderOfType<T extends Placed>(type: T, types: readonly T[]): st
   return isSame<T>(placeOfNote(`${folder}/`, types), { type }) ? folder : null;
 }
 
-/** The same for a category: the folder that holds its types'. Null for one whose types are at the top of the vault. */
+/**
+ * The same for a category: the folder that holds all its types', or else one with its name, which may not be there
+ * yet. Null when notes in that would be listed elsewhere, or a folder can't have the name.
+ */
 export function folderOfCategory<T extends Placed>(category: string, types: readonly T[]): string | null {
-  for (const type of types.filter((t) => isCategory(category, t.category))) {
-    const folder = trimmed(type.folder).replace(/\/?[^/]*$/, "");
-    if (folder && isSame<T>(placeOfNote(`${folder}/`, types), { category })) return folder;
-  }
-  return null;
+  const holders = types
+    .filter((t) => isCategory(category, t.category))
+    .map((t) => trimmed(t.folder).replace(/\/?[^/]*$/, ""));
+  const [first = ""] = holders;
+  const shared = holders.every((h) => sameFolder(h) === sameFolder(first)) ? first : "";
+  const named = /^[._]|[\\/:*?"<>|#^[\]]|[. ]$/.test(category) ? "" : category.toLowerCase();
+  const fits = (folder: string) => folder !== "" && isSame<T>(placeOfNote(`${folder}/`, types), { category });
+  return [shared, named].find(fits) ?? null;
 }
 
 /** Whether a note is already listed where one in this folder would be: in no list but the folder's own, it is in it. */

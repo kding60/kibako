@@ -692,13 +692,19 @@ export default class KibakoPlugin extends Plugin {
         new Notice(`There is already a “${file.basename}” in ${where}. Rename one of them first.`);
         return;
       }
-      if (folder) await this.ensureFolder(folder);
+      const made = folder !== "" && !this.app.vault.getFolderByPath(folder);
+      if (made) await this.ensureFolder(folder);
       await this.app.fileManager.renameFile(file, to);
       const place = placeOfNote(file.path, this.store.typesByName());
       const list = place && ("type" in place ? place.type.name : place.category);
       const said = createFragment((el) => {
-        el.appendText(`Moved “${file.basename}” to ${list ? `the notes in ${list}` : where}. `);
-        el.createEl("button", { text: "Undo" }).addEventListener("click", () => void this.move(file, from));
+        const inNew = made ? `, in a new folder “${folder}”` : "";
+        el.appendText(`Moved “${file.basename}” to ${list ? `the notes in ${list}` : where}${inNew}. `);
+        el.createEl("button", { text: "Undo" }).addEventListener("click", async () => {
+          await this.move(file, from);
+          const left = made ? this.app.vault.getFolderByPath(folder) : null;
+          if (left?.children.length === 0) await this.app.fileManager.trashFile(left);
+        });
       });
       new Notice(said, 10_000);
     });
