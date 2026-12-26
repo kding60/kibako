@@ -116,11 +116,17 @@ export function CollectionView({
   const filled = (spec?.filters ?? []).flatMap((f) =>
     f.order && f.field in (state?.filters ?? {}) ? f.field : [],
   );
+  const chosenOnly = filled.join("\n");
   const said = [...filled, ...(by ? [by.field] : [])].join("\n");
-  const [plain, line] = useMemo(() => {
-    const fields = said === "" ? [] : said.split("\n");
-    return [withoutSaid(drawn, fields), withoutSaid(cards, fields)];
-  }, [drawn, cards, said]);
+  const [plain, line, apartLine] = useMemo(() => {
+    const fields = (text: string) => (text === "" ? [] : text.split("\n"));
+    return [
+      withoutSaid(drawn, fields(said)),
+      withoutSaid(cards, fields(said)),
+      // Those above the list don't stand under its headings.
+      withoutSaid(cards, fields(chosenOnly)),
+    ];
+  }, [drawn, cards, said, chosenOnly]);
   const putAway = part ? (
     <p className="text-muted-foreground text-sm">Only archived notes here.</p>
   ) : (
@@ -159,17 +165,21 @@ export function CollectionView({
         ) : null}
         {records.length === 0 && archived > 0 ? (
           putAway
-        ) : table ? (
-          <TableView
-            {...shared}
-            groups={[{ heading: null, records: [...records] }]}
-            config={cards}
-            table={table}
-          />
-        ) : sections ? (
-          <SectionedCardsView {...shared} records={records} config={cards} sections={sections} />
         ) : (
-          <CardsView {...shared} records={records} config={drawn} />
+          <KeepsFocus>
+            {table ? (
+              <TableView
+                {...shared}
+                groups={[{ heading: null, records: [...records] }]}
+                config={cards}
+                table={table}
+              />
+            ) : sections ? (
+              <SectionedCardsView {...shared} records={records} config={cards} sections={sections} />
+            ) : (
+              <CardsView {...shared} records={records} config={drawn} />
+            )}
+          </KeepsFocus>
         )}
       </Shown>
     );
@@ -226,6 +236,7 @@ export function CollectionView({
               {...shared}
               records={arranged}
               config={line}
+              firstConfig={apartLine}
               sections={sections}
               // By name with nothing chosen it is the plain A to Z, with its letters.
               groups={
@@ -295,21 +306,32 @@ function useFilled(config: CollectionSpec, records: readonly ViewRecord[]): Coll
 /** Rating a note can take it out of what is shown. Then the one that takes its place has the focus. */
 function KeepsFocus({ children }: { children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
-  const last = useRef<{ id: string; at: number } | null>(null);
+  const last = useRef<{ id: string; at: number; times: number; before: number } | null>(null);
   const rows = () => [...(box.current?.querySelectorAll<HTMLElement>("[data-record-id]") ?? [])];
+  const of = (all: HTMLElement[], id: string) => all.filter((row) => row.dataset.recordId === id);
   const onFocus = (event: FocusEvent) => {
     const row = event.target.closest<HTMLElement>("[data-record-id]");
-    last.current = row?.dataset.recordId ? { id: row.dataset.recordId, at: rows().indexOf(row) } : null;
+    const id = row?.dataset.recordId;
+    if (!row || !id) {
+      last.current = null;
+      return;
+    }
+    const all = rows();
+    const same = of(all, id);
+    last.current = { id, at: all.indexOf(row), times: same.length, before: same.indexOf(row) };
   };
   useLayoutEffect(() => {
     const was = last.current;
     const doc = box.current?.ownerDocument;
     if (!was || !doc || doc.activeElement !== doc.body) return;
     const now = rows();
-    // Under another heading it is drawn anew, and the focus went with the old one.
-    const moved = now.find((row) => row.dataset.recordId === was.id);
-    if (moved) return moved.querySelector("a")?.focus();
-    const row = now[was.at] ?? now.at(-1);
+    // Under another heading it is drawn anew, and the focus went with the old one. Where it stood twice and one
+    // is gone, the other may be far down the page: the next one here has the focus instead.
+    const left = of(now, was.id);
+    const [moved] = left;
+    if (moved && left.length >= was.times) return moved.querySelector("a")?.focus();
+    // With all of them gone, those that stood above this one no longer count.
+    const row = now[left.length > 0 ? was.at : was.at - was.before] ?? now.at(-1);
     (row?.querySelector<HTMLElement>("[role=slider]") ?? row?.querySelector("a"))?.focus();
   });
   return (

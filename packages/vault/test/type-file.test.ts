@@ -50,6 +50,19 @@ it("a type can name the category it is listed under", () => {
   expect(problems("name: Ideas\nfolder: ideas\ncategory: ''")).toHaveLength(1);
 });
 
+it("an index can lead with the notes ticked in a checkbox", () => {
+  const people = (more: string) =>
+    `name: People\nfolder: people\nfields:\n  near: { type: checkbox, label: Near }\n  role: text\n${more}`;
+  // Nothing in this type asks for attention, and the ticked ones still stand above the rest.
+  const { sections } = typeOf("person", typeFile(people("collection: { style: index, first: near }"))).view
+    .collection;
+  expect(sections).toMatchObject({ first: { field: "data.near", title: "Near" }, rest: { letters: true } });
+  expect(problems(people("collection: { style: index, first: near }"))).toEqual([]);
+  expect(problems(people("collection: { style: index, first: role }"))).toHaveLength(1);
+  expect(problems(people("collection: { style: index, first: nobody }"))).toHaveLength(1);
+  expect(problems(people("collection: { first: near }"))[0]).toContain("first is for style: index");
+});
+
 describe("every starter type", () => {
   it.each(STARTERS)("%s draws only what its notes hold", (id) => {
     const type = typeOf(id);

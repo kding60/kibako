@@ -77,6 +77,7 @@ function vaultOf(texts: Map<string, string>) {
         frontmatter: {
           kibako: /^kibako: (.+)$/m.exec(lines.join("\n"))?.[1],
           archived: lines.includes("archived: true"),
+          near: lines.includes("near: true"),
         },
         links: found.filter((l) => !l.key),
         frontmatterLinks: found.filter((l) => l.key),
@@ -157,6 +158,20 @@ describe("ticking a task", () => {
     expect(await store.patch(note.record, "data.name", "Someone else")).toMatchObject({ ok: false });
     expect(texts.get(PRIYA)).toBe(NOTE);
   });
+});
+
+it("knows which notes to offer first after an @", async () => {
+  const type =
+    "name: People\nfolder: people\nfields:\n  near: checkbox\ncollection: { style: index, first: near }";
+  texts.set("_types/person.md", `# People\n\n\`\`\`yaml\n${type}\n\`\`\`\n`);
+  texts.set("people/Mum.md", "---\nkibako: person\nnear: true\n---\n");
+  made = vaultOf(texts);
+  store = new Store(made.app);
+  await store.loadTypes();
+  expect(store.linkable().map((n) => [n.file.basename, n.first])).toEqual([
+    ["Priya", false],
+    ["Mum", true],
+  ]);
 });
 
 it("an archived note leaves its collection and comes back", async () => {

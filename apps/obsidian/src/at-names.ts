@@ -24,6 +24,7 @@ interface Candidate {
   titles: string[];
   aliases: string[];
   archived: boolean;
+  first: boolean;
   type: { id: string };
 }
 
@@ -38,7 +39,10 @@ const OF_ONE_TYPE = 3;
 
 const folded = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
-/** The notes with a name that has a word starting like this, once it has a letter ("@7" is a time): whole names first, the archived last. */
+/**
+ * The notes with a name that has a word starting like this, once it has a letter ("@7" is a time). Names that
+ * start like it themselves come first, the ticked ones ahead of the others, and the archived last.
+ */
 export function matching<C extends Candidate>(notes: readonly C[], query: string, most: number): Match<C>[] {
   const wanted = folded(query);
   if (!/\p{L}/u.test(wanted)) return [];
@@ -47,7 +51,8 @@ export function matching<C extends Candidate>(notes: readonly C[], query: string
       const names = [...note.titles, ...note.aliases].map((name) => ({ name, words: folded(name) }));
       const start = names.find(({ words }) => words.startsWith(wanted));
       const fits = start ?? names.find(({ words }) => words.includes(` ${wanted}`));
-      return fits ? [{ note, name: fits.name, order: (note.archived ? 2 : 0) + (start ? 0 : 1) }] : [];
+      const order = (note.archived ? 4 : 0) + (start ? 0 : 2) + (note.first ? 0 : 1);
+      return fits ? [{ note, name: fits.name, order }] : [];
     })
     .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, "en", { numeric: true }));
   const seen = new Map<string, number>();

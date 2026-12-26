@@ -34,6 +34,7 @@ describe("the notes it could be", () => {
     titles: [title],
     aliases: [] as string[],
     archived: false,
+    first: false,
     type: { id },
     ...more,
   });
@@ -53,6 +54,16 @@ describe("the notes it could be", () => {
     expect(names("riya")).toEqual([]);
     expect(names("")).toEqual([]);
     expect(names("7", 8, [note("7. Reverse Integer", "problem")])).toEqual([]);
+  });
+
+  it("have the ticked ones first of those that start like it, and no further", () => {
+    const all = [
+      note("Anders", "person"),
+      note("Anya", "person", { first: true }),
+      note("Joan Andrews", "person", { first: true }),
+      note("Andy", "person", { first: true, archived: true }),
+    ];
+    expect(names("an", 8, all)).toEqual(["Anya", "Anders", "Joan Andrews", "Andy"]);
   });
 
   it("go by a nickname too", () => {

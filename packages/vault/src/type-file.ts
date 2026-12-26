@@ -176,6 +176,8 @@ export const typeFileSchema = z.strictObject({
       date: keySchema.optional(),
       /** index: the heading over the A to Z list, e.g. "Everyone". */
       title: labelSchema.optional(),
+      /** index: the checkbox whose ticked notes stand above the A to Z list, and come first after an @. */
+      first: keySchema.optional(),
       /** The choice field whose options stand above the collection, one press each. */
       tabs: keySchema.optional(),
       /** Fields to narrow the collection by. */
@@ -607,6 +609,7 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
 
   const twoColumn = side.length > 0 && main.length > 0;
   const pin = fields.find((f) => f.pin);
+  const first = byKey.get(collection.first ?? "");
   const sectionsSpec: SectionsSpec | undefined = pin
     ? {
         groups: [
@@ -619,6 +622,7 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
       }
     : collection.style === "index"
       ? {
+          ...(first ? { first: { field: ref(first.key), title: first.label } } : {}),
           groups: [
             {
               title: (again ?? planned)?.heading ?? "Coming up",
@@ -687,7 +691,7 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
       cards,
       ...(browse ? { browse } : {}),
       // Groups need at least one rule; a type with nothing to remind about is a plain A to Z list.
-      ...(sectionsSpec?.groups[0]?.rules.length ? { sections: sectionsSpec } : {}),
+      ...(sectionsSpec?.first || sectionsSpec?.groups[0]?.rules.length ? { sections: sectionsSpec } : {}),
       ...(columns.length > 0
         ? {
             table: {
@@ -767,6 +771,9 @@ function referenceProblems(
   if (style === "table" && !columns)
     out.push({ path: ["collection", "style"], message: "A table needs columns, e.g. [cook_time, cuisine]" });
   need(file.collection.date, ["collection", "date"], ["date"]);
+  need(file.collection.first, ["collection", "first"], ["checkbox"]);
+  if (file.collection.first && (style !== "index" || fields.some((f) => f.pin)))
+    out.push({ path: ["collection", "first"], message: "first is for style: index, without a pin field" });
   for (const name of ["columns", "date"] as const)
     if (style !== "table" && file.collection[name])
       out.push({ path: ["collection", name], message: `${name} is for style: table` });
