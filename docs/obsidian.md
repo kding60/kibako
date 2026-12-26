@@ -32,7 +32,7 @@ Then turn on Kibako in Settings → Community plugins. Run the same command agai
   <img src="images/home.webp" alt="Home: two changes waiting for review, the collections with those for Study under their own heading, recently changed notes, and promises, reviews and birthdays coming up.">
 </picture>
 
-The left sidebar has a **Kibako | Folders** switch at the top. Kibako has **New note** with a button beside it to find a note by name, then Home, Suggestions, Inbox, Journal and every type with its count; the plus beside a type starts a note of that type. Folders is Obsidian's own file list. "Kibako: Switch sidebar between Kibako and folders" does the same from the command palette, and can have a hotkey. Turning the plugin on in Obsidian's settings opens both the sidebar and Home, so turning it off and on brings them back if you have closed them.
+The left sidebar has a **Kibako | Folders** switch at the top. Kibako has **New note** with a button beside it to find a note by name, then Home, Inbox, Journal and every type with its count; the plus beside a type starts a note of that type. Folders is Obsidian's own file list. "Kibako: Switch sidebar between Kibako and folders" does the same from the command palette, and can have a hotkey. Turning the plugin on in Obsidian's settings opens both the sidebar and Home, so turning it off and on brings them back if you have closed them.
 
 Collections that belong together can share a category: put `category: Study` in each of their type files, and the sidebar lists them under **Study** instead of under Collections. The heading opens a page with those collections, what is coming up in them and what changed last. Only the listing changes; the notes stay in their folders.
 
@@ -81,11 +81,11 @@ Kibako reads the folder and the date format from Daily notes' settings and chang
 
 ### Inbox
 
-A folder named `inbox` at the top of your vault, in capitals or not, is for what you wrote down and haven’t given a place yet. The sidebar has **Inbox** for it, under Suggestions, with how many notes are in it, folders inside it included. Its page has them in one list, newest first, with enough of each to know it by, and **New note** starts one there.
+A folder named `inbox` at the top of your vault, in capitals or not, is for what you wrote down and haven’t given a place yet. The sidebar has **Inbox** for it, with how many notes are in it, folders inside it included. Its page has them in one list, newest first, with enough of each to know it by, and **New note** starts one there. Changes your assistants suggest wait at the top of the same page, and the amber number in the sidebar is how many; see [Suggestions](#suggestions).
 
 When you know where a note belongs, point at it and press **Move to…**: choose a category or a collection, and the note is kept with the ordinary notes there, or drag it to one in the sidebar. **Undo** in the message moves it back. After a move the next note in the list has the keyboard. **Turn into…** makes it a card instead and opens it, and changes only its properties, not its folder. On a phone, or in a narrow pane, both are behind the three dots beside the note. Drop a note on Inbox to put it back.
 
-Make the folder to have an inbox, and delete it, or name it under “Folders to hide” in Kibako’s settings, to be without. When the folder is a collection’s or a category’s, the notes are listed there instead.
+Make the folder to have an inbox, and delete it, or name it under “Folders to hide” in Kibako’s settings, to be without. Inbox is then in the sidebar only while a suggestion waits. When the folder is a collection’s or a category’s, the notes are listed there instead.
 
 ### Other notes
 
@@ -151,7 +151,7 @@ Through either server an assistant sees only notes that have a type and are save
 
 ## Suggestions
 
-A change or deletion that waits is a file in `_suggestions/`. Obsidian's status bar shows how many there are; click it, or run "Kibako: Review suggestions", to approve or reject each one. If the lines it is about have changed since, or for a deletion anything in the note, it can't be approved, so newer words are never overwritten or deleted.
+A change or deletion that waits is a file in `_suggestions/`. Approve or reject each one at the top of the [Inbox](#inbox). It shows three until you press **Show all**. Obsidian's status bar shows how many there are; click it, or run "Kibako: Review suggestions", to go there. If the lines it is about have changed since, or for a deletion anything in the note, it can't be approved, so newer words are never overwritten or deleted.
 
 ## Hosting the server
 

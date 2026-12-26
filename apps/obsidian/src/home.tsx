@@ -14,7 +14,7 @@ import { type ReactNode, useId } from "react";
 import { COLLECTIONS, inOrder, sectionOf } from "./arrangement.ts";
 import { Icon } from "./icon.tsx";
 import type { Listing, LoadedNote, TypeCollection } from "./store.ts";
-import { titleOf } from "./suggestions.tsx";
+import { titleOf, WAITING_SHOWN, waitingTitle } from "./suggestions.tsx";
 import {
   categoryHref,
   collectionHref,
@@ -30,7 +30,6 @@ import {
 } from "./ui.tsx";
 
 const TODAY = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric" });
-const WAITING_SHOWN = 4;
 const TWO_ACROSS = "grid sm:grid-cols-2 sm:gap-x-10";
 export const ROW =
   "-mx-3 flex items-center gap-3 rounded-md px-3 outline-none transition-colors hover:bg-foreground/4 focus-visible:ring-2 focus-visible:ring-ring";
@@ -301,8 +300,8 @@ export function IconMark({ name }: { name: string }) {
 
 function Waiting({ host }: { host: Host }) {
   const id = useId();
-  // Newest first: the oldest are at the top of the review page.
-  const items = [...host.store.suggestions].reverse();
+  // The ones at the top of the Inbox, where each of them leads.
+  const items = host.store.suggestions;
   const count = items.length;
   return (
     <section
@@ -311,7 +310,7 @@ function Waiting({ host }: { host: Host }) {
     >
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-pending-surface px-4 py-3 text-pending-foreground">
         <h2 id={id} className="font-semibold text-base">
-          {count} {count === 1 ? "change is" : "changes are"} waiting for your review
+          {waitingTitle(count)}
         </h2>
         <a href={SUGGESTIONS_HREF} className={buttonClass.outline}>
           Review suggestions
@@ -339,7 +338,7 @@ function Waiting({ host }: { host: Host }) {
       </ul>
       {count > WAITING_SHOWN ? (
         <p className="border-rule border-t px-4 py-2.5 text-muted-foreground text-xs">
-          and {count - WAITING_SHOWN} more in Suggestions
+          and {count - WAITING_SHOWN} more in the Inbox
         </p>
       ) : null}
     </section>

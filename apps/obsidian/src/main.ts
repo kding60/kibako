@@ -28,14 +28,13 @@ import { inFolder } from "./daily-notes.ts";
 import { HOME_VIEW, HomeView } from "./home-view.tsx";
 import { addKibakoIcon, KIBAKO_ICON } from "./icon.tsx";
 import { JOURNAL_VIEW, JournalView } from "./journal-view.tsx";
-import { folderKey, isInbox, topFolder } from "./other-notes.ts";
+import { folderKey, INBOX, isInbox, topFolder } from "./other-notes.ts";
 import { OTHER_VIEW, OtherView } from "./other-view.tsx";
 import { PAGE_VIEW, PageView } from "./page-view.tsx";
 import { ReactView } from "./react-view.tsx";
 import { addSidebarSwitch, focusSidebarSwitch, type SidebarKind } from "./sidebar-switch.ts";
 import { SIDEBAR_VIEW, SidebarView } from "./sidebar-view.tsx";
 import { Store } from "./store.ts";
-import { SUGGESTIONS_VIEW, SuggestionsView } from "./suggestions-view.tsx";
 import { cardActions, type Host } from "./ui.tsx";
 
 interface Settings {
@@ -63,7 +62,7 @@ const DEFAULTS: Settings = {
 const FOLDERS_VIEW = "file-explorer";
 const PAGE_BUTTON = "kibako-show-page";
 /** The panes that are not about one file. */
-const OWN_VIEWS = [HOME_VIEW, CATEGORY_VIEW, SUGGESTIONS_VIEW, JOURNAL_VIEW, OTHER_VIEW, SIDEBAR_VIEW];
+const OWN_VIEWS = [HOME_VIEW, CATEGORY_VIEW, JOURNAL_VIEW, OTHER_VIEW, SIDEBAR_VIEW];
 
 export default class KibakoPlugin extends Plugin {
   override settings: Settings = DEFAULTS;
@@ -95,7 +94,6 @@ export default class KibakoPlugin extends Plugin {
     this.registerView(JOURNAL_VIEW, (leaf) => new JournalView(leaf, host));
     this.registerView(SIDEBAR_VIEW, (leaf) => new SidebarView(leaf, host));
     this.registerView(PAGE_VIEW, (leaf) => new PageView(leaf, host));
-    this.registerView(SUGGESTIONS_VIEW, (leaf) => new SuggestionsView(leaf, host));
     this.registerBasesView(CARDS_VIEW, {
       name: "Kibako cards",
       icon: "gallery-vertical-end",
@@ -175,6 +173,9 @@ export default class KibakoPlugin extends Plugin {
     // A type file that can't be read must not keep everything else from showing.
     await Promise.allSettled([this.store.loadTypes(), this.store.loadSuggestions()]);
     this.store.ready = true;
+    // Tabs from when suggestions had a page of their own, which nothing draws any more.
+    const old = this.app.workspace.getLeavesOfType("kibako-suggestions");
+    await Promise.allSettled(old.map((leaf) => this.showSuggestions(leaf)));
     await this.refresh();
     await this.welcome();
   }
@@ -240,14 +241,13 @@ export default class KibakoPlugin extends Plugin {
     const view = this.app.workspace.getMostRecentLeaf()?.view;
     if (!view) return null;
     if (view.getViewType() === HOME_VIEW) return "home";
-    if (view.getViewType() === SUGGESTIONS_VIEW) return "suggestions";
     if (view.getViewType() === JOURNAL_VIEW) return "journal";
     if (view instanceof CategoryView) return `category:${view.category}`;
     if (view instanceof OtherView) {
       if (view.category !== "") return `notes:${view.category}`;
       if (view.folder === "") return "other";
       // The tab can be older than the way the folder is written now.
-      return `folder:${(isInbox(view.folder) && this.store.inboxFolder()) || view.folder}`;
+      return `folder:${isInbox(view.folder) ? (this.store.inboxFolder() ?? INBOX) : view.folder}`;
     }
     const { file } = view as { file?: TFile | null };
     if (!file) return null;
@@ -312,7 +312,7 @@ export default class KibakoPlugin extends Plugin {
     );
   }
 
-  /** Home, Suggestions and the sidebar: also drawn again when only the person's place has changed. */
+  /** Home, the Inbox and the sidebar: also drawn again when only the person's place has changed. */
   private async refreshOwn(): Promise<void> {
     // Obsidian's own panes: the left side, whichever list is in it, and notes in the editor.
     document.body.toggleClass("kibako-paper", !this.settings.matchTheme);
@@ -623,7 +623,11 @@ export default class KibakoPlugin extends Plugin {
     this.addCommand({
       id: "review-suggestions",
       name: "Review suggestions",
-      callback: () => void this.openSuggestions(),
+      callback: () => {
+        if (this.store.ready && this.store.suggestions.length === 0)
+          new Notice("No suggestions are waiting.");
+        void this.openSuggestions();
+      },
     });
     this.addCommand({
       id: "toggle-page",
@@ -785,8 +789,16 @@ export default class KibakoPlugin extends Plugin {
       new Notice(`${turnOn} in Obsidian’s settings, under Core plugins.`);
   }
 
+  /** They are at the top of the Inbox, which is there for them also without a folder. */
   private async openSuggestions(pane: PaneType | boolean = false): Promise<void> {
-    await this.app.workspace.getLeaf(pane).setViewState({ type: SUGGESTIONS_VIEW, active: true });
+    await this.showSuggestions(this.app.workspace.getLeaf(pane));
+  }
+
+  private async showSuggestions(leaf: WorkspaceLeaf): Promise<void> {
+    const folder = this.store.inboxFolder() ?? INBOX;
+    await leaf.setViewState({ type: OTHER_VIEW, state: { folder, category: "" }, active: true });
+    // The Inbox can be open already, and further down.
+    if (leaf.view instanceof OtherView) leaf.view.contentEl.scrollTop = 0;
   }
 
   private async openHome(pane: PaneType | boolean): Promise<void> {

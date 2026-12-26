@@ -40,6 +40,7 @@ export interface Host {
   /** Turns this pane into the note's markdown. `quietly`: without bringing it forward. */
   openMarkdown: (leaf: WorkspaceLeaf, path: string, line?: number, quietly?: boolean) => void;
   openCollection: (type: VaultType, pane: PaneType | boolean) => void;
+  /** The Inbox, with these at its top. */
   openSuggestions: (pane?: PaneType | boolean) => void;
   openHome: (pane?: PaneType | boolean) => void;
   /** `folder`: one folder at the top of the vault; without it, every note under Other notes. */
@@ -74,7 +75,7 @@ export interface Host {
   browse: Map<string, BrowseState>;
   /** Opens one of these notes by chance; without them, one of what is chosen above the type's collection. */
   pick: (type: VaultType, from?: readonly ViewRecord[]) => void;
-  /** Where the main pane is, for the sidebar: "home", "suggestions", "journal", "other", "folder:<name>", "category:<name>", "notes:<category>", "note:<path>", "type:<id>" or nowhere of ours. */
+  /** Where the main pane is, for the sidebar: "home", "journal", "other", "folder:<name>", "category:<name>", "notes:<category>", "note:<path>", "type:<id>" or nowhere of ours. */
   current: string | null;
   /** Whether the Kibako sidebar is in sight. */
   railShown: boolean;

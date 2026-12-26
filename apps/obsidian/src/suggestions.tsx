@@ -2,7 +2,7 @@
 
 import { changeInWords } from "@core/vault";
 import { buttonClass } from "@core/views";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { WaitingSuggestion } from "./store.ts";
 import type { Host } from "./ui.tsx";
 
@@ -12,6 +12,10 @@ const day = (iso: string) => {
     ? ""
     : date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 };
+/** Of those in a list, until the person asks for the rest. */
+export const WAITING_SHOWN = 3;
+export const waitingTitle = (count: number) =>
+  `${count} ${count === 1 ? "change is" : "changes are"} waiting for your review`;
 export const titleOf = (path: string) => (path.split("/").at(-1) ?? path).replace(/\.md$/, "");
 
 function Lines({ label, text, old }: { label: string; text: string; old?: boolean }) {
@@ -115,18 +119,20 @@ function Item({
 export function Suggestions({
   host,
   items,
-  named = false,
+  title,
   className = "",
-  empty = null,
+  onNone,
 }: {
   host: Host;
   items: WaitingSuggestion[];
-  /** Say which note each one is about (off on the note's own page). */
-  named?: boolean;
+  /** Above those about several notes: each says which one, and only the first are shown to begin with. */
+  title?: string;
   className?: string;
-  /** Shown when nothing waits. */
-  empty?: ReactNode;
+  /** Where the keyboard goes after the last one is decided, when there is a better place than here. */
+  onNone?: () => void;
 }) {
+  const [all, setAll] = useState(false);
+  const shown = title === undefined || all ? items : items.slice(0, WAITING_SHOWN);
   const box = useRef<HTMLDivElement>(null);
   const decided = useRef<{ file: string; at: number } | null>(null);
   // The suggestion that had the keyboard is gone once decided: the next one takes it, or what is left.
@@ -137,27 +143,40 @@ export function Suggestions({
     decided.current = null;
     const { activeElement, body } = el.ownerDocument;
     if (activeElement && activeElement !== body) return;
-    const rows = el.querySelectorAll<HTMLElement>(":scope > ul > li");
-    (rows[Math.min(at, rows.length - 1)] ?? el).focus();
-  }, [items]);
+    const rows = el.querySelectorAll<HTMLElement>(":scope > div > ul > li");
+    const next = rows[Math.min(at, rows.length - 1)];
+    if (next) next.focus();
+    else if (onNone) onNone();
+    else el.focus();
+  }, [items, onNone]);
+  // "Show all" is gone once pressed: the first one it brought takes the keyboard.
+  useEffect(() => {
+    if (all) box.current?.querySelectorAll<HTMLElement>(":scope > div > ul > li")[WAITING_SHOWN]?.focus();
+  }, [all]);
   return (
     <div ref={box} tabIndex={-1} className="outline-none">
-      {items.length === 0 ? (
-        empty
-      ) : (
-        <ul aria-label="Suggested changes" className={`space-y-4 ${className}`}>
-          {items.map((item, at) => (
-            <Item
-              key={item.file}
-              host={host}
-              item={item}
-              named={named}
-              onDecide={() => {
-                decided.current = { file: item.file, at };
-              }}
-            />
-          ))}
-        </ul>
+      {items.length === 0 ? null : (
+        <div className={className}>
+          {title === undefined ? null : <h2 className="t-section mb-3">{title}</h2>}
+          <ul aria-label="Suggested changes" className="space-y-4">
+            {shown.map((item, at) => (
+              <Item
+                key={item.file}
+                host={host}
+                item={item}
+                named={title !== undefined}
+                onDecide={() => {
+                  decided.current = { file: item.file, at };
+                }}
+              />
+            ))}
+          </ul>
+          {shown.length < items.length ? (
+            <button type="button" className="link mt-3 text-sm" onClick={() => setAll(true)}>
+              Show all {items.length}
+            </button>
+          ) : null}
+        </div>
       )}
     </div>
   );

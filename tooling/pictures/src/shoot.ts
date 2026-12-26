@@ -124,7 +124,7 @@ function pictures(page: Page): Record<string, Picture> {
       go: () => note("study/problems/Longest Substring Without Repeating Characters.md"),
     },
     suggestions: {
-      title: "Suggestions",
+      title: "Inbox",
       size: [900, 720],
       end: [() => main.locator(".kibako-pane ul > li").nth(1), 40],
       go: () => command("review-suggestions"),
