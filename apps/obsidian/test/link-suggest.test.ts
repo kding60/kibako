@@ -43,7 +43,7 @@ function writing(text: string) {
   const linkable = vi.fn(() => [priya]);
   const make = vi.fn((name: string, then: (file: unknown) => void) => then(fileOf(name)));
   const generateMarkdownLink = (to: { basename: string }, _from: string, _sub: unknown, words?: string) =>
-    `[[${to.basename}${words ? `|${words}` : ""}]]`;
+    `[[${to.basename}${words === to.basename ? "" : `|${words}`}]]`;
   const suggest = new LinkSuggest(
     { fileManager: { generateMarkdownLink } } as never,
     { ready: true, linkable, types: new Map([["person", person]]) } as unknown as Store,
@@ -53,7 +53,7 @@ function writing(text: string) {
   const file = { path: "daily/2026-12-22.md" };
   const info = suggest.onTrigger(end, editor as never, file as never);
   const context = info && { ...info, editor, file };
-  const offered = context ? suggest.getSuggestions(context as never) : [];
+  const offered = context ? suggest.getSuggestions() : [];
   const choose = (n: number) => {
     suggest.context = context as never;
     suggest.selectSuggestion(offered[n] as never);
@@ -72,6 +72,7 @@ it("keeps a nickname as the words of the link, also in a table", () => {
   expect(writing("@Pri").choose(0)).toBe("[[Priya Raman]]");
   expect(writing("@pip").choose(0)).toBe("[[Priya Raman|Pip]]");
   expect(writing("| @pip").choose(0)).toBe("| [[Priya Raman\\|Pip]]");
+  expect(writing("> | @pip").choose(0)).toBe("> | [[Priya Raman\\|Pip]]");
 });
 
 it("makes a note for a name that has none, and only for one written as a name", () => {
@@ -84,5 +85,6 @@ it("makes a note for a name that has none, and only for one written as a name", 
 });
 
 it("stays away in properties, code and addresses", () => {
-  for (const text of ["---\nmet: @pri", "```\n@pri", "me@pri"]) expect(writing(text).info).toBeNull();
+  for (const text of ["---\nmet: @pri", "```\n@pri", "me@pri", "ask @Bob about it :smi"])
+    expect(writing(text).info).toBeNull();
 });

@@ -52,6 +52,7 @@ describe("the notes it could be", () => {
     expect(names("garcia")).toEqual(["Elena García"]);
     expect(names("riya")).toEqual([]);
     expect(names("")).toEqual([]);
+    expect(names("7", 8, [note("7. Reverse Integer", "problem")])).toEqual([]);
   });
 
   it("go by a nickname too", () => {

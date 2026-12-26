@@ -38,10 +38,10 @@ const OF_ONE_TYPE = 3;
 
 const folded = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
-/** The notes with a name that has a word starting like this: whole names first, the archived last. */
+/** The notes with a name that has a word starting like this, once it has a letter ("@7" is a time): whole names first, the archived last. */
 export function matching<C extends Candidate>(notes: readonly C[], query: string, most: number): Match<C>[] {
   const wanted = folded(query);
-  if (wanted === "") return [];
+  if (!/\p{L}/u.test(wanted)) return [];
   const found = notes
     .flatMap((note) => {
       const names = [...note.titles, ...note.aliases].map((name) => ({ name, words: folded(name) }));

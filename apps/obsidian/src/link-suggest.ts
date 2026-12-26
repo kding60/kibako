@@ -18,6 +18,7 @@ const SHOWN = 8;
 export class LinkSuggest extends EditorSuggest<Choice> {
   /** Read once for each @, not at every key. */
   private notes: { of: string; all: Linkable[] } = { of: "", all: [] };
+  private offered: Choice[] = [];
 
   constructor(
     app: App,
@@ -38,11 +39,19 @@ export class LinkSuggest extends EditorSuggest<Choice> {
     const found = nameAt(editor.getLine(cursor.line).slice(0, cursor.ch));
     if (!found || !file || !this.on() || !this.store.ready) return null;
     if (!endsInProse(editor.getRange({ line: 0, ch: 0 }, cursor))) return null;
-    return { start: { line: cursor.line, ch: found.at }, end: cursor, query: found.query };
+    const { at, query } = found;
+    this.offered = this.choices(query, file, `${file.path}:${cursor.line}:${at}`);
+    // With nothing to offer the line is left to the suggestions of other plugins.
+    if (this.offered.length === 0) return null;
+    return { start: { line: cursor.line, ch: at }, end: cursor, query };
   }
 
-  override getSuggestions({ query, start, file }: EditorSuggestContext): Choice[] {
-    const of = `${file.path}:${start.line}:${start.ch}`;
+  override getSuggestions(): Choice[] {
+    return this.offered;
+  }
+
+  /** `of` is where the @ stands. */
+  private choices(query: string, file: TFile, of: string): Choice[] {
     if (query === "" || this.notes.of !== of) this.notes = { of, all: this.store.linkable() };
     const { all } = this.notes;
     const found: Choice[] = matching(
@@ -81,12 +90,13 @@ export class LinkSuggest extends EditorSuggest<Choice> {
     const { editor, file, start, end } = at;
     // Something else may have been written there while the note was made.
     if (editor.getRange(start, end) !== typed) return;
-    const words = name === to.basename ? undefined : name;
-    const link = this.app.fileManager.generateMarkdownLink(to, file.path, undefined, words);
+    // Obsidian leaves the name out when the link says it already, and not when the link is a path.
+    const link = this.app.fileManager.generateMarkdownLink(to, file.path, undefined, name);
     // A bar would end the cell of a table.
-    const row = /^\s*\|/.test(editor.getLine(start.line));
+    const row = /^[\s>]*\|/.test(editor.getLine(start.line));
     const written = row ? link.replace(/(?<!\\)\|/g, "\\|") : link;
-    editor.replaceRange(written, start, end);
+    // As Obsidian's own links do, so that undo brings back what was typed and no less.
+    editor.replaceRange(written, start, end, "input.autocomplete");
     editor.setCursor({ line: start.line, ch: start.ch + written.length });
     editor.focus();
   }
