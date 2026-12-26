@@ -269,6 +269,14 @@ function CollectionPreview(props: {
       groups={[{ heading: null, notes }]}
       skipped={0}
       own={own}
+      // As in a tab of its own, where these stand in for Obsidian's bar.
+      bar={{
+        search: () => {},
+        others: [
+          { name: "Table", open: () => {} },
+          { name: "Filter bar", open: () => {} },
+        ],
+      }}
       look={look}
       onLook={onLook}
     >
@@ -409,7 +417,8 @@ window.draw = async (vault, what) => {
     store: {
       suggestions: [],
       types: new Map(types.map((t) => [t.id, t])),
-      collections: () => [],
+      collections: () =>
+        own ? [{ type: own, files: notes.filter((n) => n.type === own), archived: [] }] : [],
       listNameOf: () => "Notes",
       ...saved.store,
     },

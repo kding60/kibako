@@ -69,7 +69,7 @@ export function BrowseBar({
       {spec.sorts.length > 0 ? (
         <Menu
           label="Sort by"
-          order
+          order={turns ? "short" : true}
           value={state.sort}
           onChange={(sort) => onChange({ ...state, sort, reverse: false })}
           options={[
@@ -254,8 +254,8 @@ export function Menu({
   label: string;
   /** What it is to choose nothing. */
   none?: string;
-  /** An order always has a value, and is never "All". */
-  order?: boolean;
+  /** An order always has a value, and is never "All". "short": there is another button beside it. */
+  order?: boolean | "short";
   value: string;
   onChange: (value: string) => void;
   options: { value: string; name: string; count?: number }[];
@@ -267,7 +267,7 @@ export function Menu({
         QUIET,
         "max-w-full",
         // Beside a title there is not always room for all of a long name; its menu has it.
-        order && "max-sm:max-w-28",
+        order && (order === "short" ? "max-sm:max-w-24" : "max-sm:max-w-28"),
         "has-[select:focus-visible]:ring-2 has-[select:focus-visible]:ring-ring",
         !order && chosen !== undefined && CHOSEN,
       )}

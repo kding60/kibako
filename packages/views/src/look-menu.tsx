@@ -51,6 +51,7 @@ export function LookMenu({
   look,
   records,
   onChange,
+  others = [],
 }: {
   /** The collection as its type says it, without the person's changes. */
   config: CollectionSpec;
@@ -58,6 +59,8 @@ export function LookMenu({
   /** The notes it is about. */
   records: readonly ViewRecord[];
   onChange: (look: Look) => void;
+  /** What the app around this page has for these notes. */
+  others?: readonly { name: string; open: () => void }[];
 }) {
   const [open, setOpen] = useState(false);
   const id = useId();
@@ -109,7 +112,7 @@ export function LookMenu({
         aria-expanded={open}
         aria-haspopup="dialog"
         onClick={() => setOpen(!open)}
-        className={cn(buttonClass.quiet, "relative")}
+        className={cn(buttonClass.quiet, "relative max-sm:px-2.5")}
       >
         <SlidersHorizontalIcon aria-hidden />
         <span className="max-sm:sr-only">Display</span>
@@ -195,6 +198,27 @@ export function LookMenu({
                 />
               ))}
             </fieldset>
+          ) : null}
+          {others.length > 0 ? (
+            <Choice name="Obsidian’s own" id={`${id}-others`}>
+              <ul aria-labelledby={`${id}-others`} className="flex flex-wrap gap-x-4">
+                {others.map(({ name, open }) => (
+                  <li key={name}>
+                    <button
+                      type="button"
+                      className="link rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:py-3"
+                      onClick={() => {
+                        setOpen(false);
+                        button.current?.focus();
+                        open();
+                      }}
+                    >
+                      {name}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </Choice>
           ) : null}
           {isPlain(look) ? null : (
             <button
