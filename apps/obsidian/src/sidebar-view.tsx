@@ -245,7 +245,8 @@ function sectionsOf(host: Host): SectionOf[] {
       rows,
     });
   }
-  if (others.length > 0)
+  // Also when all of them are archived: its page is the way to those.
+  if (others.length > 0 || store.listing(true).others.length > 0)
     sections.push({
       key: OTHER,
       name: "Other notes",

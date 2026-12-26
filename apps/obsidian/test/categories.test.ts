@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { byCategory, categoryOf, placeOf } from "../src/categories.ts";
+import { byCategory, placeOf, placeOfNote } from "../src/categories.ts";
 
 it("gathers collections under their category, whatever its capitals, and leaves the others alone", () => {
   const of = (id: string, category: string | null) => ({ type: { id, folder: id, category } });
@@ -10,10 +10,17 @@ it("gathers collections under their category, whatever its capitals, and leaves 
     of("recipe", "Kitchen"),
   ];
   expect(byCategory([pattern, person, problem, recipe], [])).toEqual({
-    alone: [person],
+    alone: [{ ...person, notes: [] }],
     categories: [
-      { name: "Kitchen", collections: [recipe], notes: [] },
-      { name: "Study", collections: [pattern, problem], notes: [] },
+      { name: "Kitchen", collections: [{ ...recipe, notes: [] }], notes: [] },
+      {
+        name: "Study",
+        collections: [
+          { ...pattern, notes: [] },
+          { ...problem, notes: [] },
+        ],
+        notes: [],
+      },
     ],
     others: [],
   });
@@ -35,7 +42,7 @@ it("a folder leads to the type in it, or to the category of the types below it",
   expect(placeOf("study", [...types, of("study/books", "Reading")])).toBeNull();
 });
 
-it("a note without a type is in the category of the folder it is kept in, however deep, or in none", () => {
+it("a note without a type is with the collection or the category whose folder it is in, however deep, or with none", () => {
   const of = (folder: string, category: string | null) => ({ type: { folder, category } });
   const collections = [of("study/problems", "Study"), of("study/patterns", "study"), of("cooking", null)];
   const at = (path: string) => ({ path });
@@ -47,13 +54,29 @@ it("a note without a type is in the category of the folder it is kept in, howeve
     at("Study.md"),
     at("archive/study/Tips.md"),
   ];
-  const { categories, others } = byCategory(collections, [tips, draft, beside, knives, study, old]);
-  expect(categories.map((c) => c.notes)).toEqual([[tips, draft, beside]]);
-  expect(others).toEqual([knives, study, old]);
+  const deep = at("Cooking/how to/Stock.md");
+  const listed = byCategory(collections, [tips, draft, beside, knives, deep, study, old]);
+  expect(listed.categories.map((c) => c.notes)).toEqual([[tips, draft]]);
+  expect(listed.categories[0]?.collections.map((c) => c.notes)).toEqual([[], [beside]]);
+  expect(listed.alone.map((c) => c.notes)).toEqual([[knives, deep]]);
+  expect(listed.others).toEqual([study, old]);
+  // A type's folder inside another type's, and types at more than one depth: still one list for each note.
+  const books = ["study/books", "study/books/chapters", "study/cs/problems", "study/cs/patterns"];
+  const [cs, chapter] = [at("study/cs/Tips.md"), at("study/books/chapters/Loose.md")];
+  const [inside] = byCategory(
+    books.map((folder) => of(folder, "Study")),
+    [cs, chapter],
+  ).categories;
+  expect(inside?.notes).toEqual([cs]);
+  expect(inside?.collections.map((c) => c.notes)).toEqual([[], [chapter], [], []]);
   // Two categories in one folder: a note right in it belongs to neither.
   const types = [...collections.map((c) => c.type), { folder: "study/books", category: "Reading" }];
-  expect(categoryOf("study/Tips.md", types)).toBeNull();
-  expect(categoryOf("study/books/Tips.md", types)).toBe("Reading");
+  expect(placeOfNote("study/Tips.md", types)).toBeNull();
+  expect(placeOfNote("study/books/Tips.md", types)).toEqual({ type: types.at(-1) });
+  // A type kept in another's folder has the notes in its own.
+  const nested = [{ folder: "study", category: null }, ...types];
+  expect(placeOfNote("study/Tips.md", nested)).toEqual({ type: nested[0] });
+  expect(placeOfNote("study/books/Tips.md", nested)).toEqual({ type: types.at(-1) });
 });
 
 it("a type deep in a folder does not claim everything in it", () => {
@@ -61,7 +84,7 @@ it("a type deep in a folder does not claim everything in it", () => {
     { folder: "areas/cs/problems", category: "Study" },
     { folder: "/", category: "Diary" },
   ];
-  expect(categoryOf("areas/cs/Tips.md", types)).toBe("Study");
-  expect(categoryOf("areas/garden/Plan.md", types)).toBeNull();
-  expect(categoryOf("Loose.md", types)).toBeNull();
+  expect(placeOfNote("areas/cs/Tips.md", types)).toEqual({ category: "Study" });
+  expect(placeOfNote("areas/garden/Plan.md", types)).toBeNull();
+  expect(placeOfNote("Loose.md", types)).toBeNull();
 });

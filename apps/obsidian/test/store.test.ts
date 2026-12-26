@@ -259,6 +259,18 @@ describe("the journal", () => {
     expect(store.days().map((d) => store.listNameOf(d.file))).toEqual(["Journal"]);
   });
 
+  it("keeps days and hidden folders out of the notes beside a collection", async () => {
+    for (const path of ["people/2026-12-22.md", "people/Gifts.md", "people/old/Names.md"])
+      texts.set(path, "Words.");
+    store = new Store(Object.assign(vaultOf(texts).app, { internalPlugins }));
+    daily.instance.options = { folder: "people" };
+    store.hiddenFolders = ["people/old"];
+    await store.loadTypes();
+    const person = store.types.get("person");
+    if (!person) throw new Error("no type");
+    expect(store.notesBeside(person).map((f) => f.path)).toEqual(["people/Gifts.md"]);
+  });
+
   it("follows the settings: another format, or turned off", () => {
     expect(dates()).toHaveLength(2);
     daily.instance.options = { folder: "daily", format: "YYYY-DD-MM" };
@@ -288,9 +300,10 @@ describe("the journal", () => {
   });
 });
 
-it("lists each ordinary note once: with its category, under Other notes, or nowhere when hidden", async () => {
+it("lists each ordinary note once: with its collection or category, under Other notes, or nowhere when hidden", async () => {
   texts.set("_types/problem.md", readFileSync(resolve(TYPES, "problem.md"), "utf8"));
   for (const path of ["study/Tips.md", "study/old/Draft.md", "journal/Monday.md"]) texts.set(path, "Words.");
+  for (const path of ["people/Gifts.md", "people/old/Names.md"]) texts.set(path, "Words.");
   made = vaultOf(texts);
   store = new Store(made.app);
   store.hiddenFolders = ["study/old"];
@@ -301,4 +314,20 @@ it("lists each ordinary note once: with its category, under Other notes, or nowh
   expect(others.map((f) => f.path)).toEqual(["journal/Monday.md"]);
   const notes = [...(categories[0]?.notes ?? []), ...others];
   expect(notes.map((f) => store.listNameOf(f))).toEqual(["Study", "Other notes"]);
+  const person = alone[0]?.type;
+  if (!person) throw new Error("no type");
+  const beside = store.notesBeside(person);
+  expect(beside.map((f) => f.path)).toEqual(["people/old/Names.md", "people/Gifts.md"]);
+  expect(beside.map((f) => store.listNameOf(f))).toEqual(["People", "People"]);
+});
+
+it("takes an archived ordinary note out of its list, except for a page that can show it", async () => {
+  texts.set("people/Gifts.md", "Words.");
+  texts.set("people/Old.md", "---\narchived: true\n---\nWords.");
+  made = vaultOf(texts);
+  store = new Store(made.app);
+  await store.loadTypes();
+  const paths = (archived?: boolean) => store.listing(archived).alone[0]?.notes.map((f) => f.path);
+  expect(paths()).toEqual(["people/Gifts.md"]);
+  expect(paths(true)).toEqual(["people/Gifts.md", "people/Old.md"]);
 });

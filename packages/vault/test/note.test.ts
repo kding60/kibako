@@ -477,6 +477,15 @@ describe("archiving", () => {
     expect(setArchived(away.text, false)).toEqual({ ok: true, text: away.text.replace("true", "false") });
   });
 
+  it("works for a note without a type, also one without properties", () => {
+    expect(setArchived("Words.\n", true)).toEqual({ ok: true, text: "---\narchived: true\n---\nWords.\n" });
+    const tagged = "---\ntags: [a]\n---\nWords.\n";
+    expect(setArchived(tagged, true)).toEqual({
+      ok: true,
+      text: tagged.replace("]\n", "]\narchived: true\n"),
+    });
+  });
+
   it("says when it is written another way, and the note is not put away", () => {
     const { data, problems } = read(text.replace("---\n##", "archived: yes\n---\n##"));
     expect(data.archived).toBeUndefined();

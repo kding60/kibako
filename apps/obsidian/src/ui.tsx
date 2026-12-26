@@ -250,6 +250,7 @@ export function Collection({
   own,
   look,
   onLook,
+  children,
 }: {
   host: Host;
   groups: CardGroup[];
@@ -258,6 +259,8 @@ export function Collection({
   /** How the person wants to see it; the same object until they change it. */
   look: Look;
   onLook: (look: Look) => void;
+  /** What stands under the cards. */
+  children?: ReactNode;
 }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const shown = new Set(groups.flatMap((g) => g.notes.map((n) => n.record.id)));
@@ -339,6 +342,8 @@ export function Collection({
           that isn’t in _types.
         </p>
       ) : null}
+      {/* Further off than the headings of the cards are from each other: it is not one of them. */}
+      {children ? <div className="mt-6">{children}</div> : null}
     </div>
   );
 }
