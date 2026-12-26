@@ -88,6 +88,36 @@ export interface LinkedNote {
   words: string;
 }
 
+/** A day of the journal that links to a note, and what it says there. */
+export interface LinkedDay {
+  day: Day;
+  words: string;
+}
+
+/** Some of them, and how many there are. */
+export interface Some<T> {
+  total: number;
+  items: T[];
+}
+
+/** A note that can be linked by typing its name. */
+export interface Linkable {
+  file: TFile;
+  type: VaultType;
+  /** Its file's name, and its title where that is another. */
+  titles: string[];
+  /** Other names the person gave it, in Obsidian's own property. */
+  aliases: string[];
+  archived: boolean;
+}
+
+/** A property that may be one name or several. */
+const namesIn = (value: unknown): string[] =>
+  (Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : [])
+    .filter((name): name is string => typeof name === "string")
+    .map((name) => name.trim())
+    .filter(Boolean);
+
 export class Store {
   /** Types and suggestions have been read once; before that, views draw nothing rather than something wrong. */
   ready = false;
@@ -194,6 +224,22 @@ export class Store {
         archived: all.filter((f) => this.isArchived(f)),
       };
     });
+  }
+
+  /** Every note of a type with what it goes by, from Obsidian's own index (no file read). */
+  linkable(): Linkable[] {
+    return this.collections().flatMap(({ type, files, archived }) =>
+      [...files, ...archived].map((file) => {
+        const { title, aliases, alias } = this.app.metadataCache.getFileCache(file)?.frontmatter ?? {};
+        return {
+          file,
+          type,
+          titles: [...new Set([file.basename, ...namesIn(typeof title === "string" ? [title] : [])])],
+          aliases: [...namesIn(aliases), ...namesIn(alias)],
+          archived: this.isArchived(file),
+        };
+      }),
+    );
   }
 
   /** Every note that is in no collection, except templates and the folders the person hides. */
@@ -337,17 +383,39 @@ export class Store {
     );
   }
 
-  /**
-   * The notes that link to this one, what changed last first, and the first `shown` of them read. Obsidian's
-   * own index says who links here, so only those are read.
-   */
-  async linkedTo(target: TFile, shown: number): Promise<{ total: number; items: LinkedNote[] }> {
+  /** The files that link to this one, from Obsidian's own index (no file read). */
+  private linkingTo(target: TFile): TFile[] {
     const out = [...this.hiddenFolders, ...this.templateFolders()];
-    const files = Object.entries(this.app.metadataCache.resolvedLinks)
+    return Object.entries(this.app.metadataCache.resolvedLinks)
       .filter(([source, links]) => links[target.path] && source !== target.path)
       .map(([source]) => this.app.vault.getAbstractFileByPath(source))
       .filter((f): f is TFile => f instanceof TFile && f.extension === "md")
-      .filter((f) => !isLeftOut(f.path, this.types.has(this.typeIdOf(f) ?? "") ? [] : out))
+      .filter((f) => !isLeftOut(f.path, this.types.has(this.typeIdOf(f) ?? "") ? [] : out));
+  }
+
+  /** The date of a day of the journal; null for every other note, and for a day that is in a collection. */
+  private dayOf(file: TFile): string | null {
+    return this.isOrdinary(file) ? this.dateOf(file) : null;
+  }
+
+  /** The days of the journal that link to this note, newest first, and the first `shown` of them read. */
+  async daysLinkingTo(target: TFile, shown: number): Promise<Some<LinkedDay>> {
+    const days = this.linkingTo(target)
+      .flatMap((file) => {
+        const date = this.dayOf(file);
+        return date === null ? [] : [{ file, date }];
+      })
+      .sort((a, b) => b.date.localeCompare(a.date));
+    const items = await Promise.all(
+      days.slice(0, shown).map(async (day) => ({ day, words: await this.wordsAbout(target, day.file) })),
+    );
+    return { total: days.length, items };
+  }
+
+  /** The other notes that link to this one, what changed last first, and the first `shown` of them read. */
+  async linkedTo(target: TFile, shown: number): Promise<Some<LinkedNote>> {
+    const files = this.linkingTo(target)
+      .filter((f) => this.dayOf(f) === null)
       .sort(
         (a, b) => b.stat.mtime - a.stat.mtime || a.path.localeCompare(b.path, undefined, { numeric: true }),
       );

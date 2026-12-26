@@ -3,7 +3,7 @@
 //   pnpm preview inbox:4 inbox:2+nofolder sidebar:2   (so many suggestions wait; no inbox folder)
 //   pnpm preview recipe:list+compact stock:compact shelf:small recipe:bare recipe:display   (what Display can do)
 // Takes each from the made-up vault, wide and narrow, light and dark, and prints where the pictures are.
-// Only collections, notes, the sidebar, the Inbox and the Journal, without "Linked from" and suggestions on a note's
+// Only collections, notes, the sidebar, the Inbox and the Journal, without suggestions on a note's
 // own page, and tables and callouts only roughly as Obsidian draws them. Home, the other pages and everything Obsidian draws itself need
 // `pnpm pictures`. Needs Google Chrome.
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";

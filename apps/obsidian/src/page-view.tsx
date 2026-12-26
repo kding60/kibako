@@ -1,18 +1,20 @@
 import { isArchived } from "@core/vault/view";
 import { FileView, type Menu, setIcon, setTooltip, type TFile, type WorkspaceLeaf } from "obsidian";
 import { createRoot, type Root as ReactRoot } from "react-dom/client";
-import { LinkedFrom } from "./linked-from.tsx";
+import { InJournal, LinkedFrom } from "./linked-from.tsx";
 import { Redraw } from "./redraw.ts";
 import { BrokenType, type Host, NotePage, Root } from "./ui.tsx";
 
 export const PAGE_VIEW = "kibako-page";
 const LINKED_SHOWN = 10;
+const DAYS_SHOWN = 5;
 
 /** A note's page in place of its markdown. The file stays the same, so backlinks and history work. */
 export class PageView extends FileView {
   private root: ReactRoot | null = null;
   redraw = new Redraw();
   private linkedShown = LINKED_SHOWN;
+  private daysShown = DAYS_SHOWN;
   private archiveButton: HTMLElement;
 
   constructor(
@@ -62,6 +64,7 @@ export class PageView extends FileView {
     this.redraw.stop();
     this.redraw = new Redraw();
     this.linkedShown = LINKED_SHOWN;
+    this.daysShown = DAYS_SHOWN;
     await this.refresh();
   }
 
@@ -75,15 +78,21 @@ export class PageView extends FileView {
     void this.refresh();
   }
 
+  private showAllDays(): void {
+    this.daysShown = Number.POSITIVE_INFINITY;
+    void this.refresh();
+  }
+
   async refresh(): Promise<void> {
     const file = this.file;
     if (!file) return;
     const host = this.host();
     const newest = host.store.ready ? this.redraw.start(this.contentEl) : null;
     if (!newest) return;
-    const [note, linked] = await Promise.all([
+    const [note, linked, days] = await Promise.all([
       host.store.read(file),
       host.store.linkedTo(file, this.linkedShown),
+      host.store.daysLinkingTo(file, this.daysShown),
     ]);
     // Another note may have been opened here while this one was read.
     if (!newest() || this.file !== file || !this.root) return;
@@ -100,6 +109,7 @@ export class PageView extends FileView {
         ) : (
           <NotePage key={file.path} host={host} note={note} edit={(line) => this.edit(line)}>
             <LinkedFrom host={host} {...linked} showAll={() => this.showAllLinked()} />
+            <InJournal {...days} showAll={() => this.showAllDays()} />
           </NotePage>
         )}
       </Root>,

@@ -228,6 +228,28 @@ it("a note lists the notes that link to it, newest first, with what each says", 
 });
 
 describe("the journal", () => {
+  it("has its own list of the days that link to a note, by date and not by what changed last", async () => {
+    texts.set("daily/2026-12-22.md", "Tea with [[Priya]]");
+    texts.set("daily/2026-12-24.md", "Rang [[Priya]] about the keys");
+    texts.set("daily/2026-12-23.md", "[[Priya]]");
+    texts.set("ideas.md", "A mug for [[Priya]]");
+    made = vaultOf(texts);
+    store = new Store(Object.assign(made.app, { internalPlugins }));
+    await store.loadTypes();
+    const priya = made.vault.getAbstractFileByPath(PRIYA) as InstanceType<typeof TFile>;
+    const { total, items } = await store.daysLinkingTo(priya, 2);
+    expect([total, ...items.map(({ day, words }) => [day.date, words])]).toEqual([
+      3,
+      ["2026-12-24", "Rang Priya about the keys"],
+      ["2026-12-23", ""],
+    ]);
+    expect((await store.linkedTo(priya, 9)).items.map((i) => i.file.path)).toEqual(["ideas.md"]);
+    // Without Daily notes there is no journal: they are notes like any other.
+    daily.enabled = false;
+    expect((await store.daysLinkingTo(priya, 9)).total).toBe(0);
+    expect((await store.linkedTo(priya, 9)).total).toBe(4);
+  });
+
   const paths = [
     "daily/2026-12-22.md",
     "daily/2026-12-03.md",

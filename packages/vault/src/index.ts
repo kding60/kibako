@@ -39,7 +39,7 @@ export {
   suggestionText,
   versionOf,
 } from "./suggestions.ts";
-export { labelOf, type Problem, splitNote } from "./text.ts";
+export { fenceTracker, labelOf, type Problem, splitNote } from "./text.ts";
 export {
   type FieldDef,
   parseTypeFile,
