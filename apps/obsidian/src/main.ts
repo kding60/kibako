@@ -56,6 +56,8 @@ interface Settings {
   startAtHome: boolean;
   /** Leave out the tabs above the left sidebar that Kibako's own row makes needless. */
   hideTabs: boolean;
+  /** The month beside the days of the Journal. */
+  showCalendar: boolean;
   /** Offer notes to link when the person types @ and a name. */
   linkWithAt: boolean;
   /** Folders whose ordinary notes Kibako lists nowhere. */
@@ -70,6 +72,7 @@ const DEFAULTS: Settings = {
   matchTheme: false,
   startAtHome: false,
   hideTabs: true,
+  showCalendar: false,
   linkWithAt: true,
   hiddenFolders: [],
   welcomed: false,
@@ -250,6 +253,8 @@ export default class KibakoPlugin extends Plugin {
       // Obsidian's own, so that the person's template, folder and format are used.
       openToday: () => this.command("daily-notes", "Turn on Daily notes"),
       openDay: (date) => void this.openDay(date),
+      calendarShown: this.settings.showCalendar,
+      showCalendar: (showCalendar) => void this.saveOwn({ showCalendar }),
       write: (file, pane, line) =>
         void this.app.workspace.getLeaf(pane).openFile(file, {
           // Obsidian opens today's note this way too, also for someone whose notes open for reading.
@@ -340,8 +345,13 @@ export default class KibakoPlugin extends Plugin {
   }
 
   /** Only Kibako's own panes list the collections, so no note is drawn again. */
-  private async arrangeSidebar(sidebar: Arrangement): Promise<void> {
-    this.settings = { ...this.settings, sidebar };
+  private arrangeSidebar(sidebar: Arrangement): Promise<void> {
+    return this.saveOwn({ sidebar });
+  }
+
+  /** What only Kibako's own panes show. */
+  private async saveOwn(next: Partial<Settings>): Promise<void> {
+    this.settings = { ...this.settings, ...next };
     await Promise.all([this.saveData(this.settings), this.refreshOwn()]);
   }
 

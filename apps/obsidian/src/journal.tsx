@@ -61,10 +61,11 @@ export function Journal({
     before.current = null;
   }, [entries.length]);
   const now = today();
+  const beside = host.calendarShown ? month : null;
   return (
     <div
       ref={box}
-      className={cn("mx-auto px-4 pt-7 pb-16 sm:px-8 sm:pt-10", month ? "max-w-[70rem]" : "max-w-[56rem]")}
+      className={cn("mx-auto px-4 pt-7 pb-16 sm:px-8 sm:pt-10", beside ? "max-w-[70rem]" : "max-w-[56rem]")}
     >
       <PageHeader title="Journal">
         <button type="button" onClick={host.openToday} className={buttonClass.outline}>
@@ -73,25 +74,38 @@ export function Journal({
       </PageHeader>
       <div
         className={cn(
-          "grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-2",
-          month && "min-[58rem]:grid-cols-[minmax(0,1fr)_15rem]",
+          "grid grid-cols-[minmax(0,1fr)] gap-x-12",
+          beside && "min-[58rem]:grid-cols-[minmax(0,1fr)_15rem] min-[58rem]:grid-rows-[auto_1fr]",
         )}
       >
-        {month ? <JournalMonth host={host} today={now} month={month} show={showMonth} /> : null}
-        <div className="min-w-0 min-[58rem]:col-start-1 min-[58rem]:row-start-1">
-          {headings.length > 0 ? (
-            <div className="mb-8 -ml-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+        {headings.length > 0 || month ? (
+          <div className="mb-8 -ml-2 flex flex-wrap items-center gap-x-2 gap-y-2 text-sm">
+            {headings.length > 0 ? (
               <Menu
                 label="All headings"
                 value={heading ?? ""}
                 onChange={(value) => choose(value === "" ? null : value)}
                 options={headings.map((name) => ({ value: name, name }))}
               />
-              <span role="status" className="tabular text-muted-foreground">
-                {heading === null ? "" : `${more ? "Newest " : ""}${days(entries.length)}`}
-              </span>
-            </div>
-          ) : null}
+            ) : null}
+            {month ? (
+              <button
+                type="button"
+                aria-expanded={host.calendarShown}
+                onClick={() => host.showCalendar(!host.calendarShown)}
+                className={buttonClass.quiet}
+              >
+                <Icon name="calendar-days" />
+                Calendar
+              </button>
+            ) : null}
+            <span role="status" className="tabular ml-1 text-muted-foreground">
+              {heading === null ? "" : `${more ? "Newest " : ""}${days(entries.length)}`}
+            </span>
+          </div>
+        ) : null}
+        {beside ? <JournalMonth host={host} today={now} month={beside} show={showMonth} /> : null}
+        <div className="min-w-0 min-[58rem]:col-start-1">
           {entries.length === 0 ? (
             <EmptyState
               title={heading === null ? "No daily notes" : `Nothing under ${heading} yet`}

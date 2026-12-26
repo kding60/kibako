@@ -57,6 +57,9 @@ export interface Host {
   openToday: () => void;
   /** The same for any day, YYYY-MM-DD. */
   openDay: (date: string) => void;
+  /** The Journal's month: hidden until the person asks for it, and as they left it from then on. */
+  calendarShown: boolean;
+  showCalendar: (shown: boolean) => void;
   /** An ordinary note in the editor, ready to write in. `line` from 1. */
   write: (file: TFile, pane: PaneType | boolean, line?: number) => void;
   /** The page of one category of collections. */

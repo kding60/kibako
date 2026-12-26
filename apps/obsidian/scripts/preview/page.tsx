@@ -42,7 +42,7 @@ export interface Vault {
 
 declare global {
   interface Window {
-    /** `what`: a type ("recipe") and how to see it ("recipe:list+compact"), a note's path, "journal" or "journal:" and a heading, "home", "category:" and its name, "other", "sidebar" or "inbox" (":2": that many suggestions wait; "inbox:2+nofolder", "sidebar:0+pinned", "sidebar:0+home" while Home is open). */
+    /** `what`: a type ("recipe") and how to see it ("recipe:list+compact"), a note's path, "journal", "journal:" and a heading or "journal:calendar", "home", "category:" and its name, "other", "sidebar" or "inbox" (":2": that many suggestions wait; "inbox:2+nofolder", "sidebar:0+pinned", "sidebar:0+home" while Home is open). */
     draw: (vault: Vault, what: string) => Promise<void>;
     written: () => string;
   }
@@ -445,7 +445,14 @@ window.draw = async (vault, what) => {
       store: { ...host.store, ...storeOver(vault, types, notes, waiting) },
     } as unknown as Host;
   };
-  const journal = page === "journal" ? await drawJournal(host, vault, chosen) : null;
+  const journal =
+    page === "journal"
+      ? await drawJournal(
+          { ...host, calendarShown: chosen === "calendar" },
+          vault,
+          chosen === "calendar" ? null : chosen,
+        )
+      : null;
   const root = createRoot(document.getElementById("pane") as HTMLElement);
   if (page === "sidebar")
     return root.render(<SidebarPreview host={overAll()} words={chosen?.split("+") ?? []} />);

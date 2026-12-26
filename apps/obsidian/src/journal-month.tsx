@@ -29,7 +29,7 @@ const STEPS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -
 
 /**
  * A month of the journal: a day with a note opens it, and the note of any other can be written. Beside the days on
- * a wide pane; on a narrow one it is a line above them until it is opened.
+ * a wide pane, above them on a narrow one.
  */
 export function JournalMonth({
   host,
@@ -42,7 +42,6 @@ export function JournalMonth({
   month: MonthOfDays;
   show: (month: string) => void;
 }) {
-  const [open, setOpen] = useState(false);
   const [chosen, choose] = useState<string | null>(null);
   const [at, moveTo] = useState(today);
   const box = useRef<HTMLTableElement>(null);
@@ -55,7 +54,6 @@ export function JournalMonth({
   // A note can come from elsewhere while its day is chosen: that day is a link then.
   const day = chosen !== null && days.includes(chosen) && !written.has(chosen) ? chosen : null;
   const gone = chosen !== null && written.has(chosen) ? chosen : null;
-  const title = monthOf(`${month}-01`);
 
   useEffect(() => {
     const date = next.current;
@@ -84,29 +82,13 @@ export function JournalMonth({
   return (
     <section
       aria-label="Calendar"
-      className="min-w-0 max-w-[24rem] min-[58rem]:sticky min-[58rem]:top-8 min-[58rem]:col-start-2 min-[58rem]:row-start-1 min-[58rem]:self-start"
+      className="mb-8 min-w-0 max-w-[24rem] min-[58rem]:sticky min-[58rem]:top-8 min-[58rem]:col-start-2 min-[58rem]:row-span-2 min-[58rem]:row-start-1 min-[58rem]:mb-0 min-[58rem]:self-start"
     >
       <div className="flex min-h-8 items-center">
         <h2 aria-live="polite" className="mr-auto font-semibold">
-          <span className="hidden min-[58rem]:inline">{title}</span>
-          <button
-            type="button"
-            aria-expanded={open}
-            onClick={() => setOpen(!open)}
-            className={cn(
-              "flex h-11 items-center gap-1.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring min-[58rem]:hidden sm:h-8",
-              !open && "font-normal text-muted-foreground text-sm hover:text-foreground",
-            )}
-          >
-            {/* Not the month: the days below begin with its name. */}
-            {open ? title : "Calendar"}
-            <Icon
-              name={open ? "chevron-up" : "chevron-down"}
-              className={open ? "text-muted-foreground" : undefined}
-            />
-          </button>
+          {monthOf(`${month}-01`)}
         </h2>
-        <div className={cn("items-center min-[58rem]:flex", open ? "flex" : "hidden")}>
+        <div className="flex items-center">
           {today.startsWith(month) ? null : (
             <button
               type="button"
@@ -124,7 +106,7 @@ export function JournalMonth({
           <Turn icon="chevron-right" label="Later month" onClick={() => show(monthFrom(month, 1))} />
         </div>
       </div>
-      <div className={cn("mt-1 min-[58rem]:block", open ? "block" : "hidden")}>
+      <div className="mt-1">
         <table ref={box} className="w-full table-fixed">
           <thead>
             <tr>
