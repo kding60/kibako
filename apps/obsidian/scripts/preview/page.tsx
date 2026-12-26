@@ -10,6 +10,7 @@ import {
   partsOf,
   typeIdAt,
   type VaultType,
+  wordsAround,
 } from "@core/vault";
 import { type Look, readLook } from "@core/vault/view";
 import type { TFile } from "obsidian";
@@ -20,6 +21,7 @@ import { byCategory, placeOfNote } from "../../src/categories.ts";
 import { commonHeadings, dayName, type Entry, entriesOf } from "../../src/daily-notes.ts";
 import { InboxPage } from "../../src/inbox-page.tsx";
 import { Journal } from "../../src/journal.tsx";
+import { InJournal, LinkedFrom } from "../../src/linked-from.tsx";
 import { NoteList } from "../../src/other-view.tsx";
 import { Sidebar } from "../../src/sidebar-view.tsx";
 import type { Day, LoadedNote, WaitingSuggestion } from "../../src/store.ts";
@@ -37,6 +39,44 @@ declare global {
     /** `what`: a type ("recipe") and how to see it ("recipe:list+compact"), a note's path, "journal" or "journal:" and a heading, "sidebar" or "inbox" (":2": that many suggestions wait; "inbox:2+nofolder"). */
     draw: (vault: Vault, what: string) => Promise<void>;
   }
+}
+
+/** What links to a note under its page, by the file's name: Obsidian's index is not here. */
+function Linking({
+  host,
+  vault,
+  notes,
+  own,
+}: {
+  host: Host;
+  vault: Vault;
+  notes: LoadedNote[];
+  own: string;
+}) {
+  const link = new RegExp(`\\[\\[${fileOf(own).basename}(?:\\|[^\\]]*)?\\]\\]`);
+  const all = vault.texts.flatMap(([path, text]) => {
+    const line =
+      path === own || path.startsWith("_") ? undefined : text.split("\n").find((l) => link.test(l));
+    const words = line && wordsAround(line, link.exec(line)?.[0] ?? "");
+    return words === undefined
+      ? []
+      : [
+          {
+            file: fileOf(path) as TFile,
+            date: dayName(path, "journal"),
+            words,
+            note: notes.find((n) => n.record.id === path) ?? null,
+          },
+        ];
+  });
+  const others = all.filter((l) => l.date === null);
+  const days = all.flatMap(({ file, date, words }) => (date ? [{ day: { file, date }, words }] : []));
+  return (
+    <>
+      <LinkedFrom host={host} items={others} total={others.length} showAll={() => {}} />
+      <InJournal items={days} total={days.length} showAll={() => {}} />
+    </>
+  );
 }
 
 /** The made-up daily notes, as the Journal draws them. */
@@ -241,7 +281,12 @@ window.draw = async (vault, what) => {
   const nothing = () => {};
   const host = {
     app: {},
-    store: { suggestions: [], types: new Map(types.map((t) => [t.id, t])), collections: () => [] },
+    store: {
+      suggestions: [],
+      types: new Map(types.map((t) => [t.id, t])),
+      collections: () => [],
+      listNameOf: () => "Notes",
+    },
     // As in Obsidian the buttons are enabled, but nothing here is saved.
     actions: { detailHref: noteHref, patchField: async () => ({ ok: true }) },
     browse: new Map(),
@@ -264,7 +309,9 @@ window.draw = async (vault, what) => {
           words={chosen?.split("+") ?? []}
         />
       ) : note ? (
-        <NotePage host={host} note={note} edit={nothing} />
+        <NotePage host={host} note={note} edit={nothing}>
+          <Linking host={host} vault={vault} notes={notes} own={note.record.id} />
+        </NotePage>
       ) : page === "inbox" ? (
         <InboxPreview host={host} vault={vault} words={chosen?.split("+") ?? []} />
       ) : (

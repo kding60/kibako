@@ -118,7 +118,7 @@ Kibako notes open as pages; the pencil switches to markdown. Ticking a task or a
 
 A long note with several headings lists them beside it, under **On this page**, when the pane is wide enough. Press one to go there; the one you are reading is marked.
 
-**Linked from**, at the bottom of a page, lists the notes that link to it, ordinary ones included, with the words around each link. A `[[Priya Raman]]` in a recipe or a journal entry is enough; there is nothing to write on Priya's own note. Notes in your templates folder and in the folders you hide are left out.
+**Linked from**, at the bottom of a page, lists the notes that link to it, ordinary ones included, with the words around each link. A `[[Priya Raman]]` in a recipe or a journal entry is enough; there is nothing to write on Priya's own note. Days of your journal are in a list of their own below it, **In your journal**, newest first, so that many of them don't hide the rest; it starts with five and **Show all** has the others. Notes in your templates folder and in the folders you hide are left out.
 
 Type **@** and the start of a name in any note to make such a link: `@pri` offers Priya Raman, and choosing her writes the ordinary link `[[Priya Raman]]`. It finds people, places, recipes and every other note with a type, by any word of its name or by a nickname in its `aliases` property. For something that has no note yet, write its name with a capital, such as `@Priya Shah`, choose **New note** and say what it is: the note is made and linked, and you stay where you are. If another plugin uses @, turn off "Link notes with @" in Kibako's settings.
 
