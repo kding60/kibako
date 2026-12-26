@@ -22,7 +22,7 @@ describe("starter types", () => {
     });
     expect(view.collection.cards?.cover?.photo_field).toBe("data.photo");
     // The cuisine is written on the cover, so the page doesn't say it again.
-    expect(JSON.stringify(view.detail)).not.toContain("data.cuisine");
+    expect(JSON.stringify({ ...view.detail, edits: [] })).not.toContain("data.cuisine");
   });
 
   it("person puts open promises first, then the favorites, then everyone A to Z", () => {

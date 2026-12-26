@@ -205,7 +205,7 @@ export type StripBlock =
     }
   | ({ type: "practice"; review?: { field: FieldRef; label: string } } & PracticeField);
 
-/** A field the person can set on the page, in one press or a date. The rating they practise with is a StripBlock. */
+/** A field the person can set on the page. The rating they practise with is a StripBlock. */
 export type FieldEdit = {
   field: FieldRef;
   label: string;
@@ -216,7 +216,16 @@ export type FieldEdit = {
   | { kind: "rating"; max: number }
   /** `yearly`: its year may be unknown. */
   | { kind: "date"; yearly?: true }
+  | { kind: "text" | "link" | "list" | "image" }
+  /** `minutes`: typed as "1 h 30 min". */
+  | { kind: "number" | "minutes" }
 );
+
+/** What is written under a heading of the person's own, which is there yet to be. */
+export const NEW_PLACE: FieldRef = "data.new";
+/** Whether a page shows words here that the type doesn't name, whose heading is the person's too. */
+export const isOwnPlace = (field: FieldRef): boolean =>
+  field === NEW_PLACE || /^data\.extra_\d+$/.test(field);
 
 export interface DetailSpec {
   header: { title: FieldRef; subtitle?: SubtitleSpec; badges?: FieldRef[] };

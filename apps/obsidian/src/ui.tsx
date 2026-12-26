@@ -10,6 +10,7 @@ import {
   EmptyState,
   LookMenu,
   PageHeader,
+  type PageWriting,
   pageColumns,
   RecordMark,
   type ViewActions,
@@ -28,8 +29,10 @@ import { Icon } from "./icon.tsx";
 import { Markdown } from "./markdown.tsx";
 import { noteDrag, type Target } from "./note-drag.ts";
 import { showNoteMenu } from "./note-menu.ts";
+import type { Offered } from "./section-editor.ts";
 import type { LoadedNote, Store, WaitingSuggestion } from "./store.ts";
 import { Suggestions } from "./suggestions.tsx";
+import { Editor } from "./write.tsx";
 
 export interface Host {
   app: App;
@@ -57,6 +60,8 @@ export interface Host {
   /** The ordinary notes in one category's folders. */
   openNotesOf: (category: string, pane: PaneType | boolean) => void;
   openSettings: () => void;
+  /** What a link that is being typed in the note at this path could be to. */
+  offer?: (before: string, path: string) => Offered | null;
   /** Ask which type, then make this ordinary note one of it. */
   turnInto: (file: TFile) => void;
   /** Puts a note of a type away, or takes it out again. */
@@ -113,6 +118,7 @@ export const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 const viewHost: ViewHost = {
   Markdown,
+  Editor,
   words: firstWords,
   notify: (message) => {
     new Notice(message);
@@ -215,7 +221,7 @@ export function Root({ host, path, children }: { host: Host; path: string; child
     drop: host.move,
   });
   return (
-    <NoteContext.Provider value={{ app: host.app, path }}>
+    <NoteContext.Provider value={{ app: host.app, path, offer: host.offer }}>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: delegated clicks of the real links inside */}
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: Enter on a link already fires click */}
       <div
@@ -465,9 +471,45 @@ function Problems({ problems, open }: { problems: Problem[]; open: (line: number
   );
 }
 
+/**
+ * The note as its page shows it. While a section is written in, the page stays as it was, whatever is saved or
+ * changed elsewhere; what was written then shows at once, until the note is read again.
+ */
+function useWritten(host: Host, latest: LoadedNote): { note: LoadedNote; writing: PageWriting } {
+  const [held, setHeld] = useState<LoadedNote | null>(null);
+  const newest = useRef(latest);
+  newest.current = latest;
+  /** The note as it was last saved here, and what it was newer than. */
+  const written = useRef<{ note: LoadedNote; than: LoadedNote } | null>(null);
+  const current = () => (written.current?.than === newest.current ? written.current.note : newest.current);
+  const note = held ?? current();
+  const writing: PageWriting = {
+    source: note.source,
+    save: async (field, was, words) => {
+      // Its file may have another name by now.
+      const result = await host.store.write(newest.current.record, field, was, words);
+      if (result.ok && result.note) written.current = { note: result.note, than: newest.current };
+      return result;
+    },
+    rename: (title) => host.store.rename(newest.current.record, title),
+    attach: (file) => host.store.attach(newest.current.record, file),
+    hold: (open) => setHeld(open ? current() : null),
+    lost: (label, words) => {
+      const said = document.createDocumentFragment();
+      const copy = document.createElement("button");
+      copy.textContent = "Copy it";
+      copy.addEventListener("click", () => void navigator.clipboard.writeText(words));
+      said.append(`What you wrote in “${label}” of ${note.title} could not be saved. `, copy);
+      // Until it is pressed: these words are nowhere else.
+      new Notice(said, 0);
+    },
+  };
+  return { note, writing };
+}
+
 export function NotePage({
   host,
-  note,
+  note: latest,
   edit,
   children,
 }: {
@@ -478,6 +520,7 @@ export function NotePage({
   /** Shows the note's markdown, at a line. */
   edit: (line?: number) => void;
 }) {
+  const { note, writing } = useWritten(host, latest);
   const { type, record } = note;
   const { cards } = type.view.collection;
   const suggested: WaitingSuggestion[] = host.store.suggestions.filter((s) => s.note === record.id);
@@ -529,6 +572,7 @@ export function NotePage({
         data={record}
         config={note.detail}
         patchField={(ref, value, index) => host.store.patch(record, ref, value, index)}
+        writing={writing}
         cover={cover}
         leading={
           cards?.header.left?.some((e) => e.type === "avatar") ? (

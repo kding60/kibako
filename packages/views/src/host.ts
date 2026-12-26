@@ -1,4 +1,23 @@
-import { type ComponentType, createContext } from "react";
+import { type ComponentType, createContext, type RefObject } from "react";
+
+/** An editor of a few lines of a note's own markdown, in place of what they look like. */
+export interface EditorProps {
+  value: string;
+  /** Where the caret goes; null: the end. */
+  at: number | null;
+  /** What a new line of a list starts with. */
+  item?: string;
+  /** The block it stands for. */
+  look: string;
+  label: string;
+  /** Set by the editor: brings the person back into it. */
+  focus: RefObject<(() => void) | null>;
+  /** For a picture that is pasted or dropped in; the link to it. */
+  attach: (file: File) => Promise<{ ok: true; link: string } | { ok: false; message: string }>;
+  onChange: (words: string) => void;
+  /** The focus went elsewhere, or the person is done. */
+  onLeave: () => void;
+}
 
 /** What Obsidian does for the views, which know nothing of it. */
 export interface ViewHost {
@@ -8,6 +27,8 @@ export interface ViewHost {
   words: (prose: string) => string;
   /** Says that something the person did was not saved. */
   notify: (message: string) => void;
+  /** Without it a note's words can only be read. */
+  Editor?: ComponentType<EditorProps>;
 }
 
 export const ViewHostContext = createContext<ViewHost>({

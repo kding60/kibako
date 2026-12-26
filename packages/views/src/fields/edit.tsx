@@ -1,26 +1,21 @@
 // Setting a field where it stands on a page. It looks like the page until the person points at it.
 import type { FieldEdit } from "@core/vault/view";
-import { getField, parseDay } from "@core/vault/view";
+import { getField, NEW_PLACE, parseDay } from "@core/vault/view";
 import { cn } from "cn";
 import { ChevronDownIcon, PlusIcon } from "lucide-react";
-import {
-  createContext,
-  type ReactNode,
-  useContext,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { buttonClass } from "../chrome/button.ts";
 import { ViewHostContext } from "../host.ts";
 import type { PatchFieldFn, PatchResult } from "../types.ts";
 import { usePress } from "../use-press.ts";
 import { humanize, isPresent } from "../utils/format.ts";
+import { WritingContext } from "../write.tsx";
+import { PictureButton } from "./picture.tsx";
 import { PracticeStars } from "./practice.tsx";
+import { ROOM, SPOT } from "./spot.ts";
+import { HINTS, Names, type Shown, TypeIn } from "./type-in.tsx";
 
-type Value = string | number | null;
+type Value = string | string[] | number | null;
 
 interface Edits {
   of: ReadonlyMap<string, FieldEdit>;
@@ -34,7 +29,7 @@ interface Edits {
 export const EditsContext = createContext<Edits | null>(null);
 
 const ADD = "add";
-const CONTROLS = "select, button, input, [role=slider]";
+const CONTROLS = "select, button, input, textarea, [role=slider]";
 
 /** The edits of a page. A field that comes or goes takes its control with it: `page` finds the focus another. */
 export function useEdits(
@@ -74,11 +69,6 @@ export function useEdits(
   return { edits, page };
 }
 
-/** Something to press, with a shade that says it can be. */
-const SPOT =
-  "can-set relative inline-block max-w-full cursor-pointer rounded-sm transition-colors duration-150 hover:bg-foreground/7 has-[select:focus-visible]:outline-2 has-[select:focus-visible]:outline-ring";
-/** Words have no edge of their own, so the shade is a little wider than they are. */
-const ROOM = "-mx-1 px-1 align-top";
 /** The system's own menu lies over what it changes: right on a phone too. */
 const OVER = "absolute inset-0 size-full cursor-pointer appearance-none opacity-0";
 
@@ -91,7 +81,7 @@ export function Editable({
   field: string;
   /** It has a shape of its own. */
   chip?: boolean;
-  children: (now?: string) => ReactNode;
+  children: Shown;
 }) {
   const edits = useContext(EditsContext);
   const edit = edits?.of.get(field);
@@ -123,6 +113,20 @@ export function Editable({
           {children}
         </Day>
       );
+    case "list":
+      return (
+        <Names edit={edit} data={edits.data} save={save}>
+          {children}
+        </Names>
+      );
+    case "image":
+      return children();
+    default:
+      return (
+        <TypeIn edit={edit} kind={edit.kind} data={edits.data} save={save}>
+          {children}
+        </TypeIn>
+      );
   }
 }
 
@@ -130,7 +134,7 @@ interface EditProps<K extends FieldEdit["kind"]> {
   edit: Extract<FieldEdit, { kind: K }>;
   data: Record<string, unknown>;
   save: (value: Value) => Promise<PatchResult>;
-  children: (now?: string) => ReactNode;
+  children: Shown;
 }
 
 const textOf = (data: Record<string, unknown>, field: string): string => String(getField(data, field) ?? "");
@@ -348,36 +352,48 @@ function DayForm({
   );
 }
 
-/** Sets a field the note has nothing for, which its page therefore doesn't show. */
-export function AddDetail() {
+/** What the page has nothing for yet: a field, or a section by its block. */
+export interface MissingSection {
+  field: string;
+  label: string;
+}
+
+const HEADING = "A heading of my own";
+
+/** Sets a field the note has nothing for, or starts a section, which its page therefore doesn't show. */
+export function AddDetail({ sections }: { sections: readonly MissingSection[] }) {
   const edits = useContext(EditsContext);
-  const { open, setOpen, opener } = useOpen<EditProps<"date">["edit"], HTMLSelectElement>();
+  const writing = useContext(WritingContext);
+  const { open, setOpen, opener } = useOpen<FieldEdit, HTMLSelectElement>();
   const { notify } = useContext(ViewHostContext);
-  if (!edits || edits.missing.length === 0) return null;
-  const { missing } = edits;
+  // A picture needs somewhere to be put.
+  const missing = (edits?.missing ?? []).filter((e) => e.kind !== "image" || writing);
   // It was written elsewhere while the form was open.
   if (open && !missing.some(({ field }) => field === open.field)) setOpen(null);
-  const add = async (field: string, value: Value) => {
-    const result = await edits.save(field, value);
-    if (!result.ok) notify(result.message);
-  };
-  const [only] = missing;
-  const words = missing.length === 1 && only ? `Add ${only.label.toLowerCase()}` : "Add detail";
+  if (!edits || (missing.length === 0 && !writing)) return null;
   if (open)
     return (
       <span data-edits={ADD} className="mt-1.5 w-full">
-        <DayForm
+        <AddForm
           edit={open}
-          value=""
-          named
-          onSet={(value) => {
+          data={edits.data}
+          onSet={async (value) => {
+            const { field } = open;
             setOpen(null);
-            void add(open.field, value);
+            const result = await edits.save(field, value);
+            if (!result.ok) notify(result.message);
           }}
           onCancel={() => setOpen(null)}
         />
       </span>
     );
+  const [only] = missing;
+  const words = !writing && missing.length === 1 && only ? `Add ${only.label.toLowerCase()}` : "Add detail";
+  const fields = missing.map((edit) => (
+    <option key={edit.field} value={edit.field}>
+      {edit.label}
+    </option>
+  ));
   return (
     <span
       data-edits={ADD}
@@ -393,40 +409,122 @@ export function AddDetail() {
         aria-label={words}
         value=""
         onChange={({ target: { value } }) => {
-          const [at = 0, chosen] = value.split(":").map(Number);
-          const edit = missing[at];
-          if (!edit) return;
-          if (edit.kind === "date") setOpen(edit);
-          else if (chosen !== undefined)
-            void add(edit.field, edit.kind === "rating" ? chosen : (edit.options[chosen] ?? null));
+          const edit = missing.find((e) => e.field === value);
+          if (edit) setOpen(edit);
+          else writing?.start(value, null);
         }}
         className={OVER}
       >
         <option value="" hidden>
           {words}
         </option>
-        {missing.map((edit, at) =>
-          edit.kind === "date" ? (
-            <option key={edit.field} value={at}>
-              {edit.label}…
-            </option>
-          ) : (
-            <optgroup key={edit.field} label={edit.label}>
-              {edit.kind === "rating"
-                ? Array.from({ length: edit.max }, (_, i) => edit.max - i).map((n) => (
-                    <option key={n} value={`${at}:${n}`}>
-                      {n === 1 ? "1 star" : `${n} stars`}
-                    </option>
-                  ))
-                : edit.options.map((option, i) => (
-                    <option key={option} value={`${at}:${i}`}>
-                      {capital(humanize(option))}
-                    </option>
-                  ))}
+        {writing ? (
+          <>
+            {fields.length > 0 ? <optgroup label="Details">{fields}</optgroup> : null}
+            <optgroup label="Sections">
+              {sections.map(({ field, label }) => (
+                <option key={field} value={field}>
+                  {label}
+                </option>
+              ))}
+              <option value={NEW_PLACE}>{HEADING}…</option>
             </optgroup>
-          ),
+          </>
+        ) : (
+          fields
         )}
       </select>
     </span>
+  );
+}
+
+/** One field to fill in, under the title. */
+function AddForm({
+  edit,
+  data,
+  onSet,
+  onCancel,
+}: {
+  edit: FieldEdit;
+  data: Record<string, unknown>;
+  onSet: (value: Value) => void;
+  onCancel: () => void;
+}) {
+  const id = useId();
+  const box = useRef<HTMLFormElement>(null);
+  useEffect(() => box.current?.querySelector<HTMLElement>(CONTROLS)?.focus(), []);
+  if (edit.kind === "date") return <DayForm edit={edit} value="" named onSet={onSet} onCancel={onCancel} />;
+  const typed = edit.kind !== "choice" && edit.kind !== "rating" && edit.kind !== "image";
+  return (
+    <form
+      ref={box}
+      className="flex flex-wrap items-center gap-x-4 gap-y-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const words = String(new FormData(event.currentTarget).get("words") ?? "").trim();
+        if (words === "") return onCancel();
+        const names = words.split(",").map((w) => w.trim());
+        onSet(edit.kind === "list" ? names.filter(Boolean) : words);
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.stopPropagation();
+        onCancel();
+      }}
+    >
+      <label htmlFor={id} className="text-muted-foreground text-sm">
+        {edit.label}
+      </label>
+      {edit.kind === "image" ? (
+        <PictureButton id={id} words="Choose…" onSet={onSet} />
+      ) : edit.kind === "rating" ? (
+        <PracticeStars
+          spec={edit}
+          data={data}
+          save={async (n) => {
+            onSet(n);
+            return { ok: true };
+          }}
+          size="page"
+        />
+      ) : edit.kind === "choice" ? (
+        <select
+          id={id}
+          defaultValue=""
+          onChange={(event) => onSet(event.target.value)}
+          className={cn(INPUT, "invalid:text-muted-foreground")}
+          required
+        >
+          <option value="" hidden>
+            Choose…
+          </option>
+          {edit.options.map((option) => (
+            <option key={option} value={option}>
+              {capital(humanize(option))}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <input
+          id={id}
+          name="words"
+          type="text"
+          autoComplete="off"
+          placeholder={HINTS[edit.kind]}
+          inputMode={edit.kind === "number" ? "decimal" : edit.kind === "link" ? "url" : undefined}
+          className={cn(INPUT, "min-w-0 flex-[0_1_18rem]")}
+        />
+      )}
+      <span className="flex items-center gap-2.5">
+        {typed ? (
+          <button type="submit" className={buttonClass.outline}>
+            Set
+          </button>
+        ) : null}
+        <button type="button" className="link text-sm" onClick={onCancel}>
+          Cancel
+        </button>
+      </span>
+    </form>
   );
 }

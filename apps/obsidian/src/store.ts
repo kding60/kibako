@@ -15,27 +15,40 @@ import {
   parseSuggestion,
   parseTypeFile,
   partsOf,
+  readProperties,
   SUGGESTIONS_FOLDER,
   type Suggestion,
   setArchived,
   setLogDay,
   setNoteType,
   setProperty,
+  setSection,
   setTaskDone,
   setTaskDue,
+  setTitle,
   splitNote,
   TYPE_PROPERTY,
   typeIdAt,
   type VaultNote,
   type VaultType,
+  type WriteResult,
   wordsAround,
 } from "@core/vault";
 import { getField } from "@core/vault/view";
-import type { ViewRecord } from "@core/views";
+import type { ViewRecord, WriteResult as Written } from "@core/views";
 import { type App, moment, TFile, TFolder } from "obsidian";
 import { byCategory, type Category, placeOfNote, type WithNotes } from "./categories.ts";
 import { commonHeadings, DAY_FORMAT, type DailyNotes, dayName, sameHeading } from "./daily-notes.ts";
 import { isInbox, isLeftOut, topFolder } from "./other-notes.ts";
+
+/** A title as a file's name, without what a phone or another computer would refuse. */
+export const fileNameOf = (title: string): string =>
+  title
+    .replace(/[\\/:*?"<>|#^[\]\p{Cc}]/gu, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^[\s._]+|[\s.]+$/g, "")
+    .slice(0, 120)
+    .trim();
 
 export interface LoadedNote extends VaultNote {
   type: VaultType;
@@ -532,6 +545,12 @@ export class Store {
     if (cached?.mtime === file.stat.mtime) return cached.note;
     const { mtime } = file.stat;
     const text = await this.app.vault.cachedRead(file);
+    const note = this.parse(file, text);
+    if (note?.type) this.cache.set(file.path, { mtime, note });
+    return note;
+  }
+
+  private parse(file: TFile, text: string): LoadedNote | Unreadable | null {
     const id = noteTypeOf(text);
     if (id === null) return null;
     const type = this.types.get(id);
@@ -540,7 +559,7 @@ export class Store {
       fileName: file.basename,
       resolveImage: (target) => this.image(target, file.path),
     });
-    const note: LoadedNote = {
+    return {
       ...parsed,
       type,
       record: {
@@ -550,8 +569,87 @@ export class Store {
         data: parsed.data,
       },
     };
-    this.cache.set(file.path, { mtime, note });
-    return note;
+  }
+
+  /** What the person wrote in one section of a page, and with it the whole note as it is now. */
+  async write(
+    record: ViewRecord,
+    fieldRef: string,
+    was: string,
+    words: string,
+  ): Promise<Written & { note?: LoadedNote }> {
+    const type = this.types.get(record.type);
+    const file = this.app.vault.getFileByPath(record.id);
+    if (!type || !file) return { ok: false, message: "That note is not there any more." };
+    const written: WriteResult[] = [];
+    const saved = await this.edit(record.id, (text) => {
+      const result = setSection(type, text, fieldRef.slice("data.".length), was, words);
+      written.push(result);
+      return result;
+    });
+    const result = written.at(-1);
+    if (result && !result.ok) {
+      const { message, now } = result;
+      return { ok: false, message, ...(now ? { now: { ...now, field: `data.${now.field}` } } : {}) };
+    }
+    if (!saved.ok) return { ok: false, message: saved.message };
+    if (!result) return { ok: false, message: "Nothing changed." };
+    const note = this.parse(file, result.text);
+    return { ok: true, field: `data.${result.field}`, words: result.words, ...(note?.type ? { note } : {}) };
+  }
+
+  /** A picture the person gives a note, kept where Obsidian keeps what belongs to it. */
+  async attach(
+    record: ViewRecord,
+    given: File,
+  ): Promise<{ ok: true; link: string } | { ok: false; message: string }> {
+    // One that is pasted has no name of its own.
+    const [, base = "", end = ""] = /^(.*?)(\.\w+)?$/.exec(given.name) ?? [];
+    const kind = given.type.replace(/^image\/|\+.*$/g, "").replace("jpeg", "jpg");
+    const name = !base || base === "image" ? (record.title ?? "picture") : base;
+    try {
+      const path = await this.app.fileManager.getAvailablePathForAttachment(
+        `${fileNameOf(name) || "picture"}${end || `.${kind || "png"}`}`,
+        record.id,
+      );
+      const file = await this.app.vault.createBinary(path, await given.arrayBuffer());
+      const link = this.app.metadataCache.fileToLinktext(file, record.id);
+      return { ok: true, link: `[[${link}]]` };
+    } catch {
+      return { ok: false, message: "The picture could not be saved." };
+    }
+  }
+
+  /**
+   * Another title for a note: its file is renamed, and links follow. Letters a file's name can't have are kept
+   * in a `title` property, which a note that has one keeps.
+   */
+  async rename(record: ViewRecord, title: string): Promise<EditResult | { ok: true }> {
+    const file = this.app.vault.getFileByPath(record.id);
+    if (!file) return { ok: false, message: "That note is not there any more." };
+    const name = fileNameOf(title);
+    if (name === "") return { ok: false, message: "A title needs a letter or a number." };
+    const text = await this.app.vault.read(file);
+    const property = readProperties(splitNote(text).yaml)?.title;
+    const titled = property !== undefined && property !== null && property !== "";
+    // A file the person named otherwise keeps its name.
+    const follows = !titled || fileNameOf(String(property)) === file.basename;
+    const folder = file.path.slice(0, file.path.length - file.name.length);
+    const to = follows ? `${folder}${name}.md` : file.path;
+    const there = this.app.vault.getAbstractFileByPath(to);
+    if (there && there !== file)
+      return { ok: false, message: `There is already a “${name}” here. Rename one of them first.` };
+    if (titled || name !== title) {
+      const saved = await this.edit(record.id, (now) => setTitle(now, title));
+      if (!saved.ok) return saved;
+    }
+    if (to === file.path) return { ok: true };
+    try {
+      await this.app.fileManager.renameFile(file, to);
+      return { ok: true };
+    } catch {
+      return { ok: false, message: `“${file.basename}” could not be renamed.` };
+    }
   }
 
   private image(target: string, from: string): { src: string } | null {

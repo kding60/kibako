@@ -1,5 +1,5 @@
 import type { DetailBlock, DetailSpec } from "@core/vault/view";
-import { getField } from "@core/vault/view";
+import { getField, NEW_PLACE } from "@core/vault/view";
 import { cn } from "cn";
 import { type ReactNode, useId, useRef } from "react";
 import { BlockRenderer, blockHasContent, stripHasContent } from "./blocks/index.tsx";
@@ -9,19 +9,24 @@ import { CoverBand } from "./cover-band.tsx";
 import { BadgeField } from "./fields/badge.tsx";
 import { DaysField } from "./fields/days.tsx";
 import { AddDetail, Editable, EditsContext, useEdits } from "./fields/edit.tsx";
+import { PictureEdit } from "./fields/picture.tsx";
 import { PracticeStars } from "./fields/practice.tsx";
 import { ReviewDay } from "./fields/review.tsx";
+import { Title } from "./fields/title.tsx";
 import { FollowAlongScope, FollowAlongToggle } from "./follow-along.tsx";
 import { Outline } from "./outline.tsx";
 import type { PatchFieldFn, ViewRecord } from "./types.ts";
 import { type CoverFace, subtitleFields } from "./utils/card.ts";
 import { isPresent, scalarText, toFiniteNumber } from "./utils/format.ts";
+import { type PageWriting, useFocusAfter, useWriting, WritingContext } from "./write.tsx";
 
 export interface DetailPageRendererProps {
   data: ViewRecord;
   config: DetailSpec;
   /** Saves a ticked task. Without it they can't be ticked. */
   patchField?: PatchFieldFn;
+  /** Lets the person write in the title and the sections too. */
+  writing?: PageWriting;
   /** Page-level controls (the bookmark), beside the title or under it where there is no room. */
   toolbar?: React.ReactNode;
   /** The card's avatar, left of the title. Ignored when `cover` is given. */
@@ -44,10 +49,11 @@ const LONG = { words: 1000, titles: 4 };
  * What a record has for its page. Blocks with nothing to show are dropped up front, so a column that
  * would be empty collapses instead of leaving a blank half (or a lone divider) on the page.
  */
-export function pageColumns(config: DetailSpec, data: ViewRecord["data"]) {
+export function pageColumns(config: DetailSpec, data: ViewRecord["data"], open?: string) {
   const keep = (list: readonly DetailBlock[] | undefined) =>
-    (list ?? []).filter((b) => blockHasContent(b, data));
+    (list ?? []).filter((b) => blockHasContent(b, data) || ("field" in b && b.field === open));
   const main = keep(config.main);
+  if (open === NEW_PLACE) main.push({ type: "markdown", field: NEW_PLACE });
   const sidebar = keep(config.sidebar);
   // A main column of prose only (markdown, ruled lists).
   const prose = main.every((b) => b.type === "markdown" || b.type === "list");
@@ -81,6 +87,7 @@ export function DetailPageRenderer({
   data: record,
   config,
   patchField,
+  writing: pageWriting,
   toolbar,
   leading,
   cover,
@@ -93,11 +100,24 @@ export function DetailPageRenderer({
   const { parts, separator } = subtitleFields(data, config.header.subtitle);
   const subtitle = parts.map((p) => p.text).join(separator);
   const { edits, page } = useEdits(config.edits, data, patchField);
+  const writing = useWriting(pageWriting);
+  useFocusAfter(writing, page);
   const badges = (config.header.badges ?? [])
     .map((ref) => ({ ref, value: getField(data, ref) }))
     .filter((b) => isPresent(b.value));
   const strip = (config.strip ?? []).filter((b) => stripHasContent(b, data, { now, timeZone }));
-  const { main, sidebar, prose: proseMain, outline, two: twoColumn } = pageColumns(config, data);
+  const {
+    main,
+    sidebar,
+    prose: proseMain,
+    outline,
+    two: twoColumn,
+  } = pageColumns(config, data, writing?.open?.field);
+  const unwritten = [...config.main, ...(config.sidebar ?? [])].flatMap((b) =>
+    b.type !== "key_value" && b.type !== "tag_list" && b.title && !blockHasContent(b, data)
+      ? [{ field: b.field, label: b.title }]
+      : [],
+  );
   const sections = useRef<HTMLDivElement>(null);
   const onTop = config.sidebar_position === "top";
   const leads = config.sidebar_position === "start";
@@ -115,8 +135,7 @@ export function DetailPageRenderer({
   const blocks = (list: readonly DetailBlock[], level?: 2 | 3) =>
     list.map((block, i) => (
       <BlockRenderer
-        // biome-ignore lint/suspicious/noArrayIndexKey: blocks are positional config
-        key={`${block.type}-${i}`}
+        key={"field" in block ? block.field : `${block.type}-${i}`}
         block={block}
         data={data}
         patchField={patchField}
@@ -127,14 +146,14 @@ export function DetailPageRenderer({
     ));
 
   const chips =
-    badges.length > 0 || edits?.missing.length ? (
+    badges.length > 0 || edits?.missing.length || (edits && writing) ? (
       <div className="mt-4 flex flex-wrap items-center gap-1.5">
         {badges.map((b) => (
           <Editable key={b.ref} field={b.ref} chip>
             {(now) => <BadgeField value={now ?? b.value} />}
           </Editable>
         ))}
-        <AddDetail />
+        <AddDetail sections={unwritten} />
       </div>
     ) : null;
   const lead = (className: string): ReactNode => (
@@ -246,10 +265,13 @@ export function DetailPageRenderer({
         face={cover}
         variant="hero"
         className={cn(
+          "group/cover",
           "min-w-0 rounded-xl border border-border shadow-(--shadow-card)",
           cover.tall ? "self-start md:row-span-2" : "md:self-start lg:row-span-2",
         )}
-      />
+      >
+        {writing && cover.photoField ? <PictureEdit field={cover.photoField} /> : null}
+      </CoverBand>
       <div className="min-w-0 md:pt-1">
         {heading(
           <h1
@@ -260,7 +282,7 @@ export function DetailPageRenderer({
               "leading-[1.05]",
             )}
           >
-            {title}
+            <Title value={title} />
           </h1>,
         )}
         {coverSubtitle}
@@ -285,7 +307,9 @@ export function DetailPageRenderer({
       <div className="min-w-0 flex-1">
         {heading(
           <>
-            <h1 className="t-page break-words">{title}</h1>
+            <h1 className="t-page break-words">
+              <Title value={title} />
+            </h1>
             {subtitle ? lead("mt-1.5") : null}
           </>,
         )}
@@ -362,16 +386,16 @@ export function DetailPageRenderer({
   // Short facts side by side under the title; the main column below has the page to itself.
   const topBand =
     onTop && main.length > 0 && sidebar.length > 0 ? (
-      <aside
-        aria-label={config.sidebar_title ?? "At a glance"}
-        className="mt-6 columns-[17rem] gap-x-10 border-rule border-b has-[>:only-child]:columns-auto *:break-inside-avoid *:pb-6"
+      <TopBand
+        label={config.sidebar_title ?? "At a glance"}
+        still={sidebar.some((b) => "field" in b && b.field === writing?.open?.field)}
       >
         {blocks(sidebar, 3)}
-      </aside>
+      </TopBand>
     ) : null;
 
   const body = (
-    <article ref={page} className="min-w-0">
+    <article ref={page} tabIndex={writing ? -1 : undefined} className="min-w-0 outline-none">
       {face}
       {pageStrip}
       {topBand}
@@ -410,8 +434,37 @@ export function DetailPageRenderer({
   );
 
   return (
-    <EditsContext value={edits}>
-      {followLabel ? <FollowAlongScope>{body}</FollowAlongScope> : body}
-    </EditsContext>
+    <WritingContext value={writing}>
+      <EditsContext value={edits}>
+        {followLabel ? <FollowAlongScope>{body}</FollowAlongScope> : body}
+      </EditsContext>
+    </WritingContext>
+  );
+}
+
+/** Columns about as long as each other. While one of its sections is written in, each block stays in its own. */
+function TopBand({ label, still, children }: { label: string; still: boolean; children: ReactNode[] }) {
+  const starts = useRef<boolean[]>([]);
+  const measure = ({ currentTarget }: { currentTarget: HTMLElement }) => {
+    const at = [...currentTarget.children].map((el) => (el as HTMLElement).offsetLeft);
+    starts.current = at.map((left, i) => i > 0 && left > (at[i - 1] ?? 0));
+  };
+  return (
+    <aside
+      aria-label={label}
+      // Before the press opens anything.
+      onClickCapture={measure}
+      className="mt-6 columns-[17rem] gap-x-10 border-rule border-b has-[>:only-child]:columns-auto *:break-inside-avoid *:pb-6"
+    >
+      {children.map((block, i) => (
+        <div
+          // biome-ignore lint/suspicious/noArrayIndexKey: blocks are positional config
+          key={i}
+          style={still && i > 0 ? { breakBefore: starts.current[i] ? "column" : "avoid" } : undefined}
+        >
+          {block}
+        </div>
+      ))}
+    </aside>
   );
 }

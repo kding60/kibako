@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import type { ReactNode } from "react";
 import { CoverIconGlyph } from "./cover-icons.tsx";
+import { Editable } from "./fields/edit.tsx";
 import type { CoverFace } from "./utils/card.ts";
 import { humanize } from "./utils/format.ts";
 import { useImageFailure } from "./utils/use-image-failure.ts";
@@ -96,7 +97,11 @@ export function CoverBand({
         <span
           className={cn("absolute font-heading italic first-letter:uppercase", photo && "on-photo", v.label)}
         >
-          {humanize(label)}
+          {variant === "hero" && face.labelField ? (
+            <Editable field={face.labelField}>{() => humanize(label)}</Editable>
+          ) : (
+            humanize(label)
+          )}
         </span>
       ) : null}
       {children}

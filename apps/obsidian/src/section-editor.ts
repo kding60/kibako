@@ -1,0 +1,419 @@
+// The editor that stands in for one section of a page: its markdown, drawn close to how the page reads. The
+// marks around words show only where the person is. Obsidian brings CodeMirror; its own editor can't be put here.
+import {
+  autocompletion,
+  type CompletionContext,
+  type CompletionResult,
+  completionStatus,
+} from "@codemirror/autocomplete";
+import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { EditorSelection, EditorState, Prec, type Range } from "@codemirror/state";
+import {
+  type Command,
+  Decoration,
+  type DecorationSet,
+  EditorView,
+  keymap,
+  placeholder,
+  ViewPlugin,
+  type ViewUpdate,
+  WidgetType,
+} from "@codemirror/view";
+import { fenceTracker } from "@core/vault";
+
+/** What a line of a list starts with: its indent, its bullet or number, and its box. */
+const MARK = /^(\s*)([-*+]|\d+[.)])[ \t]+(?:\[(.)\](?:[ \t]+|$))?|^(\s*)([-*+]|\d+[.)])$/;
+const DATE = /^\d{4}-\d\d-\d\d(?:[ \t]*[:–—-][ \t]*)?/;
+const HEADING = /^(#{1,6})[ \t]+/;
+const QUOTE = /^>[ \t]?/;
+
+/** Marks around words, and what is drawn between them. */
+const INLINE: [pattern: RegExp, style: string][] = [
+  [/(`+)([^`]+)(\1)/g, "kibako-w-code"],
+  [/(\*\*|__)(?=\S)(.+?)(?<=\S)(\1)/g, "kibako-w-strong"],
+  [/(?<![\p{L}\p{N}*])(\*)(?=[^\s*])([^*]*?[^\s*])(\*)(?![\p{L}\p{N}*])/gu, "kibako-w-em"],
+  [/(?<![\p{L}\p{N}_])(_)(?=[^\s_])([^_]*?[^\s_])(_)(?![\p{L}\p{N}_])/gu, "kibako-w-em"],
+  [/(~~)(?=\S)(.+?)(?<=\S)(~~)/g, "kibako-w-gone"],
+  [/(==)(?=\S)(.+?)(?<=\S)(==)/g, "kibako-w-lit"],
+  [/(!?\[\[(?:[^\]|]*\|)?)([^\]|]+)(\]\])/g, "kibako-w-link"],
+  [/(!?\[)([^\][]+)(\]\([^)]*\))/g, "kibako-w-link"],
+];
+
+class Mark extends WidgetType {
+  constructor(
+    readonly kind: "bullet" | "number" | "box" | "ticked",
+    readonly words: string,
+  ) {
+    super();
+  }
+
+  override eq(other: Mark): boolean {
+    return other.kind === this.kind && other.words === this.words;
+  }
+
+  override toDOM(view: EditorView): HTMLElement {
+    const el = view.dom.ownerDocument.createElement("span");
+    el.className = `kibako-w-mark kibako-w-${this.kind}`;
+    el.textContent = this.words;
+    el.setAttribute("aria-hidden", "true");
+    if (this.kind === "box" || this.kind === "ticked")
+      el.addEventListener("mousedown", (event) => {
+        event.preventDefault();
+        const line = view.state.doc.lineAt(view.posAtDOM(el));
+        const at = line.text.search(/\[.\]/);
+        const insert = this.kind === "box" ? "x" : " ";
+        if (at >= 0) view.dispatch({ changes: { from: line.from + at + 1, to: line.from + at + 2, insert } });
+      });
+    return el;
+  }
+
+  override ignoreEvent(): boolean {
+    return true;
+  }
+}
+
+const hidden = Decoration.replace({});
+
+/** What a heading without words is for. */
+class Hint extends WidgetType {
+  override eq(): boolean {
+    return true;
+  }
+  override toDOM(view: EditorView): HTMLElement {
+    const el = view.dom.ownerDocument.createElement("span");
+    el.className = "cm-placeholder";
+    el.textContent = "Heading";
+    return el;
+  }
+}
+const hint = Decoration.widget({ widget: new Hint(), side: 1 });
+
+function draw(view: EditorView): { shown: DecorationSet; whole: DecorationSet } {
+  const { doc, selection } = view.state;
+  const { from: start, to: end } = selection.main;
+  const shown: Range<Decoration>[] = [];
+  const whole: Range<Decoration>[] = [];
+  const fenced = fenceTracker();
+  let count = 0;
+  for (let n = 1; n <= doc.lines; n++) {
+    const line = doc.line(n);
+    const { from, text } = line;
+    const styles: string[] = [];
+    const active = start <= line.to && end >= from;
+    // The columns of a table stand under each other in letters of one width.
+    const code = fenced(text);
+    if (code || /^\s*(?:>\s*)*\|/.test(text)) {
+      shown.push(Decoration.line({ class: `kibako-w-block${code ? " kibako-w-fenced" : ""}` }).range(from));
+      continue;
+    }
+    let after = 0;
+    const mark = MARK.exec(text);
+    if (mark) {
+      const indent = mark[1] ?? mark[4] ?? "";
+      const numbered = /\d/.test(mark[2] ?? mark[5] ?? "");
+      if (indent === "") count = numbered ? count + 1 : 0;
+      after = mark[0].length;
+      const box = mark[3];
+      const widget = new Mark(
+        box === undefined ? (numbered ? "number" : "bullet") : box === " " ? "box" : "ticked",
+        numbered ? (indent === "" ? String(count) : (/\d+/.exec(text)?.[0] ?? "")) : "",
+      );
+      const replaced = Decoration.replace({ widget }).range(from, from + after);
+      shown.push(replaced);
+      whole.push(replaced);
+      styles.push(
+        "kibako-w-item",
+        ...(indent ? ["kibako-w-in"] : []),
+        ...(box && box !== " " ? ["kibako-w-done"] : []),
+      );
+      const date = DATE.exec(text.slice(after));
+      if (date)
+        shown.push(
+          Decoration.mark({ class: "kibako-w-date" }).range(from + after, from + after + date[0].length),
+        );
+    } else if (text.trim() === "") styles.push("kibako-w-blank");
+    else if (!/^\s/.test(text)) count = 0;
+    const heading = HEADING.exec(text);
+    if (heading) {
+      after = heading[0].length;
+      styles.push("kibako-w-heading", `kibako-w-h${heading[1]?.length}`);
+      // The heading everything here stands under looks like one while it is written, too.
+      if (n === 1 && heading[1] === "##") {
+        shown.push(hidden.range(from, from + after));
+        whole.push(hidden.range(from, from + after));
+        if (text.trim() === "##") shown.push(hint.range(line.to));
+      } else if (!active && text.length > after) shown.push(hidden.range(from, from + after));
+      else shown.push(Decoration.mark({ class: "kibako-w-syntax" }).range(from, from + after));
+    }
+    const quote = QUOTE.exec(text);
+    if (quote) {
+      after = quote[0].length;
+      styles.push("kibako-w-quoted");
+      if (!active) shown.push(hidden.range(from, from + after));
+      else shown.push(Decoration.mark({ class: "kibako-w-syntax" }).range(from, from + after));
+    }
+    if (styles.length > 0) shown.push(Decoration.line({ class: styles.join(" ") }).range(from));
+    /** Marks taken by one pattern are not read by the next: a star in code is a star. */
+    const taken: [number, number][] = [];
+    for (const [pattern, style] of INLINE)
+      for (const m of text.matchAll(pattern)) {
+        const [all, open = "", words = "", close = ""] = m;
+        const at = m.index;
+        if (at < after) continue;
+        const inner = at + open.length;
+        const tail = inner + words.length;
+        const pieces: [number, number][] = [
+          [at, inner],
+          [tail, tail + close.length],
+        ];
+        if (taken.some(([a, z]) => pieces.some(([b, y]) => b < z && y > a))) continue;
+        taken.push(...(style === "kibako-w-code" ? [[at, at + all.length] as [number, number]] : pieces));
+        shown.push(Decoration.mark({ class: style }).range(from + inner, from + tail));
+        const near = start <= from + at + all.length && end >= from + at;
+        for (const [a, z] of pieces)
+          shown.push(
+            (near ? Decoration.mark({ class: "kibako-w-syntax" }) : hidden).range(from + a, from + z),
+          );
+      }
+  }
+  return { shown: Decoration.set(shown, true), whole: Decoration.set(whole, true) };
+}
+
+const drawing = ViewPlugin.fromClass(
+  class {
+    drawn: ReturnType<typeof draw>;
+    constructor(view: EditorView) {
+      this.drawn = draw(view);
+    }
+    update(update: ViewUpdate) {
+      // Not while an input method is putting a character together: it would lose it.
+      if (update.view.composing) {
+        this.drawn = {
+          shown: this.drawn.shown.map(update.changes),
+          whole: this.drawn.whole.map(update.changes),
+        };
+      } else if (update.docChanged || update.selectionSet || !this.settled) this.drawn = draw(update.view);
+      this.settled = !update.view.composing;
+    }
+    settled = true;
+  },
+  {
+    decorations: (plugin) => plugin.drawn.shown,
+    provide: (plugin) =>
+      EditorView.atomicRanges.of((view) => view.plugin(plugin)?.drawn.whole ?? Decoration.none),
+  },
+);
+
+/** The next line of a list goes on like this one; an empty one ends it, or the writing where all is one list. */
+function enter(item: string | undefined, leave: () => void): Command {
+  return (view) => {
+    const { state } = view;
+    const { from, to, empty } = state.selection.main;
+    const line = state.doc.lineAt(from);
+    const mark = MARK.exec(line.text);
+    const rest = mark ? line.text.slice(mark[0].length) : "";
+    const dated = item !== undefined && DATE.test(item.replace(/^\S+\s/, ""));
+    if (mark && empty && (rest.trim() === "" || (dated && rest.replace(DATE, "").trim() === ""))) {
+      if (item === undefined) {
+        view.dispatch({ changes: { from: line.from, to: line.to } });
+        return true;
+      }
+      const alone = state.doc.lines === 1;
+      const before = Math.max(line.from - 1, 0);
+      if (!alone) view.dispatch({ changes: { from: before, to: line.from === 0 ? line.to + 1 : line.to } });
+      leave();
+      return true;
+    }
+    if (mark && from < line.from + mark[0].length) return false;
+    const quote = QUOTE.exec(line.text);
+    const number = /^\d+/.exec((mark?.[2] ?? "") as string);
+    const next = !mark
+      ? (item ?? quote?.[0] ?? "")
+      : dated && item
+        ? item
+        : `${mark[1] ?? ""}${number ? `${Number(number[0]) + 1}${mark[2]?.slice(number[0].length)}` : mark[2]} ${mark[3] === undefined ? "" : "[ ] "}`;
+    view.dispatch({
+      changes: { from, to, insert: `\n${next}` },
+      selection: { anchor: from + 1 + next.length },
+      scrollIntoView: true,
+      userEvent: "input",
+    });
+    return true;
+  };
+}
+
+/** At the start of an item, it joins the one before: its mark is not something to be deleted on its own. */
+const backspace: Command = (view) => {
+  const { state } = view;
+  const { from, empty } = state.selection.main;
+  const line = state.doc.lineAt(from);
+  const mark = MARK.exec(line.text);
+  if (!empty || !mark || from !== line.from + mark[0].length || line.number === 1) return false;
+  view.dispatch({
+    changes: { from: line.from - 1, to: from },
+    selection: { anchor: line.from - 1 },
+    userEvent: "delete.backward",
+  });
+  return true;
+};
+
+/** Puts marks around what is chosen, or takes them off again. */
+const around =
+  (mark: string): Command =>
+  (view) => {
+    view.dispatch(
+      view.state.changeByRange((range) => {
+        const { from, to } = range;
+        const { doc } = view.state;
+        const n = mark.length;
+        if (doc.sliceString(from - n, from) === mark && doc.sliceString(to, to + n) === mark)
+          return {
+            changes: [
+              { from: from - n, to: from },
+              { from: to, to: to + n },
+            ],
+            range: EditorSelection.range(from - n, to - n),
+          };
+        return {
+          changes: [
+            { from, insert: mark },
+            { from: to, insert: mark },
+          ],
+          range: EditorSelection.range(from + n, to + n),
+        };
+      }),
+    );
+    return true;
+  };
+
+export interface SectionEditorOptions {
+  parent: HTMLElement;
+  value: string;
+  at: number | null;
+  item?: string;
+  look: string;
+  label: string;
+  /** What could be meant by the end of these words, such as "@pri" or "[[Pri". */
+  offer?: (before: string) => Offered | null;
+  attach: (file: File) => Promise<{ ok: true; link: string } | { ok: false; message: string }>;
+  onChange: (words: string) => void;
+  onLeave: () => void;
+}
+
+export interface Offered {
+  /** Where in the words the link would start. */
+  at: number;
+  options: { name: string; about: string; link: string }[];
+}
+
+export function sectionEditor(options: SectionEditorOptions): EditorView {
+  const { parent, value, at, item, look, label, offer, attach, onChange, onLeave } = options;
+  const complete = (context: CompletionContext): CompletionResult | null => {
+    const found = offer?.(context.state.sliceDoc(0, context.pos));
+    if (!found) return null;
+    return {
+      from: found.at,
+      filter: false,
+      options: found.options.map(({ name, about, link }) => ({
+        label: name,
+        detail: about,
+        apply: (view: EditorView, _: unknown, from: number, to: number) => {
+          const closed =
+            view.state.sliceDoc(to, to + 2) === "]]" && view.state.sliceDoc(from, from + 2) === "[[";
+          view.dispatch({
+            changes: { from, to: closed ? to + 2 : to, insert: link },
+            selection: { anchor: from + link.length },
+            userEvent: "input.complete",
+          });
+        },
+      })),
+    };
+  };
+  const leave: Command = (view) => {
+    // Leaving is what the blur says; it comes once.
+    view.contentDOM.blur();
+    return true;
+  };
+  const view = new EditorView({
+    parent,
+    state: EditorState.create({
+      doc: value,
+      selection: { anchor: Math.min(at ?? value.length, value.length) },
+      extensions: [
+        history(),
+        drawing,
+        EditorView.lineWrapping,
+        EditorView.editorAttributes.of({ class: `kibako-write kibako-write-${look}` }),
+        EditorView.contentAttributes.of({
+          "aria-label": label,
+          autocapitalize: "sentences",
+          autocorrect: "on",
+          spellcheck: "true",
+        }),
+        placeholder("Write…"),
+        // Before the list of notes takes the key, which it does while it is only being looked for.
+        Prec.highest(
+          keymap.of([{ key: "Escape", run: (v) => completionStatus(v.state) !== "active" && leave(v) }]),
+        ),
+        autocompletion({ override: [complete], icons: false, activateOnTyping: true }),
+        ...(item === undefined ? [] : [Prec.high(keymap.of([{ key: "Backspace", run: backspace }]))]),
+        keymap.of([
+          { key: "Enter", run: enter(item, () => view.contentDOM.blur()) },
+          { key: "Shift-Enter", run: (v) => insertUnder(v, item !== undefined) },
+          { key: "Mod-Enter", run: leave },
+          { key: "Mod-b", run: around("**") },
+          { key: "Mod-i", run: around("*") },
+          ...historyKeymap,
+          ...defaultKeymap,
+        ]),
+        EditorView.updateListener.of((update) => {
+          if (update.docChanged) onChange(update.state.doc.toString());
+        }),
+        EditorView.domEventHandlers({
+          paste: (event, v) => pictures(v, event.clipboardData, v.state.selection.main.head, attach),
+          drop: (event, v) =>
+            pictures(v, event.dataTransfer, v.posAtCoords({ x: event.clientX, y: event.clientY }), attach),
+          blur: (_event, v) => {
+            // The window lost the focus, not the words.
+            const doc = v.dom.ownerDocument;
+            if (doc.hasFocus() || !v.dom.contains(doc.activeElement)) onLeave();
+          },
+        }),
+      ],
+    }),
+  });
+  view.focus();
+  return view;
+}
+
+/** Pictures that are pasted or dropped are kept in the vault, and shown where they were put. */
+function pictures(
+  view: EditorView,
+  from: DataTransfer | null,
+  at: number | null,
+  attach: SectionEditorOptions["attach"],
+): boolean {
+  const files = [...(from?.files ?? [])].filter((file) => file.type.startsWith("image/"));
+  if (files.length === 0 || at === null) return false;
+  void (async () => {
+    for (const file of files) {
+      const result = await attach(file);
+      if (!result.ok || !view.dom.isConnected) continue;
+      const to = Math.min(at, view.state.doc.length);
+      view.dispatch({ changes: { from: to, insert: `!${result.link}` }, userEvent: "input.paste" });
+    }
+  })();
+  return true;
+}
+
+/** One more line of the same item. */
+function insertUnder(view: EditorView, listed: boolean): boolean {
+  const { from, to } = view.state.selection.main;
+  const insert = listed ? "\n  " : "\n";
+  view.dispatch({
+    changes: { from, to, insert },
+    selection: { anchor: from + insert.length },
+    userEvent: "input",
+  });
+  return true;
+}

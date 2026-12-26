@@ -11,6 +11,7 @@ import {
   setProperty,
   setTaskDone,
   setTaskDue,
+  setTitle,
   wordsAround,
 } from "../src/index.ts";
 import { typeFile, typeOf } from "./helpers.ts";
@@ -316,7 +317,7 @@ describe("setProperty", () => {
   const card = typeOf(
     "flash",
     typeFile(
-      "name: Cards\nfolder: cards\nfields:\n  known: { type: rating, practice: true }\n  score: rating\n  status: { type: choice, options: [to do, didn't work, 'no', 'a: b #1', '[[Bristol]]'] }\n  level: { type: choice, options: [easy, hard], required: true }\n  met: { type: date, yearly: true }\n  words: text",
+      "name: Cards\nfolder: cards\nfields:\n  known: { type: rating, practice: true }\n  score: rating\n  status: { type: choice, options: [to do, didn't work, 'no', 'a: b #1', '[[Bristol]]'] }\n  level: { type: choice, options: [easy, hard], required: true }\n  met: { type: date, yearly: true }\n  words: text\n  many: list\n  tags: list\n  size: number\n  took: minutes\n  site: link\n  photo: image",
     ),
   );
   const flash = (properties: string) => `---\nkibako: flash\n${properties}\n---\nWords\n`;
@@ -363,14 +364,66 @@ describe("setProperty", () => {
     ["met", "met: 2026-01-05", "--02-29", "met: --02-29"],
     ["met", "score: 3", "2026-12-25", "score: 3\nmet: 2026-12-25"],
     ["met", "met: --01-05 # a guess", null, "met: # a guess"],
+    ["words", "words: a # b", "c: d #e", 'words: "c: d #e" # b'],
+    ["words", 'words: "[[Bath]]"', "Bath", "words: Bath"],
+    ["words", "score: 3", "12", 'score: 3\nwords: "12"'],
+    ["photo", "photo: [[a.jpg]] # mine", "[[b c.jpg]]", 'photo: "[[b c.jpg]]" # mine'],
+    ["photo", "score: 3", null, "score: 3\nphoto:"],
+    ["size", "size: 3 # g", 2.5, "size: 2.5 # g"],
+    ["took", "took: 1h 30m", 45, "took: 45"],
+    ["site", "site:", "https://a.example/b?c=d#e", "site: https://a.example/b?c=d#e"],
+    ["many", "many:\n  - a # one\n  - 'b'", ["b", "c, d", "a"], "many:\n  - 'b'\n  - \"c, d\"\n  - a # one"],
+    ["many", "many:\n- a\nscore: 3", ["a", "b"], "many:\n- a\n- b\nscore: 3"],
+    ["many", "many: [a, 'b #1'] # two", ["a", "x, y"], 'many: [a, "x, y"] # two'],
+    ["many", "many: a, b", ["a", "c"], "many:\n  - a\n  - c"],
+    ["many", "score: 3", ["a"], "score: 3\nmany:\n  - a"],
+    ["many", "many: # who\n  - a", null, "many: # who"],
+    ["many", "many: ['b #1'] # two", null, "many: # two"],
   ])("sets %s on the page: %j to %j", (key, before, value, after) => {
     const set = setProperty(card, flash(before), key, value);
     expect(set).toEqual({ ok: true, text: flash(after) });
-    if (set.ok) expect(parseNote(card, set.text, { fileName: "" }).data[key]).toEqual(value ?? undefined);
+    if (set.ok && key !== "photo")
+      expect(parseNote(card, set.text, { fileName: "" }).data[key]).toEqual(value ?? undefined);
+  });
+
+  it.each([
+    ["size", "2,5", "size: 2.5"],
+    ["size", "1,200", "size: 1200"],
+    ["took", "1h 30", "took: 90"],
+    ["took", " ", "took:"],
+    ["site", "a.example/b", "site: https://a.example/b"],
+    ["words", " a b ", "words: a b"],
+  ])("reads what is typed for %s: %j", (key, typed, after) => {
+    expect(setProperty(card, flash(`${key}:`), key, typed)).toEqual({ ok: true, text: flash(after) });
+  });
+
+  it("writes tags the way Obsidian reads them", () => {
+    expect(setProperty(card, flash("tags: [a]"), "tags", ["a", "#two words"])).toEqual({
+      ok: true,
+      text: flash("tags: [a, two-words]"),
+    });
+  });
+
+  it("keeps comments and numbers between the items of a list", () => {
+    expect(setProperty(card, flash("many:\n  - 2024\n  # b\n  - c"), "many", ["2024", "d"])).toEqual({
+      ok: true,
+      text: flash("many:\n  - 2024\n  # b\n  - d"),
+    });
+  });
+
+  it("gives a title its quotes", () => {
+    expect(setTitle(flash("score: 3"), "Kimchi: two ways")).toEqual({
+      ok: true,
+      text: flash('score: 3\ntitle: "Kimchi: two ways"'),
+    });
   });
 
   it("keeps Windows line endings", () => {
     const text = flash("score: 3").replaceAll("\n", "\r\n");
+    expect(setProperty(card, text, "many", ["a", "b"])).toEqual({
+      ok: true,
+      text: flash("score: 3\nmany:\n  - a\n  - b").replaceAll("\n", "\r\n"),
+    });
     expect(setProperty(card, text, "known", 2)).toEqual({
       ok: true,
       text: flash("score: 3\nknown: 2").replaceAll("\n", "\r\n"),
@@ -378,7 +431,14 @@ describe("setProperty", () => {
   });
 
   it.each([
-    ["words", "words: a", "words", "b"],
+    ["words over two lines", "words: a", "words", "b\nc"],
+    ["a list in a list", "many: [a, [b]]", "many", ["a"]],
+    ["a picture that is no link", "photo: a.jpg", "photo", "b.jpg"],
+    ["what is not a number", "size: 3", "size", Number.NaN],
+    ["what is not an address", "site: https://a.example", "site", "a cake"],
+    ["words for a number", "size: 3", "size", "three"],
+    ["words for minutes", "took: 3", "took", "a while"],
+    ["words where a number belongs", "size: big", "size", 3],
     ["a choice that is not offered", "status: to do", "status", "done"],
     ["taking away what is required", "level: easy", "level", null],
     ["a day that does not exist", "met: 2026-01-05", "met", "2026-02-30"],

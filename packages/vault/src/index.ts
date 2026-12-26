@@ -24,6 +24,7 @@ export {
   setProperty,
   setTaskDone,
   setTaskDue,
+  setTitle,
   TYPE_PROPERTY,
   type VaultNote,
 } from "./note.ts";
@@ -49,3 +50,5 @@ export {
   typeIdAt,
   type VaultType,
 } from "./type-file.ts";
+export { setSection, type WriteResult } from "./write-section.ts";
+export { readProperties } from "./yaml.ts";

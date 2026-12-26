@@ -137,6 +137,8 @@ export function factValue(data: Record<string, unknown>, field: string | string[
 export interface CoverFace {
   style: CSSProperties;
   label?: string;
+  labelField?: FieldRef;
+  photoField?: FieldRef;
   icon?: CoverIcon;
   photo?: PhotoValue;
   alt: string;
@@ -151,8 +153,9 @@ export function coverFace(cover: CoverSpec, data: Record<string, unknown>, title
   return {
     style: tintStyle(tintSource),
     alt: photo?.alt ?? name,
-    ...(label ? { label } : {}),
+    ...(label ? { label, ...(cover.label_field ? { labelField: cover.label_field } : {}) } : {}),
     ...(photo ? { photo } : {}),
+    ...(cover.photo_field ? { photoField: cover.photo_field } : {}),
     ...(cover.icon ? { icon: cover.icon } : {}),
     ...(cover.tall ? { tall: true } : {}),
   };

@@ -61,7 +61,7 @@ export function NumberedStepsBlock({ block, data, level }: NumberedStepsBlockPro
           );
           return (
             // biome-ignore lint/suspicious/noArrayIndexKey: steps are positional
-            <li key={i}>
+            <li key={i} data-item={i}>
               {on ? (
                 <button
                   type="button"

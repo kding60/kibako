@@ -1,0 +1,31 @@
+import type { EditorView } from "@codemirror/view";
+import type { EditorProps } from "@core/views";
+import { useContext, useImperativeHandle, useLayoutEffect, useRef } from "react";
+import { NoteContext } from "./context.ts";
+import { sectionEditor } from "./section-editor.ts";
+
+/** A few lines of a note to write in, where the page shows them. */
+export function Editor({ value, at, item, look, label, focus, attach, onChange, onLeave }: EditorProps) {
+  const note = useContext(NoteContext);
+  const box = useRef<HTMLDivElement>(null);
+  const view = useRef<EditorView>(null);
+  // What it does is read when it happens, and it starts only once.
+  const now = useRef({ attach, onChange, onLeave, note });
+  now.current = { attach, onChange, onLeave, note };
+  const first = useRef({ value, at, item, look, label });
+  useLayoutEffect(() => {
+    if (!box.current) return;
+    const made = sectionEditor({
+      ...first.current,
+      parent: box.current,
+      offer: (before) => now.current.note?.offer?.(before, now.current.note.path) ?? null,
+      attach: (file) => now.current.attach(file),
+      onChange: (words) => now.current.onChange(words),
+      onLeave: () => now.current.onLeave(),
+    });
+    view.current = made;
+    return () => made.destroy();
+  }, []);
+  useImperativeHandle(focus, () => () => view.current?.focus(), []);
+  return <div ref={box} />;
+}

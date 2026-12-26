@@ -4,6 +4,7 @@
 
 import { isMap, isScalar, LineCounter, parseDocument } from "yaml";
 import type { z } from "zod";
+import { type ListItem, listItems, placesIn, sectionFor, sectionIn, withItem } from "./body.ts";
 import { checkValues } from "./check-values.ts";
 import { sameValue } from "./equal.ts";
 import {
@@ -15,7 +16,7 @@ import {
   parseTaskItem,
   type TaskItem,
 } from "./items.ts";
-import { fenceTracker, type Problem, plain, slug, splice, splitNote } from "./text.ts";
+import { type Problem, plain, slug, splice, splitNote } from "./text.ts";
 import { type FieldDef, isoOrYearly, type SectionDef, type VaultType } from "./type-file.ts";
 import type { DetailBlock, DetailSpec, JsonObject, PhotoValue } from "./view/index.ts";
 import { readProperties } from "./yaml.ts";
@@ -41,7 +42,15 @@ export interface VaultNote {
   data: JsonObject;
   /** The type's page, plus anything in the note the type does not name, so nothing is hidden. */
   detail: DetailSpec;
+  /** As the note has it, by the field that shows it: what a page changes there. Without markup lost. */
+  source: Record<string, string>;
   problems: Problem[];
+}
+
+interface Extra {
+  field: string;
+  title?: string;
+  text: string;
 }
 
 /** The note's type name, or null for an ordinary note. Cheap: used on every file of a vault. */
@@ -49,63 +58,6 @@ export function noteTypeOf(text: string): string | null {
   const { yaml } = splitNote(text);
   const m = yaml === null ? null : /^kibako:[ \t]*["']?([^"'\s#]+)["']?[ \t]*(?:#.*)?$/m.exec(yaml);
   return m?.[1] ?? null;
-}
-
-interface ListItem {
-  text: string;
-  /** 0-based line in the file. */
-  line: number;
-  marker: string;
-}
-
-interface BodySection {
-  heading: string | null;
-  /** 0-based line of the heading (or of the first body line). */
-  line: number;
-  /** 0-based, inclusive start and exclusive end of the content. */
-  from: number;
-  to: number;
-}
-
-function bodySections(lines: string[], bodyStart: number): BodySection[] {
-  const out: BodySection[] = [{ heading: null, line: bodyStart, from: bodyStart, to: lines.length }];
-  const fenced = fenceTracker();
-  for (let i = bodyStart; i < lines.length; i++) {
-    const line = lines[i] ?? "";
-    if (fenced(line)) continue;
-    const heading = /^##\s+(.+?)\s*#*\s*$/.exec(line)?.[1];
-    if (heading === undefined) continue;
-    const last = out.at(-1);
-    if (last) last.to = i;
-    out.push({ heading: plain(heading).replace(/:$/, ""), line: i, from: i + 1, to: lines.length });
-  }
-  return out;
-}
-
-/** The section's list, or the first line that is not part of one flat list. */
-function listItems(lines: string[], from: number, to: number): { items: ListItem[]; stray: number | null } {
-  const items: ListItem[] = [];
-  for (let i = from; i < to; i++) {
-    const line = lines[i] ?? "";
-    if (line.trim() === "") continue;
-    // An item nobody has filled in yet, as a new note has.
-    if (/^\s*(?:[-*+]|\d+[.)])(?:\s+\[.\])?\s*$/.test(line)) continue;
-    const m = /^([-*+]|\d+[.)])\s+(.*\S)\s*$/.exec(line);
-    if (m?.[1] && m[2]) {
-      items.push({ text: m[2], line: i, marker: m[1] });
-      continue;
-    }
-    // An indented line that is not a list item of its own continues the one above it.
-    const last = items.at(-1);
-    if (last && /^\s+\S/.test(line) && !/^\s+(?:[-*+]|\d+[.)])\s/.test(line)) last.text += ` ${line.trim()}`;
-    else return { items, stray: i };
-  }
-  return { items, stray: null };
-}
-
-function sectionFor(type: VaultType, heading: string): SectionDef | undefined {
-  const key = slug(heading);
-  return type.sections.find((s) => s.key === key || (s.also ?? []).some((a) => slug(a) === key));
 }
 
 /** "[[pie.jpg|300]]", "![x](pie.jpg)" and an unquoted [[pie.jpg]] (which YAML reads as a list) → pie.jpg. */
@@ -150,6 +102,7 @@ export function parseNote(type: VaultType, text: string, options: ParseOptions):
     problems.push({ line, message, severity });
   const { yaml, bodyStart, lines } = splitNote(text);
   const data: JsonObject = {};
+  const source: Record<string, string> = {};
   /** 1-based line of each top-level value, for the schema's complaints. */
   const lineOfKey = new Map<string, number>();
 
@@ -205,6 +158,7 @@ export function parseNote(type: VaultType, text: string, options: ParseOptions):
             report(line, `tags: Obsidian tags have no spaces; write "${spaced.trim().replace(/\s+/g, "-")}"`);
         }
         data[key] = coerce(field, value);
+        if (field.type === "text" && typeof value === "string") source[`data.${key}`] = value.trim();
       }
     }
   }
@@ -216,49 +170,43 @@ export function parseNote(type: VaultType, text: string, options: ParseOptions):
 
   // ---- Sections ----
   const prose = new Map<string, string>();
-  const extra: { title?: string; text: string }[] = [];
-  const contentOf = (s: BodySection) => lines.slice(s.from, s.to).join("\n").trim();
-  for (const s of bodySections(lines, bodyStart)) {
-    if (s.heading === null) {
-      // The note's own "# Title" would repeat the page's title.
-      const intro = contentOf(s)
-        .replace(/^#\s+.*(?:\n|$)/, "")
-        .trim();
-      if (intro) extra.push({ text: intro });
-      continue;
-    }
-    const content = contentOf(s);
-    const section = sectionFor(type, s.heading);
+  const extra: Extra[] = [];
+  for (const place of placesIn(type, lines, bodyStart)) {
+    const { section, heading, text } = place;
     if (!section) {
-      const near = type.sections.find((x) => loose(x.heading) === loose(s.heading ?? ""));
+      if (heading === null) {
+        source[`data.${place.field}`] = text;
+        extra.push({ field: place.field, text: text.trim() });
+        continue;
+      }
+      const twice = sectionFor(type, heading);
+      const near = twice ? undefined : type.sections.find((x) => loose(x.heading) === loose(heading));
+      if (twice) report(place.line + 1, `"## ${heading}" appears twice; keep one ${twice.heading} section`);
       if (near)
-        report(s.line + 1, `"## ${s.heading}" is shown as plain text; did you mean "## ${near.heading}"?`);
-      if (content) extra.push({ title: s.heading, text: content });
+        report(place.line + 1, `"## ${heading}" is shown as plain text; did you mean "## ${near.heading}"?`);
+      source[`data.${place.field}`] = text;
+      extra.push({ field: place.field, title: heading, text: text.replace(/^.*\n?/, "").trim() });
       continue;
     }
-    if (lineOfKey.has(section.key)) {
-      report(s.line + 1, `"## ${s.heading}" appears twice; keep one ${section.heading} section`);
-      if (content) extra.push({ title: s.heading, text: content });
-      continue;
-    }
-    lineOfKey.set(section.key, s.line + 1);
-    if (content === "") continue;
+    lineOfKey.set(section.key, place.line + 1);
+    if (text === "") continue;
+    source[`data.${section.key}`] = text;
     if (section.type === "text") {
-      data[section.key] = content;
+      data[section.key] = text.trim();
       continue;
     }
-    const { items, stray } = listItems(lines, s.from, s.to);
+    const { items, stray } = listItems(lines, place.from, place.to);
     if (stray !== null) {
       // Shown as written instead of dropping the lines that do not fit.
       report(
         stray + 1,
         `${section.heading}: write one flat ${section.type === "steps" ? "numbered " : ""}list, with no sub-headings, nested bullets or paragraphs`,
       );
-      prose.set(section.key, content);
+      prose.set(section.key, text.trim());
       continue;
     }
     const parsed = parseItems(section, items, report);
-    if (parsed === null) prose.set(section.key, content);
+    if (parsed === null) prose.set(section.key, text.trim());
     else if (parsed.length > 0) data[section.key] = parsed;
   }
 
@@ -284,7 +232,8 @@ export function parseNote(type: VaultType, text: string, options: ParseOptions):
   return {
     title,
     data,
-    detail: withLeftovers(type.view.detail, prose, extra, data),
+    detail: withLeftovers(type.view.detail, prose, extra, data, source),
+    source,
     problems: problems.sort((a, b) => a.line - b.line),
   };
 }
@@ -329,8 +278,9 @@ function parseItems(
 function withLeftovers(
   detail: DetailSpec,
   prose: Map<string, string>,
-  extra: { title?: string; text: string }[],
+  extra: Extra[],
   data: JsonObject,
+  source: Record<string, string>,
 ): DetailSpec {
   if (prose.size === 0 && extra.length === 0) return detail;
   const swap = (block: DetailBlock): DetailBlock => {
@@ -338,15 +288,16 @@ function withLeftovers(
     const text = prose.get(key);
     if (text === undefined) return block;
     data[`${key}_text`] = text;
+    source[`data.${key}_text`] = source[`data.${key}`] ?? text;
     return {
       type: "markdown",
       field: `data.${key}_text`,
       ...("title" in block && block.title ? { title: block.title } : {}),
     };
   };
-  const blocks = extra.map(({ title, text }, i): DetailBlock => {
-    data[`extra_${i}`] = text;
-    return { type: "markdown", field: `data.extra_${i}`, ...(title ? { title } : {}) };
+  const blocks = extra.map(({ field, title, text }): DetailBlock => {
+    if (text) data[field] = text;
+    return { type: "markdown", field: `data.${field}`, ...(title ? { title } : {}) };
   });
   // An introduction reads first; sections the type does not know follow what it does.
   const intro = extra[0] && extra[0].title === undefined ? blocks.slice(0, 1) : [];
@@ -384,11 +335,7 @@ export function setTaskDone(
   what: string,
   done: boolean,
 ): EditResult {
-  const { lines, bodyStart } = splitNote(text);
-  const section = bodySections(lines, bodyStart).find(
-    (s) => s.heading !== null && sectionFor(type, s.heading)?.key === sectionKey,
-  );
-  const item = section && listItems(lines, section.from, section.to).items[index];
+  const item = sectionIn(type, text, sectionKey).items[index];
   if (!item || parseTaskItem(item.text).item.what !== what) return { ok: false, message: CHANGED };
   const box = done ? "[x]" : "[ ]";
   return replaceLine(text, item.line, (line) => {
@@ -397,38 +344,12 @@ export function setTaskDone(
   });
 }
 
-/** A section of the type in a note's text, and what its items say. */
-function sectionIn(type: VaultType, text: string, key: string) {
-  const { lines, bodyStart } = splitNote(text);
-  const sections = bodySections(lines, bodyStart);
-  const keyOf = (s: BodySection) => (s.heading === null ? undefined : sectionFor(type, s.heading)?.key);
-  const section = sections.find((s) => keyOf(s) === key);
-  const list = section ? listItems(lines, section.from, section.to) : { items: [], stray: null };
+/** Whole lines in place of those from `from` up to `to`. */
+export function replaceLines(text: string, from: number, to: number, words: string): string {
   const raw = text.split(/\r?\n/);
-  const start = (line: number) => raw.slice(0, line).reduce((sum, l) => sum + l.length + 1, 0);
-  return { ...list, section, sections, keyOf, lines, bodyStart, raw, start };
-}
-
-/** One more line at the end of a section, whose heading is put where the type has it when the note has none. */
-function withItem(type: VaultType, text: string, def: SectionDef, item: string): string {
-  const { section, sections, keyOf, lines, bodyStart, raw, start } = sectionIn(type, text, def.key);
-  const order = type.sections.indexOf(def);
-  /** Puts whole lines before the line at `at`, or after the last one. */
-  const insert = (at: number, added: string[]) =>
-    at < raw.length
-      ? splice(text, start(at), 0, `${added.join("\n")}\n`)
-      : splice(text, start(at) - 1, 0, `\n${added.join("\n")}`);
-  if (section) {
-    let at = section.to;
-    while (at > section.from && (lines[at - 1] ?? "").trim() === "") at -= 1;
-    // The empty item a new note has is the one to fill.
-    const blank = at > section.from && /^[-*+](?:\s+\[ \])?\s*$/.test(lines[at - 1] ?? "");
-    return blank ? splice(text, start(at - 1), (raw[at - 1] ?? "").length, item) : insert(at, [item]);
-  }
-  const after = sections.find((s) => type.sections.findIndex(({ key }) => key === keyOf(s)) > order);
-  const at = after?.line ?? (lines.at(-1) === "" ? lines.length - 1 : lines.length);
-  const apart = at > bodyStart && (lines[at - 1] ?? "").trim() !== "";
-  return insert(at, [...(apart ? [""] : []), `## ${def.heading}`, item, ...(after ? [""] : [])]);
+  const start = raw.slice(0, from).reduce((sum, l) => sum + l.length + 1, 0);
+  const length = raw.slice(from, to).join("\n").length;
+  return splice(text, start, length, words.replaceAll("\r\n", "\n"));
 }
 
 function withoutLine(text: string, raw: readonly string[], line: number, start: number): string {
@@ -518,22 +439,62 @@ export function setLogDay(
     : UNUSUAL(def.heading);
 }
 
-/** What a page may set: a checkbox, a rating, one of a choice's options or a date (null: none, unless it is required). */
+/** What a page may set; a picture as the link to its file (null: nothing, unless it is required). */
 function canSet(field: FieldDef | undefined, value: unknown): value is Settable {
-  if (field?.type === "checkbox") return typeof value === "boolean";
-  if (field?.type !== "rating" && field?.type !== "choice" && field?.type !== "date") return false;
+  if (field === undefined) return false;
+  if (field.type === "checkbox") return typeof value === "boolean";
   if (value === null) return !field.required;
-  if (field.type === "choice") return typeof value === "string" && (field.options ?? []).includes(value);
-  if (field.type === "date") return typeof value === "string" && isoOrYearly.safeParse(value).success;
-  return Number.isInteger(value) && Number(value) >= 1 && Number(value) <= (field.max ?? 5);
+  switch (field.type) {
+    case "image":
+      return isLine(value) && /^\[\[[^\][|]+\]\]$/.test(value);
+    case "choice":
+      return typeof value === "string" && (field.options ?? []).includes(value);
+    case "date":
+      return typeof value === "string" && isoOrYearly.safeParse(value).success;
+    case "rating":
+      return Number.isInteger(value) && Number(value) >= 1 && Number(value) <= (field.max ?? 5);
+    case "number":
+      return typeof value === "number" && Number.isFinite(value);
+    case "minutes":
+      return typeof value === "number" && Number.isFinite(value) && value >= 0;
+    case "list":
+      return Array.isArray(value) && value.length > 0 && value.every(isLine);
+    case "text":
+    case "link":
+      return isLine(value);
+  }
 }
 
-type Settable = boolean | number | string | null;
+/** A value as the person types it on the page: "1h 30" in minutes, "2,5" a number, an address without its start. */
+function readTyped(field: FieldDef, typed: string): unknown {
+  const words = typed.trim();
+  if (words === "") return null;
+  if (field.type === "minutes") {
+    const minutes = parseMinutes(words);
+    return typeof minutes === "number"
+      ? minutes
+      : new Error(`Write ${field.label} like 25 min or 1 h 30 min.`);
+  }
+  if (field.type === "number") {
+    const n = Number(words.replace(/^(-?\d+),(\d{1,2})$/, "$1.$2").replace(/,(?=\d{3}(?:\D|$))/g, ""));
+    return Number.isFinite(n) ? n : new Error(`Write ${field.label} as a number.`);
+  }
+  if (field.type !== "link" || /^https?:\/\//i.test(words)) return words;
+  return /^[^\s/:]+\.[^\s:]+$/.test(words)
+    ? `https://${words}`
+    : new Error("Write a web address, like https://example.com.");
+}
+
+const isLine = (value: unknown): value is string =>
+  typeof value === "string" && value.trim() !== "" && !/[\r\n]/.test(value);
+
+type Settable = boolean | number | string | string[] | null;
 
 /** Words that need no quotes in yaml, whoever reads it: Obsidian's own reader takes a bare "no" for a tick. */
 const BARE = /^(?!(?:true|false|yes|no|on|off|y|n|null)$)\p{L}[\p{L}\p{M}\p{N} '’/&+-]*$/iu;
+const ADDRESS = /^https?:\/\/[^\s"']*[^\s"':]$/;
 const inYaml = (value: Settable): string =>
-  typeof value !== "string" || BARE.test(value) || isoOrYearly.safeParse(value).success
+  typeof value !== "string" || BARE.test(value) || ADDRESS.test(value) || isoOrYearly.safeParse(value).success
     ? String(value)
     : JSON.stringify(value);
 
@@ -547,7 +508,17 @@ const commentOf = (line: string): string =>
  */
 export function setProperty(type: VaultType, text: string, key: string, value: unknown): EditResult {
   const field = type.fields.find((f) => f.key === key);
+  const typed = typeof value === "string" && field ? readTyped(field, value) : value;
+  if (typed instanceof Error) return { ok: false, message: typed.message };
+  if (!Object.is(typed, value)) return setProperty(type, text, key, typed);
+  if (value === null && field?.required)
+    return { ok: false, message: `${field.label} can’t be empty: every ${type.noun} has it.` };
   if (!canSet(field, value)) return { ok: false, message: "That can only be changed in the note itself." };
+  if (key === "tags" && Array.isArray(value)) {
+    // Obsidian's tags have no spaces.
+    const tags = value.map((tag) => tag.trim().replace(/^#/, "").replace(/\s+/g, "-"));
+    if (!sameValue(tags, value)) return setProperty(type, text, key, tags);
+  }
   const { yaml } = splitNote(text);
   const now = yaml === null ? undefined : readProperties(yaml)?.[key];
   const empty = now === undefined || now === null || now === "" || (Array.isArray(now) && now.length === 0);
@@ -562,9 +533,13 @@ export function setProperty(type: VaultType, text: string, key: string, value: u
 /** Whether a property says something its field can be. */
 function reads(type: VaultType, key: string, value: unknown): boolean {
   const field = type.fields.find((f) => f.key === key);
+  if (field?.type === "image") return imageTarget(value) !== null;
   const schema = type.schema.shape[key] as z.ZodType | undefined;
   return field !== undefined && schema?.safeParse(coerce(field, value)).success === true;
 }
+
+/** Give the note a title that its file's name can't be, or change the one it has. */
+export const setTitle = (text: string, title: string): EditResult => writeProperty(text, "title", title);
 
 /** Put a note away, of any type or of none, or take it out again. Only that line changes. */
 export function setArchived(text: string, archived: boolean): EditResult {
@@ -582,17 +557,62 @@ function writeProperty(text: string, key: string, value: Settable): EditResult {
   const before = readProperties(yaml);
   if (before === null)
     return { ok: false, message: "The properties at the top of this note can’t be read. Fix them first." };
-  const line = value === null ? `${key}:` : `${key}: ${inYaml(value)}`;
+  // A year in a list of tags is a number to yaml, and stays as it is written.
+  const plainly = (said: unknown) => (Array.isArray(said) ? said.map(String) : said);
+  const checked = (next: EditResult): EditResult => {
+    if (!next.ok) return next;
+    const after = readProperties(splitNote(next.text).yaml);
+    return after && sameValue({ ...after, [key]: plainly(after[key]) }, { ...before, [key]: value })
+      ? next
+      : { ok: false, message: `Change “${key}” in the note itself: it is written in an unusual way.` };
+  };
   const eol = /\r?\n/.exec(text)?.[0] ?? "\n";
   const at = lines.findIndex((l, i) => i > 0 && i < bodyStart - 1 && l.startsWith(`${key}:`));
-  const next =
-    at >= 0
-      ? replaceLine(text, at, (old) => `${line}${commentOf(old)}`)
-      : replaceLine(text, bodyStart - 1, (end) => `${line}${eol}${end}`);
-  if (!next.ok) return next;
-  return sameValue(readProperties(splitNote(next.text).yaml), { ...before, [key]: value })
-    ? next
-    : { ok: false, message: `Change “${key}” in the note itself: it is written in an unusual way.` };
+  if (at < 0) {
+    const line = Array.isArray(value) ? listOf(key, value, "", []) : lineOf(key, value, "");
+    return checked(replaceLine(text, bodyStart - 1, (end) => `${line.replaceAll("\n", eol)}${eol}${end}`));
+  }
+  // A list can go on under its line.
+  let end = at + 1;
+  for (let i = end; i < bodyStart - 1 && /^\s*(?:-(?:\s|$)|#|$)/.test(lines[i] ?? ""); i++)
+    if (/^\s*-/.test(lines[i] ?? "")) end = i + 1;
+  const old = lines[at] ?? "";
+  const words = Array.isArray(value)
+    ? listOf(key, value, old, lines.slice(at + 1, end))
+    : lineOf(key, value, old);
+  return checked({ ok: true, text: replaceLines(text, at, end, words) });
+}
+
+/** Between brackets, on one line, with the comment after it. */
+const FLOW = /^[^:]+:\s*\[(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\]"'])*\](\s+#.*)?$/;
+
+const lineOf = (key: string, value: Exclude<Settable, string[]>, old: string): string => {
+  const comment = FLOW.test(old) ? (FLOW.exec(old)?.[1] ?? "") : commentOf(old);
+  return `${key}:${value === null ? "" : ` ${inYaml(value)}`}${comment}`;
+};
+
+/** A list the way the note writes it: between brackets, or one below the other with the lines it has. */
+function listOf(key: string, values: string[], old: string, items: string[]): string {
+  const flow = FLOW.exec(old);
+  if (flow) {
+    // A bare comma or bracket would end the value there.
+    const written = values.map((v) => (/^[\p{L}\p{N} -]+$/u.test(v) ? inYaml(v) : JSON.stringify(v)));
+    return `${key}: [${written.join(", ")}]${flow[1] ?? ""}`;
+  }
+  const said = items.map((line) => {
+    if (!/^\s*-/.test(line)) return { line, value: null };
+    const [value] = (parseDocument(line.trim()).toJS() ?? []) as unknown[];
+    return { line, value: String(value) };
+  });
+  const indent = /^\s*/.exec(said.find((s) => s.value !== null)?.line ?? "  ")?.[0] ?? "";
+  const lineFor = (v: string) => said.find((s) => s.value === v)?.line ?? `${indent}- ${inYaml(v)}`;
+  // What is between the items, such as a comment, stays where it is; what is new comes after them.
+  const kept = said.filter((s) => s.value === null || values.includes(s.value));
+  const order = kept.flatMap((s) => s.value ?? []);
+  const lines = order.every((v, i) => v === values[i])
+    ? [...kept.map((s) => s.line), ...values.slice(order.length).map(lineFor)]
+    : [...said.filter((s) => s.value === null).map((s) => s.line), ...values.map(lineFor)];
+  return [`${key}:${commentOf(old)}`, ...lines].join("\n");
 }
 
 /** The text of a note that has no properties yet, with this line as its first. */
