@@ -426,6 +426,14 @@ body:not(.is-mobile) .kibako li:is(:hover, :has(> .kibako-turn :focus-visible)) 
   --rail-muted: var(--text-muted);
   --sidebar-border: var(--background-modifier-border);
 }
+/* Above Obsidian's folders, in the same place as in the rail. */
+.kibako-top {
+  flex: none;
+  padding: 0.5rem 0.75rem 0;
+}
+.kibako-top .kibako {
+  background: transparent;
+}
 /* The rail shows the sidebar's own surface, and its footer sits at the bottom. */
 .workspace-leaf-content[data-type="kibako-sidebar"] .kibako {
   display: grid;

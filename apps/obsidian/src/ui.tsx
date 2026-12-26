@@ -30,6 +30,7 @@ import { Markdown } from "./markdown.tsx";
 import { noteDrag, type Target } from "./note-drag.ts";
 import { showNoteMenu } from "./note-menu.ts";
 import type { Offered } from "./section-editor.ts";
+import type { SidebarKind } from "./sidebar-view.tsx";
 import type { LoadedNote, Store, WaitingSuggestion } from "./store.ts";
 import { Suggestions } from "./suggestions.tsx";
 import { Editor } from "./write.tsx";
@@ -76,8 +77,8 @@ export interface Host {
   findNote: () => void;
   /** The keys that open it too, as Obsidian writes them; "" without any. */
   findKeys: string;
-  /** Obsidian's own file list, in place of the Kibako sidebar. */
-  showFolders: () => void;
+  /** Kibako's list or Obsidian's own folders, on the left. */
+  showSidebar: (kind: SidebarKind) => void;
   /** Ask which type, then start a note of it. */
   newNote: () => void;
   newNoteOf: (type: VaultType) => void;

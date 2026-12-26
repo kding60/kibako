@@ -23,7 +23,6 @@ import logo from "./logo.svg";
 import { INBOX, topLevel } from "./other-notes.ts";
 import { ReactView } from "./react-view.tsx";
 import { reorderable } from "./reorder.ts";
-import { SWITCH } from "./sidebar-switch.ts";
 import type { Listing, TypeCollection } from "./store.ts";
 import {
   categoryHref,
@@ -40,6 +39,15 @@ import {
 } from "./ui.tsx";
 
 export const SIDEBAR_VIEW = "kibako-sidebar";
+
+export type SidebarKind = "kibako" | "folders";
+
+const SWITCH = "kibako-switch";
+
+/** The button that was pressed went out of sight with its sidebar: on to the same one in the other. */
+export function focusSwitch(view: HTMLElement): void {
+  view.querySelector<HTMLElement>(`.${SWITCH}`)?.focus();
+}
 
 /** Home, the Inbox and the collections in Obsidian's left sidebar, in place of the folders. */
 export class SidebarView extends ReactView {
@@ -462,6 +470,42 @@ function Sections({ host, listing }: { host: Host; listing: Listing }) {
   );
 }
 
+/** The first row of the left sidebar, whichever list is below it. */
+export function SidebarTop({ host, shown }: { host: Host; shown: SidebarKind }) {
+  const folders = shown === "folders";
+  const { current } = host;
+  return (
+    <div className="mb-2 flex gap-1 text-sidebar-foreground">
+      <a
+        href={HOME_HREF}
+        aria-label="Kibako home"
+        aria-current={current === "home" ? "page" : undefined}
+        className={cn(ITEM, "min-w-0 flex-1 gap-2.5 px-2", current === "home" && CURRENT)}
+      >
+        <img src={logo} alt="" draggable={false} className="size-5 flex-none" />
+        <span className="truncate font-heading text-foreground text-lg leading-none">Kibako</span>
+      </a>
+      <button
+        type="button"
+        // Obsidian shows this under the pointer.
+        aria-label={host.findKeys ? `Find a note (${host.findKeys})` : "Find a note"}
+        onClick={host.findNote}
+        className={ICON}
+      >
+        <Icon name="search" className="opacity-80" />
+      </button>
+      <button
+        type="button"
+        aria-label={folders ? "Back to Kibako" : "Show folders"}
+        onClick={() => host.showSidebar(folders ? "kibako" : "folders")}
+        className={cn(ICON, SWITCH, folders && CURRENT)}
+      >
+        <Icon name="folder-tree" className={folders ? undefined : "opacity-80"} />
+      </button>
+    </div>
+  );
+}
+
 export function Sidebar({ host }: { host: Host }) {
   const { store, current } = host;
   const waiting = store.suggestions.length;
@@ -470,34 +514,7 @@ export function Sidebar({ host }: { host: Host }) {
   const inInbox = current === `folder:${inbox ?? INBOX}`;
   return (
     <nav aria-label="Kibako" className="flex min-h-full flex-col px-3 pt-2 pb-3 text-sidebar-foreground">
-      <div className="mb-2 flex gap-1">
-        <a
-          href={HOME_HREF}
-          aria-label="Kibako home"
-          aria-current={current === "home" ? "page" : undefined}
-          className={cn(ITEM, "min-w-0 flex-1 gap-2.5 px-2", current === "home" && CURRENT)}
-        >
-          <img src={logo} alt="" draggable={false} className="size-5 flex-none" />
-          <span className="truncate font-heading text-foreground text-lg leading-none">Kibako</span>
-        </a>
-        <button
-          type="button"
-          // Obsidian shows this under the pointer.
-          aria-label={host.findKeys ? `Find a note (${host.findKeys})` : "Find a note"}
-          onClick={host.findNote}
-          className={ICON}
-        >
-          <Icon name="search" className="opacity-80" />
-        </button>
-        <button
-          type="button"
-          aria-label="Show folders"
-          onClick={host.showFolders}
-          className={cn(ICON, SWITCH)}
-        >
-          <Icon name="folder-tree" className="opacity-80" />
-        </button>
-      </div>
+      <SidebarTop host={host} shown="kibako" />
       <button type="button" onClick={host.newNote} className={DO}>
         <Icon name="square-pen" className="opacity-80" />
         New note

@@ -33,6 +33,7 @@ import { CARDS_VIEW, cardsOptions, KibakoCardsView } from "./cards-view.tsx";
 import { type Destination, destinations, nearestFirst, placeOf, placeOfNote } from "./categories.ts";
 import { CATEGORY_VIEW, CategoryView } from "./category-view.tsx";
 import { inFolder } from "./daily-notes.ts";
+import { FolderTops } from "./folder-tops.tsx";
 import { HOME_VIEW, HomeView } from "./home-view.tsx";
 import { addKibakoIcon, KIBAKO_ICON } from "./icon.tsx";
 import { JOURNAL_VIEW, JournalView } from "./journal-view.tsx";
@@ -42,8 +43,7 @@ import { folderKey, INBOX, isInbox, topFolder } from "./other-notes.ts";
 import { OTHER_VIEW, OtherView } from "./other-view.tsx";
 import { PAGE_VIEW, PageView } from "./page-view.tsx";
 import { ReactView } from "./react-view.tsx";
-import { addKibakoButton, focusSwitch, type SidebarKind, SWITCH } from "./sidebar-switch.ts";
-import { SIDEBAR_VIEW, SidebarView } from "./sidebar-view.tsx";
+import { focusSwitch, SIDEBAR_VIEW, type SidebarKind, SidebarView } from "./sidebar-view.tsx";
 import { Store } from "./store.ts";
 import { cardActions, type Host } from "./ui.tsx";
 
@@ -84,6 +84,7 @@ export default class KibakoPlugin extends Plugin {
   /** Panes where the person asked for the markdown of this note. */
   private editing = new WeakMap<WorkspaceLeaf, string>();
   private waiting: HTMLElement | null = null;
+  private tops = new FolderTops();
   private actions!: ViewActions;
   private offer!: NonNullable<Host["offer"]>;
   /** Files being made right now, so a second press does not make another. */
@@ -189,7 +190,7 @@ export default class KibakoPlugin extends Plugin {
     });
     this.register(() => {
       document.body.removeClass("kibako-paper");
-      for (const el of Array.from(document.querySelectorAll(`.nav-header .${SWITCH}`))) el.remove();
+      this.tops.remove();
       // By leaf, not in `document`: notes can be in windows of their own.
       for (const leaf of this.app.workspace.getLeavesOfType("markdown"))
         leaf.view.containerEl.querySelector(`.${PAGE_BUTTON}`)?.remove();
@@ -269,7 +270,7 @@ export default class KibakoPlugin extends Plugin {
       },
       findNote: () => this.command("switcher:open", "Turn on Quick switcher"),
       findKeys: this.keysOf("switcher:open"),
-      showFolders: () => void this.showSidebar("folders"),
+      showSidebar: (kind) => void this.showSidebar(kind),
       newNote: () => this.pickAndCreate(),
       newNoteOf: (type) => void this.newNote(type),
       browse: this.browse,
@@ -358,7 +359,6 @@ export default class KibakoPlugin extends Plugin {
     // One pane that fails must not keep the others from being drawn.
     await Promise.allSettled([...this.noteViews().map((view) => view.refresh()), this.refreshOwn()]);
     this.addPageButtons();
-    this.addSwitches();
   }
 
   private noteViews(): (PageView | KibakoCardsView)[] {
@@ -378,6 +378,7 @@ export default class KibakoPlugin extends Plugin {
   private async refreshOwn(): Promise<void> {
     // Obsidian's own panes: the left side, whichever list is in it, and notes in the editor.
     document.body.toggleClass("kibako-paper", !this.settings.matchTheme);
+    this.drawTops();
     const leaves = OWN_VIEWS.flatMap((type) => this.app.workspace.getLeavesOfType(type));
     await Promise.allSettled(
       leaves.map(({ view }) => (view instanceof ReactView ? view.refresh() : undefined)),
@@ -424,7 +425,6 @@ export default class KibakoPlugin extends Plugin {
     const placed = debounce(() => {
       if (!this.store.ready) return;
       this.addPageButtons();
-      this.addSwitches();
       void this.refreshOwn();
       seen();
     }, 50);
@@ -463,15 +463,18 @@ export default class KibakoPlugin extends Plugin {
 
   // ---- The left sidebar ----
 
-  private addSwitches(): void {
-    for (const leaf of this.app.workspace.getLeavesOfType(FOLDERS_VIEW))
-      addKibakoButton(leaf.view.containerEl, () => void this.showSidebar("kibako"));
+  private drawTops(): void {
+    const folders = this.app.workspace.getLeavesOfType(FOLDERS_VIEW);
+    this.tops.draw(
+      folders.map((leaf) => leaf.view.containerEl),
+      this.host(),
+    );
   }
 
   private async showSidebar(kind: SidebarKind): Promise<void> {
     const type = kind === "kibako" ? SIDEBAR_VIEW : FOLDERS_VIEW;
     const leaf = await this.app.workspace.ensureSideLeaf(type, "left", { active: false, reveal: true });
-    this.addSwitches();
+    this.drawTops();
     // A sidebar that was just made is drawn by the next frame.
     window.requestAnimationFrame(() => focusSwitch(leaf.view.containerEl));
   }
