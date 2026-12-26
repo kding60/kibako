@@ -596,10 +596,10 @@ export default class KibakoPlugin extends Plugin {
   private async shownOf(type: VaultType): Promise<{ shown: ViewRecord[]; all: number; inCards: boolean }> {
     const of = this.store.collections().find((c) => c.type.id === type.id);
     const pane = this.app.workspace.getMostRecentLeaf()?.view.containerEl;
-    const drawn = pane && [...this.bases].map((base) => base.notesIn(pane)).find((notes) => notes !== null);
-    const notes = drawn ?? (await this.store.readAll([...(of?.files ?? []), ...(of?.archived ?? [])]));
+    const cards = pane && [...this.bases].find((base) => base.isIn(pane));
+    const notes = cards?.notes ?? (await this.store.readAll([...(of?.files ?? []), ...(of?.archived ?? [])]));
     const spec = type.view.collection.browse;
-    const chosen = drawn ? this.browse.get(type.id) : undefined;
+    const chosen = cards ? this.browse.get(type.id) : undefined;
     const state = spec && currentBrowse(spec, chosen);
     const archived = chosen?.archived;
     const records = inView(
@@ -609,7 +609,7 @@ export default class KibakoPlugin extends Plugin {
     const live = of?.files.length ?? 0;
     const away = of?.archived.length ?? 0;
     return {
-      inCards: drawn !== undefined,
+      inCards: cards !== undefined,
       shown:
         spec && state
           ? arrange(narrow(records, spec, state), spec, state).flatMap((g) => g.records)

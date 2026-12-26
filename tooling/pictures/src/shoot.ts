@@ -1,11 +1,12 @@
 // pnpm pictures [name …]: takes the pictures in docs/images, light and dark, from the made-up vault.
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { suggestionText } from "@core/vault";
 import type { Locator, Page } from "playwright-core";
 import { frame } from "./frame.ts";
 import { openObsidian } from "./obsidian.ts";
-import { prepareVault, REPO } from "./vault.ts";
+import { NOW, prepareVault, REPO } from "./vault.ts";
 
 /** What these scripts use of Obsidian's own `app`, which is there in its window. */
 interface Leaf {
@@ -16,6 +17,7 @@ interface Leaf {
 }
 interface App {
   changeTheme(name: string): void;
+  saveLocalStorage(key: string, value: unknown): void;
   commands: { executeCommandById(id: string): boolean };
   vault: { getAbstractFileByPath(path: string): unknown };
   workspace: {
@@ -24,12 +26,23 @@ interface App {
     getLeavesOfType(type: string): Leaf[];
     setActiveLeaf(leaf: Leaf, options: { focus: boolean }): void;
     leftSplit: { expand(): void; collapse(): void; setSize(width: number): void };
-    rightSplit: { collapse(): void };
+    rightSplit: { collapse(): void; setSize(width: number): void };
   };
 }
 declare const app: App;
 
 const SIDEBAR = 200;
+const CHAT = 370;
+
+/** A program that the chat takes for Claude Code. */
+function standIn(): string {
+  const file = join(temp, "claude");
+  const answers = readFileSync(join(import.meta.dirname, "answers.mjs"), "utf8");
+  // As a module, whatever the folder it is in says.
+  writeFileSync(`${file}.mjs`, answers);
+  writeFileSync(file, `#!/bin/sh\nexec "${process.execPath}" "${file}.mjs"\n`, { mode: 0o755 });
+  return file;
+}
 
 interface Picture {
   /** The heading the page has. */
@@ -61,7 +74,7 @@ function pictures(page: Page): Record<string, Picture> {
     page.locator('[data-type="kibako-sidebar"]').getByText(name, { exact: true }).click();
 
   return {
-    hero: { title: "Recipes", size: [1360, 880], sidebar: true, go: () => collection("Recipes") },
+    recipes: { title: "Recipes", size: [1360, 880], sidebar: true, go: () => collection("Recipes") },
     markdown: {
       title: "Weeknight Pad Thai",
       size: [1200, 1006],
@@ -149,6 +162,40 @@ function pictures(page: Page): Record<string, Picture> {
         await collection("Recipes");
         await main.getByRole("button", { name: "Display" }).click();
         await main.getByRole("dialog").getByRole("button", { name: "Table", exact: true }).click();
+      },
+    },
+    // Last: it changes the vault.
+    hero: {
+      title: "People",
+      size: [1360, 880],
+      sidebar: true,
+      go: async () => {
+        await collection("People");
+        await page.evaluate((program) => {
+          app.saveLocalStorage("kibako-claude-path", program);
+          for (const other of ["backlink", "outgoing-link", "tag", "outline", "all-properties"])
+            for (const leaf of app.workspace.getLeavesOfType(other)) leaf.detach();
+        }, standIn());
+        await command("ask");
+        await page.evaluate((width) => app.workspace.rightSplit.setSize(width), CHAT);
+        const chat = page.locator('[data-type="kibako-ask"]');
+        const ask = async (words: string) => {
+          await chat.getByLabel("Ask Kibako AI").fill(words);
+          await chat.getByLabel("Ask Kibako AI").press("Enter");
+        };
+        await ask("Whose birthday is next?");
+        await chat.getByRole("button", { name: "Copy the answer" }).waitFor();
+        const path = "people/Hannah Moore.md";
+        const book = "Lend her Demon Copperhead";
+        const why = "You said you lent it to her.";
+        const made = new Date(NOW.getTime() + 3_600_000).toISOString();
+        const change = { before: `- [ ] ${book}`, after: `- [x] ${book}` };
+        writeFileSync(
+          join(vault, "_suggestions/chat.md"),
+          suggestionText({ note: path, from: "Claude", why, made, change }),
+        );
+        await ask("Went swimming with Hannah today, and lent her Demon Copperhead.");
+        await chat.getByRole("button", { name: "Approve" }).waitFor();
       },
     },
   };

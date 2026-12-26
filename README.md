@@ -8,7 +8,7 @@ The notes in your vault are the only copy. There is no database, no account, and
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.webp">
-  <img src="docs/images/hero.webp" alt="Recipes in an Obsidian vault as photo cards with time, calories, rating and tags, beside a sidebar of articles, memory, people, recipes, shelf and stocks, with patterns, problems and topics under Study.">
+  <img src="docs/images/hero.webp" alt="People in an Obsidian vault, with things to do for them and favorites, between a sidebar of collections and a chat. In the chat Kibako AI says whose birthday is next, has logged a swim with a friend, and asks to tick off a promise with Approve and Reject buttons.">
 </picture>
 
 ## Your notes stay markdown
@@ -64,7 +64,7 @@ A problem links to its pattern, and keeps your solution, your slips and when you
 Say "save this recipe" or "remember that Hannah got the library job", and your assistant writes the note.
 
 - **Claude Desktop, claude.ai and ChatGPT** connect through a small server. They add notes freely, and anything that changes or deletes one waits at the top of your Inbox for you to approve. Claude Desktop's server runs on your computer; claude.ai and ChatGPT need one you host, which works on the vault's private GitHub repo.
-- **Kibako AI** is a chat in Obsidian's right sidebar about the note or collection you have open. It runs the Claude Code on your computer. So far it has only been tried on a Mac.
+- **Kibako AI** is the chat in the first picture, in Obsidian's right sidebar. It knows the note or collection you have open, and an @ adds others. It runs the Claude Code on your computer. So far it has only been tried on a Mac.
 - **Claude Code** works in the vault's folder with a skill, which tells it to ask you before it changes or removes anything, and a checker for what it wrote.
 
 <picture>
@@ -112,4 +112,4 @@ Kibako began as a web app with its own database. That version is in the history:
 
 ## Status
 
-A personal project under active development. License: not yet chosen. The people and notes in the pictures are made up; the food photos are from Wikimedia Commons, and the covers belong to their publishers and studios ([credits](docs/images/CREDITS.md)).
+A personal project under active development. License: not yet chosen. The people, the notes and the chat in the pictures are made up; the food photos are from Wikimedia Commons, and the covers belong to their publishers and studios ([credits](docs/images/CREDITS.md)).
