@@ -88,6 +88,24 @@ export interface LinkedNote {
   words: string;
 }
 
+/** A note that can be linked by typing its name. */
+export interface Linkable {
+  file: TFile;
+  type: VaultType;
+  /** Its file's name, and its title where that is another. */
+  titles: string[];
+  /** Other names the person gave it, in Obsidian's own property. */
+  aliases: string[];
+  archived: boolean;
+}
+
+/** A property that may be one name or several. */
+const namesIn = (value: unknown): string[] =>
+  (Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : [])
+    .filter((name): name is string => typeof name === "string")
+    .map((name) => name.trim())
+    .filter(Boolean);
+
 export class Store {
   /** Types and suggestions have been read once; before that, views draw nothing rather than something wrong. */
   ready = false;
@@ -194,6 +212,22 @@ export class Store {
         archived: all.filter((f) => this.isArchived(f)),
       };
     });
+  }
+
+  /** Every note of a type with what it goes by, from Obsidian's own index (no file read). */
+  linkable(): Linkable[] {
+    return this.collections().flatMap(({ type, files, archived }) =>
+      [...files, ...archived].map((file) => {
+        const { title, aliases, alias } = this.app.metadataCache.getFileCache(file)?.frontmatter ?? {};
+        return {
+          file,
+          type,
+          titles: [...new Set([file.basename, ...namesIn(typeof title === "string" ? [title] : [])])],
+          aliases: [...namesIn(aliases), ...namesIn(alias)],
+          archived: this.isArchived(file),
+        };
+      }),
+    );
   }
 
   /** Every note that is in no collection, except templates and the folders the person hides. */

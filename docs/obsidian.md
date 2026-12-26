@@ -120,6 +120,8 @@ A long note with several headings lists them beside it, under **On this page**, 
 
 **Linked from**, at the bottom of a page, lists the notes that link to it, ordinary ones included, with the words around each link. A `[[Priya Raman]]` in a recipe or a journal entry is enough; there is nothing to write on Priya's own note. Notes in your templates folder and in the folders you hide are left out.
 
+Type **@** and the start of a name in any note to make such a link: `@pri` offers Priya Raman, and choosing her writes the ordinary link `[[Priya Raman]]`. It finds people, places, recipes and every other note with a type, by any word of its name or by a nickname in its `aliases` property. For something that has no note yet, write its name with a capital, such as `@Priya Shah`, choose **New note** and say what it is: the note is made and linked, and you stay where you are. If another plugin uses @, turn off "Link notes with @" in Kibako's settings.
+
 ## Types
 
 Each `_types/<id>.md` holds one yaml block naming the fields and sections, plus prose about how to write that kind of note. They are `.md` rather than `.yaml` because Obsidian does not show yaml files. [The skill](../packages/vault/skill/SKILL.md) lists everything a type can say, and the starter types show it in use.

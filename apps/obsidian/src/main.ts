@@ -28,6 +28,7 @@ import { inFolder } from "./daily-notes.ts";
 import { HOME_VIEW, HomeView } from "./home-view.tsx";
 import { addKibakoIcon, KIBAKO_ICON } from "./icon.tsx";
 import { JOURNAL_VIEW, JournalView } from "./journal-view.tsx";
+import { LinkSuggest } from "./link-suggest.ts";
 import { folderKey, INBOX, isInbox, topFolder } from "./other-notes.ts";
 import { OTHER_VIEW, OtherView } from "./other-view.tsx";
 import { PAGE_VIEW, PageView } from "./page-view.tsx";
@@ -44,6 +45,8 @@ interface Settings {
   matchTheme: boolean;
   /** Go to Home whenever the vault opens. Without it, Home shows only when no tab is open. */
   startAtHome: boolean;
+  /** Offer notes to link when the person types @ and a name. */
+  linkWithAt: boolean;
   /** Folders whose ordinary notes Kibako lists nowhere. */
   hiddenFolders: string[];
   /** The Kibako sidebar and Home have been shown once; after that the person's own choice stays. */
@@ -55,6 +58,7 @@ const DEFAULTS: Settings = {
   openAsPage: true,
   matchTheme: false,
   startAtHome: false,
+  linkWithAt: true,
   hiddenFolders: [],
   welcomed: false,
   sidebar: UNARRANGED,
@@ -110,6 +114,22 @@ export default class KibakoPlugin extends Plugin {
         return view;
       },
     });
+    this.registerEditorSuggest(
+      new LinkSuggest(
+        this.app,
+        this.store,
+        () => this.settings.linkWithAt,
+        (name, then) =>
+          this.pickType(
+            `What is “${name}”?`,
+            async (type) => {
+              const file = await this.noteNamed(type, name);
+              if (file) then(file);
+            },
+            { label: nounOf, always: true },
+          ),
+      ),
+    );
     this.openNotesAsPages();
     this.addCommands();
     this.registerEvent(
@@ -873,6 +893,19 @@ export default class KibakoPlugin extends Plugin {
     await this.open(this.app.workspace.getLeaf(false), next.id, PAGE_VIEW);
   }
 
+  /** A new note by this name, not opened: the person is writing in another. The one that is there, if any. */
+  private async noteNamed(type: VaultType, name: string): Promise<TFile | null> {
+    const folder = normalizePath(type.folder);
+    const path = normalizePath(`${folder}/${name}.md`);
+    await this.make(`note ${path}`, async () => {
+      if (this.app.vault.getAbstractFileByPath(path)) return;
+      await this.ensureFolder(folder);
+      await this.app.vault.create(path, newNoteText(type));
+      new Notice(`Made “${name}” in ${type.name}`);
+    });
+    return this.app.vault.getFileByPath(path);
+  }
+
   private async createNote(type: VaultType): Promise<void> {
     const folder = normalizePath(type.folder);
     await this.ensureFolder(folder);
@@ -977,6 +1010,14 @@ class KibakoSettings extends PluginSettingTab {
         t
           .setValue(plugin.settings.startAtHome)
           .onChange((startAtHome) => void plugin.saveSettings({ startAtHome })),
+      );
+    new Setting(containerEl)
+      .setName("Link notes with @")
+      .setDesc("Type @ and a name in any note to choose who or what it is. It becomes an ordinary link.")
+      .addToggle((t) =>
+        t
+          .setValue(plugin.settings.linkWithAt)
+          .onChange((linkWithAt) => void plugin.saveSettings({ linkWithAt })),
       );
     new Setting(containerEl).setName("Look").setHeading();
     new Setting(containerEl)
