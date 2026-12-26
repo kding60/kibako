@@ -23,6 +23,7 @@ import { type App, Keymap, Menu, Notice, type PaneType, Platform, TFile, type Wo
 import { Component, type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Arrangement } from "./arrangement.ts";
+import type { Bar } from "./bases-bar.ts";
 import { folderOfCategory, folderOfType, isKeptIn } from "./categories.ts";
 import { NoteContext } from "./context.ts";
 import { Icon } from "./icon.tsx";
@@ -79,6 +80,8 @@ export interface Host {
   findKeys: string;
   /** Kibako's list or Obsidian's own folders, on the left. */
   showSidebar: (kind: SidebarKind) => void;
+  /** The keys for Obsidian's search in what is open. */
+  searchKeys: string;
   /** Ask which type, then start a note of it. */
   newNote: () => void;
   newNoteOf: (type: VaultType) => void;
@@ -337,6 +340,7 @@ export function Collection({
   groups,
   skipped,
   own,
+  bar = null,
   look,
   onLook,
   children,
@@ -345,6 +349,8 @@ export function Collection({
   groups: CardGroup[];
   skipped: number;
   own: VaultType | null;
+  /** What stands in the header in place of Obsidian's bar, when that is not there. */
+  bar?: Bar | null;
   /** How the person wants to see it; the same object until they change it. */
   look: Look;
   onLook: (look: Look) => void;
@@ -377,7 +383,11 @@ export function Collection({
       data-ordered={ordered ? "" : undefined}
       className={
         own
-          ? "mx-auto flex max-w-[84rem] flex-col gap-9 px-4 pt-6 pb-16 sm:px-8"
+          ? cn(
+              "mx-auto flex max-w-[84rem] flex-col gap-9 px-4 pb-16 sm:px-8",
+              // As on the other pages, or closer to the bar above it.
+              bar ? "pt-7 sm:pt-10" : "pt-6",
+            )
           : "flex flex-col gap-9 p-4 sm:p-6"
       }
     >
@@ -388,13 +398,25 @@ export function Collection({
             // What it is for, until there is something in it to show that.
             description={shown.size === 0 && filed === 0 ? own.about : undefined}
           >
-            <span ref={setSlot} className="flex items-center text-sm empty:hidden max-sm:-ml-2" />
-            {drawn && shown.size > 0 ? (
+            {bar && filed > 0 ? (
+              <button
+                type="button"
+                // Obsidian shows this under the pointer.
+                aria-label={host.searchKeys ? `Search (${host.searchKeys})` : "Search"}
+                onClick={bar.search}
+                className={cn(buttonClass.quiet, "max-sm:px-2.5")}
+              >
+                <Icon name="search" />
+              </button>
+            ) : null}
+            <span ref={setSlot} className="flex items-center text-sm empty:hidden max-sm:-mx-1" />
+            {drawn && (shown.size > 0 || filed > 0) ? (
               <LookMenu
                 config={drawn}
                 look={look}
                 records={groups.flatMap((g) => g.notes.map((n) => n.record))}
                 onChange={onLook}
+                others={bar?.others}
               />
             ) : null}
             <button type="button" onClick={() => host.newNoteOf(own)} className={buttonClass.outline}>

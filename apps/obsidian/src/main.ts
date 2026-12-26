@@ -270,6 +270,7 @@ export default class KibakoPlugin extends Plugin {
       },
       findNote: () => this.command("switcher:open", "Turn on Quick switcher"),
       findKeys: this.keysOf("switcher:open"),
+      searchKeys: this.keysOf("editor:open-search"),
       showSidebar: (kind) => void this.showSidebar(kind),
       newNote: () => this.pickAndCreate(),
       newNoteOf: (type) => void this.newNote(type),

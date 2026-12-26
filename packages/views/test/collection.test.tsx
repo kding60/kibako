@@ -763,6 +763,16 @@ describe("Display", () => {
     expect(listed()).toEqual(["Two Sum", "Trie", "Atoi"]);
   });
 
+  it("offers what the app around it has for these notes, and closes for it", () => {
+    const open = vi.fn();
+    const others = [{ name: "Table", open }];
+    render(<LookMenu config={facts} look={PLAIN_LOOK} records={records} onChange={said} others={others} />);
+    press("Display");
+    press("Table");
+    expect(open).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("closes on Escape, with the button in focus again, and on a press elsewhere", () => {
     render(<Displayed />);
     press("Display");

@@ -141,12 +141,8 @@ function pictures(page: Page): Record<string, Picture> {
       sidebar: true,
       go: async () => {
         await collection("Recipes");
-        await main.locator(".bases-toolbar-views-menu").first().click();
-        await page
-          .locator(".menu, .suggestion-container, .bases-toolbar-menu-container")
-          .getByText("Table", { exact: true })
-          .first()
-          .click();
+        await main.getByRole("button", { name: "Display" }).click();
+        await main.getByRole("dialog").getByRole("button", { name: "Table", exact: true }).click();
       },
     },
   };

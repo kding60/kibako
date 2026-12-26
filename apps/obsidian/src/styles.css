@@ -30,6 +30,14 @@
   .bases-toolbar-item:is(.bases-toolbar-sort-menu, .bases-toolbar-group-menu) {
   display: none;
 }
+/* What is left of the bar stands in the page's header (`data-bar`), unless something in it is wrong or Obsidian
+   has put an error in the page's place. Not shown before the first drawing either, only to go again. */
+.workspace-leaf-content[data-type="bases"]:has(
+    .bases-view:not([style*="none"]) > .kibako-pane:is([data-bar], :empty)
+  )
+  .bases-header:not(:has(.mod-error)) {
+  display: none;
+}
 /* Everything around the pages is one surface: both sides, whichever list is in them, the row of tabs and the
    status bar. Switching between lists changes only the list. The build takes these colours from the views'
    tokens. */
