@@ -4,26 +4,23 @@ import { type Host, Root } from "./ui.tsx";
 
 /** The Kibako sidebar's first row above Obsidian's folders too, so that only what is below it changes. */
 export class FolderTops {
-  private roots = new Map<HTMLElement, ReactRoot>();
+  private tops = new Map<HTMLElement, { el: HTMLElement; root: ReactRoot }>();
 
-  /** Draws it above each of these folder lists, and lets go of those that are closed. */
+  /** Draws it above each of these folder lists, all there are: on a phone one leaves the page and comes back. */
   draw(lists: HTMLElement[], host: Host): void {
-    for (const [el, root] of this.roots) {
-      if (el.isConnected) continue;
-      root.unmount();
-      this.roots.delete(el);
-    }
+    for (const list of this.tops.keys()) if (!lists.includes(list)) this.take(list);
     for (const list of lists) {
-      let el = list.querySelector<HTMLElement>(":scope > .kibako-top");
-      if (!el) {
+      let top = this.tops.get(list);
+      if (!top) {
         // Above the list's own row of buttons.
         const below = list.querySelector(":scope > .nav-header");
         if (!below) continue;
-        el = createDiv("kibako-top");
+        const el = createDiv("kibako-top");
         below.before(el);
-        this.roots.set(el, createRoot(el));
+        top = { el, root: createRoot(el) };
+        this.tops.set(list, top);
       }
-      this.roots.get(el)?.render(
+      top.root.render(
         <Root host={host} path="">
           <SidebarTop host={host} shown="folders" />
         </Root>,
@@ -32,10 +29,13 @@ export class FolderTops {
   }
 
   remove(): void {
-    for (const [el, root] of this.roots) {
-      root.unmount();
-      el.remove();
-    }
-    this.roots.clear();
+    for (const list of this.tops.keys()) this.take(list);
+  }
+
+  private take(list: HTMLElement): void {
+    const top = this.tops.get(list);
+    top?.root.unmount();
+    top?.el.remove();
+    this.tops.delete(list);
   }
 }
