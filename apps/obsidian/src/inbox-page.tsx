@@ -145,7 +145,7 @@ function InboxRow({
       .showAtPosition({ x: left, y: bottom }, button.ownerDocument);
   };
   return (
-    <li className="relative border-rule border-b">
+    <li data-record-id={file.path} className="relative border-rule border-b">
       <a href={fileHref(file)} className={cn(ROW, "items-start py-3")}>
         <span className="min-w-0 flex-1">
           <span className="block truncate font-semibold">{file.basename}</span>

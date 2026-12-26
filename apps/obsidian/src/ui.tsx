@@ -194,6 +194,8 @@ export function Root({ host, path, children }: { host: Host; path: string; child
     event.preventDefault();
   };
   const onContextMenu = (event: MouseEvent) => {
+    // Something drawn inside this note, such as a base or another note, has filled the menu already.
+    if (event.defaultPrevented) return;
     const target = event.target as Element;
     const at = pathAt(target);
     const file = at === null ? null : host.app.vault.getAbstractFileByPath(at);
