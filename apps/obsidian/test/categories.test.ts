@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import {
   byCategory,
+  destinations,
   folderOfCategory,
   folderOfType,
   isKeptIn,
@@ -29,6 +30,7 @@ it("gathers collections under their category, whatever its capitals, and leaves 
         notes: [],
       },
     ],
+    inbox: [],
     others: [],
   });
 });
@@ -155,4 +157,55 @@ it("a note is moved only where that changes its list", () => {
   expect(isKeptIn("study/problems/Plan.md", "study", types)).toBe(false);
   expect(isKeptIn("archive/ideas/Plan.md", "ideas", types)).toBe(false);
   expect(isKeptIn("ideas.md", "ideas", types)).toBe(false);
+});
+
+it("the inbox at the top of the vault is apart from the others, unless a type or a category has the folder", () => {
+  const of = (folder: string, category: string | null) => ({ type: { folder, category } });
+  const at = (path: string) => ({ path });
+  const [idea, deep, loose, older] = [
+    at("Inbox/Idea.md"),
+    at("inbox/trips/Plan.md"),
+    at("inbox.md"),
+    at("old/inbox/Idea.md"),
+  ];
+  const notes = [idea, deep, loose, older];
+  expect(byCategory([of("ideas", null)], notes)).toMatchObject({
+    inbox: [idea, deep],
+    others: [loose, older],
+  });
+  expect(byCategory([of("inbox/trips", null)], notes)).toMatchObject({
+    alone: [{ notes: [deep] }],
+    inbox: [idea],
+  });
+  expect(byCategory([of("inbox", null)], notes)).toMatchObject({
+    alone: [{ notes: [idea, deep] }],
+    inbox: [],
+  });
+  expect(byCategory([of("mail", "Inbox")], notes)).toMatchObject({
+    categories: [{ notes: [idea, deep] }],
+    inbox: [],
+  });
+});
+
+it("a note can go to every collection and category that has a folder for it, except where it is", () => {
+  const of = (name: string, folder: string, category: string | null) => ({
+    type: { name, folder, category },
+  });
+  const recipes = of("Recipes", "cooking", null);
+  const [problems, topics] = [
+    of("Problems", "study/problems", "Study"),
+    of("Topics", "study/topics", "Study"),
+  ];
+  // Listed with Problems, whose folder it is: there is no way to keep a note with this one.
+  const same = of("Puzzles", "study/problems", "Study");
+  const types = [problems, same, recipes, topics].map((c) => c.type);
+  const listed = { alone: [recipes], categories: [{ name: "Study", collections: [topics, problems, same] }] };
+  const to = (path: string) => destinations(listed, types, path).map((d) => [d.name, d.folder, d.category]);
+  expect(to("inbox/Plan.md")).toEqual([
+    ["Recipes", "cooking", null],
+    ["Study", "study", null],
+    ["Topics", "study/topics", "Study"],
+    ["Problems", "study/problems", "Study"],
+  ]);
+  expect(to("study/topics/Plan.md").map(([name]) => name)).toEqual(["Recipes", "Study", "Problems"]);
 });

@@ -19,7 +19,7 @@ export class SuggestionsView extends ReactView {
   }
 
   override getIcon(): string {
-    return "inbox";
+    return "message-square";
   }
 
   protected draw(host: Host): ReactNode {

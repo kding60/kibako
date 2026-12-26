@@ -2,16 +2,17 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { versionOf } from "@core/vault";
-import type { App, TFolder } from "obsidian";
+import type { App } from "obsidian";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LoadedNote, WaitingSuggestion } from "../src/store.ts";
 
 vi.mock("obsidian", async () => ({
   TFile: class {},
+  TFolder: class {},
   // The one that comes with Obsidian's own package.
   moment: createRequire(createRequire(import.meta.url).resolve("obsidian/package.json"))("moment"),
 }));
-const { TFile } = await import("obsidian");
+const { TFile, TFolder } = await import("obsidian");
 const { Store } = await import("../src/store.ts");
 
 const TYPES = resolve(import.meta.dirname, "../../../packages/vault/types");
@@ -41,6 +42,11 @@ function vaultOf(texts: Map<string, string>) {
   const read = async (file: { path: string }) => texts.get(file.path) ?? "";
   const vault = {
     getMarkdownFiles: () => [...files.values()],
+    getRoot: () => ({
+      children: [...new Set([...files.keys()].map((path) => path.split("/")[0] ?? ""))].map((name) =>
+        Object.assign(files.has(name) ? new TFile() : new TFolder(), { name, path: name }),
+      ),
+    }),
     getAbstractFileByPath: (path: string) => files.get(path) ?? null,
     read,
     cachedRead: read,
@@ -311,9 +317,9 @@ describe("the journal", () => {
 
   it("without a folder of their own they are where Obsidian puts new notes", () => {
     daily.instance.options = {};
-    made.app.fileManager.getNewFileParent = () => ({ path: "daily" }) as TFolder;
+    made.app.fileManager.getNewFileParent = () => ({ path: "daily" }) as InstanceType<typeof TFolder>;
     expect(dates()).toEqual(["2026-12-22", "2026-12-03"]);
-    made.app.fileManager.getNewFileParent = () => ({ path: "/" }) as TFolder;
+    made.app.fileManager.getNewFileParent = () => ({ path: "/" }) as InstanceType<typeof TFolder>;
     expect(dates()).toEqual([]);
   });
 });
@@ -348,4 +354,44 @@ it("takes an archived ordinary note out of its list, except for a page that can 
   const paths = (archived?: boolean) => store.listing(archived).alone[0]?.notes.map((f) => f.path);
   expect(paths()).toEqual(["people/Gifts.md"]);
   expect(paths(true)).toEqual(["people/Gifts.md", "people/Old.md"]);
+});
+
+it("finds the inbox by its name, whatever its capitals, and not when it is hidden or a type's", async () => {
+  texts.set("Inbox/Idea.md", "Words.");
+  texts.set("Inbox/Old.md", "---\narchived: true\n---\nWords.");
+  made = vaultOf(texts);
+  store = new Store(made.app);
+  await store.loadTypes();
+  const { inbox, others } = store.listing();
+  expect(inbox.map((f) => [f.path, store.listNameOf(f)])).toEqual([["Inbox/Idea.md", "Inbox"]]);
+  expect(others).toEqual([]);
+  expect(store.listing(true).inbox).toHaveLength(2);
+  expect(store.inboxFolder()).toBe("Inbox");
+  store.hiddenFolders = ["inbox"];
+  expect(store.inboxFolder()).toBeNull();
+  expect(store.listing().inbox).toEqual([]);
+  store.hiddenFolders = [];
+  texts.set(
+    "_types/person.md",
+    (texts.get("_types/person.md") ?? "").replace("folder: people", "folder: inbox"),
+  );
+  await store.loadTypes();
+  expect(store.inboxFolder()).toBeNull();
+  texts.delete("Inbox/Idea.md");
+  texts.delete("Inbox/Old.md");
+  expect(new Store(vaultOf(texts).app).inboxFolder()).toBeNull();
+});
+
+it("the inbox shows the first words of a note, over several lines, and reads it again only when it changed", async () => {
+  const path = "inbox/Shopping.md";
+  texts.set(path, "---\ntags: [home]\n---\n# Shopping\n\n**Groceries**\n- eggs\n- rice\n");
+  made = vaultOf(texts);
+  store = new Store(made.app);
+  const file = made.vault.getAbstractFileByPath(path) as InstanceType<typeof TFile>;
+  const read = vi.spyOn(made.vault, "cachedRead");
+  expect(await store.openingOf(file)).toBe("Groceries · eggs · rice");
+  await store.openingOf(file);
+  expect(read).toHaveBeenCalledTimes(1);
+  await made.vault.process(file, () => "Bread");
+  expect(await store.openingOf(file)).toBe("Bread");
 });

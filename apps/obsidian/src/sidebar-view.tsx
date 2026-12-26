@@ -17,7 +17,7 @@ import { Icon, KIBAKO_ICON } from "./icon.tsx";
 import { topLevel } from "./other-notes.ts";
 import { ReactView } from "./react-view.tsx";
 import { reorderable } from "./reorder.ts";
-import type { TypeCollection } from "./store.ts";
+import type { Listing, TypeCollection } from "./store.ts";
 import {
   categoryHref,
   collectionHref,
@@ -205,9 +205,8 @@ interface SectionOf {
 /** Where the person is, as the keys of the categories are written. */
 const here = ({ current }: Host) => current?.toLowerCase();
 
-function sectionsOf(host: Host): SectionOf[] {
+function sectionsOf(host: Host, { alone, categories, others }: Listing): SectionOf[] {
   const { store, current } = host;
-  const { alone, categories, others } = store.listing();
   const { folders, loose } = topLevel(others);
   const typeRow = (collection: TypeCollection): Row => ({
     key: itemOf(collection.type),
@@ -309,11 +308,11 @@ function useArrangement(host: Host) {
   return { now, latest, change };
 }
 
-function Sections({ host }: { host: Host }) {
+function Sections({ host, listing }: { host: Host; listing: Listing }) {
   const { now, latest, change } = useArrangement(host);
   const box = useRef<HTMLDivElement>(null);
   const [said, say] = useState("");
-  const sections = inOrder(sectionsOf(host), (s) => s.key, now.sections);
+  const sections = inOrder(sectionsOf(host, listing), (s) => s.key, now.sections);
   const drop = (el: HTMLElement, keys: string[]) => {
     const key = el.dataset.move ?? "";
     // The list it is in, or none for a section.
@@ -369,6 +368,8 @@ function Sections({ host }: { host: Host }) {
 export function Sidebar({ host }: { host: Host }) {
   const { store, current } = host;
   const waiting = store.suggestions.length;
+  const listing = store.listing();
+  const inbox = store.inboxFolder();
   return (
     <nav aria-label="Kibako" className="flex min-h-full flex-col px-3 pt-2 pb-3 text-sidebar-foreground">
       {/* Things to do, in a frame each; the lists below are places to go. */}
@@ -385,7 +386,7 @@ export function Sidebar({ host }: { host: Host }) {
         <Item href={HOME_HREF} icon="house" current={current === "home"}>
           Home
         </Item>
-        <Item href={SUGGESTIONS_HREF} icon="inbox" current={current === "suggestions"}>
+        <Item href={SUGGESTIONS_HREF} icon="message-square" current={current === "suggestions"}>
           <span className="flex-1">Suggestions</span>
           {waiting > 0 ? (
             <span className="tabular min-w-5 rounded-full bg-pending px-1.5 text-center font-semibold text-[0.75rem] text-pending-ink leading-5">
@@ -394,13 +395,23 @@ export function Sidebar({ host }: { host: Host }) {
             </span>
           ) : null}
         </Item>
+        {inbox !== null ? (
+          <CountedRow
+            href={folderHref(inbox)}
+            icon="inbox"
+            current={current === `folder:${inbox}`}
+            count={listing.inbox.length}
+          >
+            Inbox
+          </CountedRow>
+        ) : null}
         {store.days().length > 0 ? (
           <Item href={JOURNAL_HREF} icon="calendar-days" current={current === "journal"}>
             Journal
           </Item>
         ) : null}
       </div>
-      <Sections host={host} />
+      <Sections host={host} listing={listing} />
     </nav>
   );
 }

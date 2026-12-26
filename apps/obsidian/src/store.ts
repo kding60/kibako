@@ -5,6 +5,7 @@ import {
   canDelete,
   type EditResult,
   firstLine,
+  firstWords,
   headingWords,
   labelOf,
   noteTypeOf,
@@ -22,6 +23,7 @@ import {
   setProperty,
   setTaskDone,
   setTaskDue,
+  splitNote,
   TYPE_PROPERTY,
   typeIdAt,
   type VaultNote,
@@ -29,10 +31,10 @@ import {
   wordsAround,
 } from "@core/vault";
 import type { ViewRecord } from "@core/views";
-import { type App, moment, TFile } from "obsidian";
+import { type App, moment, TFile, TFolder } from "obsidian";
 import { byCategory, type Category, placeOfNote, type WithNotes } from "./categories.ts";
 import { commonHeadings, DAY_FORMAT, type DailyNotes, dayName, sameHeading } from "./daily-notes.ts";
-import { isLeftOut } from "./other-notes.ts";
+import { isInbox, isLeftOut, topFolder } from "./other-notes.ts";
 
 export interface LoadedNote extends VaultNote {
   type: VaultType;
@@ -71,7 +73,9 @@ export interface Listing {
   /** The collections in no category. */
   alone: WithNotes<TypeCollection, TFile>[];
   categories: Category<TypeCollection, TFile>[];
-  /** The notes in no collection and in no folder of a collection or a category, without the days of the journal. */
+  /** The notes in the inbox, unless the folder is a collection's or a category's. */
+  inbox: TFile[];
+  /** The notes in no collection and in no folder of these, without the days of the journal. */
   others: TFile[];
 }
 
@@ -96,6 +100,7 @@ export class Store {
   hiddenFolders: string[] = [];
   private cache = new Map<string, { mtime: number; note: LoadedNote }>();
   private lines = new Map<string, { mtime: number; line: string }>();
+  private openings = new Map<string, { mtime: number; words: string }>();
   private parts = new Map<string, { mtime: number; parts: Part[] }>();
   /** The date each path stands for in Daily notes' settings, which `of` holds; null for none. */
   private dates = { of: "", at: new Map<string, string | null>() };
@@ -293,11 +298,18 @@ export class Store {
     return byCategory(this.collections(), this.otherNotes(archived));
   }
 
+  /** The inbox as the vault writes it, also when nothing is in it; null without one, or when it is hidden. */
+  inboxFolder(): string | null {
+    const folder = this.app.vault.getRoot().children.find((f) => f instanceof TFolder && isInbox(f.name));
+    if (!folder || !this.listsByFolder(`${folder.name}/`)) return null;
+    return placeOfNote(`${folder.name}/`, this.typesByName()) ? null : folder.name;
+  }
+
   /** Where this ordinary note is listed, said beside notes from other lists. */
   listNameOf(file: TFile): string {
     if (this.dateOf(file) !== null) return "Journal";
     const place = placeOfNote(file.path, this.typesByName());
-    if (!place) return "Other notes";
+    if (!place) return isInbox(topFolder(file.path) ?? "") ? "Inbox" : "Other notes";
     return "type" in place ? place.type.name : place.category;
   }
 
@@ -399,6 +411,18 @@ export class Store {
     return line;
   }
 
+  /** More of it than its first line, for telling one note from another without opening it. */
+  async openingOf(file: TFile): Promise<string> {
+    if (this.typeIdOf(file) !== null) return this.lineOf(file);
+    const { mtime } = file.stat;
+    const cached = this.openings.get(file.path);
+    if (cached?.mtime === mtime) return cached.words;
+    const { lines, bodyStart } = splitNote(await this.app.vault.cachedRead(file));
+    const words = firstWords(lines.slice(bodyStart).join("\n")).replaceAll("\n", " · ").slice(0, 300);
+    this.openings.set(file.path, { mtime, words });
+    return words;
+  }
+
   /** Name the note's type in its properties; its words stay as they are. */
   turnInto(file: TFile, type: VaultType): Promise<EditResult> {
     return this.edit(file.path, (text) => setNoteType(text, type.id));
@@ -424,6 +448,7 @@ export class Store {
     if (!path.endsWith(".md")) this.cache.clear();
     this.cache.delete(path);
     this.lines.delete(path);
+    this.openings.delete(path);
     this.parts.delete(path);
     this.dates.at.delete(path);
   }

@@ -94,6 +94,7 @@ function SidebarPreview({ host, vault, types }: { host: Host; vault: Vault; type
     ...host.store,
     days: () => files.filter((f) => dayName(f.path, "journal")),
     listing: () => byCategory(collections, others),
+    inboxFolder: () => (others.some((f) => f.path.startsWith("inbox/")) ? "inbox" : null),
   };
   const shown = { ...host, store, sidebar, arrangeSidebar, current: "type:idea" } as unknown as Host;
   return (
