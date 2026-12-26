@@ -25,10 +25,16 @@ export type Doing =
 export interface Turn {
   id: number;
   asked: string;
+  /** The question before it once more, for another answer. */
+  again: boolean;
   /** What went along with it, in a few words; "" for nothing. */
   about: string;
   parts: Part[];
+  /** Something was saved or suggested, or may have been: asked again, it would be there twice. */
+  wrote: boolean;
   doing?: Doing;
+  /** Asked to stop, and not confirmed yet. */
+  stopping?: boolean;
   state: "answering" | "done" | "stopped" | { failed: string };
 }
 
@@ -47,6 +53,8 @@ export interface News {
   /** Whether a model that was asked for answers from now on. If not, the one before goes on. */
   changed?: (model: string, isDone: boolean) => void;
   can?: (abilities: Abilities) => void;
+  /** There is room for the next question. Not when the chat itself was ended. */
+  ended?: (state: Turn["state"]) => void;
 }
 
 const isIn = (part: Part, file: string): part is Suggested =>
@@ -59,11 +67,23 @@ const isIn = (part: Part, file: string): part is Suggested =>
 export const turnOf = (turns: readonly Turn[], file: string): Turn | undefined =>
   turns.findLast((turn) => turn.parts.some((part) => isIn(part, file)));
 
+/** Each question with its answers: more than one when it was asked again. */
+export function questionsIn(turns: readonly Turn[]): [Turn, ...Turn[]][] {
+  const questions: [Turn, ...Turn[]][] = [];
+  for (const turn of turns) {
+    const last = questions.at(-1);
+    if (last && turn.again) last.push(turn);
+    else questions.push([turn]);
+  }
+  return questions;
+}
+
 type Block = { type?: string; text?: string; id?: string; name?: string; input?: Record<string, unknown> } & {
   tool_use_id?: string;
   content?: unknown;
 };
 
+const WRITES = /^(?:create|change|delete)_note$/;
 const TOOL = "mcp__kibako__";
 const textIn = (content: unknown): string =>
   typeof content === "string"
@@ -101,7 +121,7 @@ function doingOf(tool: string, input: Record<string, unknown>): Doing | undefine
     const did = didOf(tool, input, "", false);
     return did?.kind === "read" || did?.kind === "searched" ? did : undefined;
   }
-  return /^(?:create|change|delete)_note$/.test(tool) ? { kind: "writing" } : undefined;
+  return WRITES.test(tool) ? { kind: "writing" } : undefined;
 }
 
 /** What went wrong, as the person can act on it. */
@@ -236,7 +256,11 @@ export class Chat {
    * `prepare` reads what goes along, and gives null when `isOn` says that the question was stopped or left while
    * it did.
    */
-  async ask(asked: string, prepare: (isOn: () => boolean) => Promise<Question | null>): Promise<void> {
+  async ask(
+    asked: string,
+    prepare: (isOn: () => boolean) => Promise<Question | null>,
+    again = false,
+  ): Promise<void> {
     if (this.answering) return;
     const run = this.run;
     this.stopping = false;
@@ -248,8 +272,10 @@ export class Chat {
     const turn: Turn = {
       id: this.nextId++,
       asked,
+      again,
       about: "",
       parts: [],
+      wrote: false,
       state: "answering",
     };
     const isOn = () => run === this.run && this.answering && this.turns.at(-1)?.id === turn.id;
@@ -278,12 +304,13 @@ export class Chat {
     }
   }
 
-  /** Takes away the last question when nothing at all came of it, to ask it again. */
-  takeBack(): string | null {
+  /** Takes away the last question when no answer came of it, to ask it again. Whether it did. */
+  takeBack(): boolean {
     const last = this.turns.at(-1);
-    if (!last || typeof last.state !== "object") return null;
-    if (last.parts.length === 0) this.turns = this.turns.slice(0, -1);
-    return last.asked;
+    if (!last || last.wrote || last.parts.some((p) => p.kind === "said" && p.text.trim() !== ""))
+      return false;
+    this.turns = this.turns.slice(0, -1);
+    return true;
   }
 
   stop(): void {
@@ -291,7 +318,11 @@ export class Chat {
     this.stopping = true;
     if (this.connection) {
       if (this.isWaiting) this.finish("stopped");
-      else this.connection.stop();
+      else {
+        this.connection.stop();
+        this.change((turn) => ({ ...turn, stopping: true }));
+        this.tell();
+      }
     } else {
       // It is still being started: that one is closed as soon as it is there.
       this.drop();
@@ -319,7 +350,7 @@ export class Chat {
     // Or it would go on saving, unseen, until it has finished.
     if (this.answering && !this.isWaiting) connection?.stop();
     connection?.close();
-    if (this.answering) this.finish("stopped");
+    if (this.answering) this.finish("stopped", true);
   }
 
   /** What was suggested here and is not known to be decided. */
@@ -404,7 +435,12 @@ export class Chat {
       if (block.type === "tool_use" && block.id && block.name?.startsWith(TOOL)) {
         const call = { tool: block.name.slice(TOOL.length), input: block.input ?? {} };
         this.calls.set(block.id, call);
-        this.change((turn) => ({ ...turn, doing: doingOf(call.tool, call.input) }));
+        const wrote = WRITES.test(call.tool);
+        this.change((turn) => ({
+          ...turn,
+          wrote: turn.wrote || wrote,
+          doing: doingOf(call.tool, call.input),
+        }));
         this.tellSoon();
       }
       if (block.type !== "text") continue;
@@ -444,11 +480,12 @@ export class Chat {
     this.tellSoon();
   }
 
-  private finish(state: Turn["state"]): void {
+  private finish(state: Turn["state"], isClosing = false): void {
     if (state === "stopped" && this.isSent && this.connection)
       this.dropped = this.turns.at(-1)?.parts.length === 0;
-    this.change((turn) => ({ ...turn, state, doing: undefined }));
+    this.change((turn) => ({ ...turn, state, doing: undefined, stopping: false }));
     this.tell();
+    if (!isClosing) this.news.ended?.(state);
   }
 
   /** Words come in many times a second; they are drawn a few times a second. */

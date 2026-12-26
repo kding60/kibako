@@ -507,6 +507,8 @@ function Problems({ problems, open }: { problems: Problem[]; open: (line: number
   );
 }
 
+const asWords = ({ title, source, record }: LoadedNote) => JSON.stringify([title, source, record.data]);
+
 /**
  * The note as its page shows it. While a section is written in, the page stays as it was, whatever is saved or
  * changed elsewhere; what was written then shows at once, until the note is read again.
@@ -517,6 +519,8 @@ function useWritten(host: Host, latest: LoadedNote): { note: LoadedNote; writing
   newest.current = latest;
   /** The note as it was last saved here, and what it was newer than. */
   const written = useRef<{ note: LoadedNote; than: LoadedNote } | null>(null);
+  /** What it said when it was held, and after each time it was saved here since. */
+  const own = useRef<string[]>([]);
   const current = () => (written.current?.than === newest.current ? written.current.note : newest.current);
   const note = held ?? current();
   const writing: PageWriting = {
@@ -524,12 +528,20 @@ function useWritten(host: Host, latest: LoadedNote): { note: LoadedNote; writing
     save: async (field, was, words) => {
       // Its file may have another name by now.
       const result = await host.store.write(newest.current.record, field, was, words);
-      if (result.ok && result.note) written.current = { note: result.note, than: newest.current };
+      if (result.ok && result.note) {
+        written.current = { note: result.note, than: newest.current };
+        own.current.push(asWords(result.note));
+      }
       return result;
     },
     rename: (title) => host.store.rename(newest.current.record, title),
     attach: (file) => host.store.attach(newest.current.record, file),
-    hold: (open) => setHeld(open ? current() : null),
+    hold: (open) => {
+      const now = open ? current() : null;
+      own.current = now ? [asWords(now)] : [];
+      setHeld(now);
+    },
+    hasChanged: () => !own.current.includes(asWords(newest.current)),
     lost: (label, words) => {
       const said = document.createDocumentFragment();
       const copy = document.createElement("button");

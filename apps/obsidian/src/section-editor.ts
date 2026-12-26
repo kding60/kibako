@@ -400,6 +400,7 @@ export interface SectionEditorOptions {
   prism: () => Promise<Prism>;
   onChange: (words: string) => void;
   onLeave: () => void;
+  onBeside?: (isBeside: boolean) => void;
 }
 
 export interface Offered {
@@ -408,8 +409,50 @@ export interface Offered {
   options: { name: string; about: string; link: string }[];
 }
 
+/** Kibako AI, also its tab: a person goes there in the middle of writing, to ask about it. And its menus. */
+const BESIDE = '[data-type="kibako-ask"], .menu';
+const isBeside = (at: EventTarget | null) => at instanceof Element && at.closest(BESIDE) !== null;
+
+/** Knows when the person goes to what belongs beside the page, and says when they go anywhere else from there. */
+function whileBeside(editor: HTMLElement, onLeave: () => void) {
+  const doc = editor.ownerDocument;
+  let pressed: EventTarget | null = null;
+  let isThere = false;
+  const look = ({ type, target }: Event) => {
+    if (type === "pointerdown") {
+      pressed = target;
+      // The focus goes with the press; a later one goes somewhere by itself.
+      setTimeout(() => {
+        pressed = null;
+      });
+    }
+    if (!isThere || isBeside(target) || editor.contains(target as Node)) return;
+    isThere = false;
+    onLeave();
+  };
+  doc.addEventListener("pointerdown", look, true);
+  doc.addEventListener("focusin", look, true);
+  return {
+    /** `to`: what has the focus now; null when that is nothing, as after a press on plain words. */
+    starts: (to: EventTarget | null): boolean => {
+      isThere = isBeside(to ?? pressed);
+      return isThere;
+    },
+    ends: (): boolean => {
+      const was = isThere;
+      isThere = false;
+      pressed = null;
+      return was;
+    },
+    destroy: () => {
+      doc.removeEventListener("pointerdown", look, true);
+      doc.removeEventListener("focusin", look, true);
+    },
+  };
+}
+
 export function sectionEditor(options: SectionEditorOptions): EditorView {
-  const { parent, value, at, item, look, label, offer, attach, prism, onChange, onLeave } = options;
+  const { parent, value, at, item, look, label, offer, attach, prism, onChange, onLeave, onBeside } = options;
   const complete = (context: CompletionContext): CompletionResult | null => {
     const found = offer?.(context.state.sliceDoc(0, context.pos));
     if (!found) return null;
@@ -436,6 +479,7 @@ export function sectionEditor(options: SectionEditorOptions): EditorView {
     view.contentDOM.blur();
     return true;
   };
+  const beside = whileBeside(parent, onLeave);
   const view = new EditorView({
     parent,
     state: EditorState.create({
@@ -479,14 +523,20 @@ export function sectionEditor(options: SectionEditorOptions): EditorView {
         EditorView.updateListener.of((update) => {
           if (update.docChanged) onChange(update.state.doc.toString());
         }),
+        ViewPlugin.define(() => ({ destroy: beside.destroy })),
         EditorView.domEventHandlers({
           paste: (event, v) => pictures(v, event.clipboardData, v.state.selection.main.head, attach),
           drop: (event, v) =>
             pictures(v, event.dataTransfer, v.posAtCoords({ x: event.clientX, y: event.clientY }), attach),
-          blur: (_event, v) => {
+          blur: (event, v) => {
             // The window lost the focus, not the words.
             const doc = v.dom.ownerDocument;
-            if (doc.hasFocus() || !v.dom.contains(doc.activeElement)) onLeave();
+            if (!doc.hasFocus() && v.dom.contains(doc.activeElement)) return;
+            if (!beside.starts(event.relatedTarget)) return onLeave();
+            onBeside?.(true);
+          },
+          focus: () => {
+            if (beside.ends()) onBeside?.(false);
           },
         }),
       ],

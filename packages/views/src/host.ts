@@ -17,6 +17,8 @@ export interface EditorProps {
   onChange: (words: string) => void;
   /** The focus went elsewhere, or the person is done. */
   onLeave: () => void;
+  /** The focus is in something that belongs beside the note, such as a chat about it, or is back from there. */
+  onBeside?: (isBeside: boolean) => void;
 }
 
 /** What Obsidian does for the views, which know nothing of it. */

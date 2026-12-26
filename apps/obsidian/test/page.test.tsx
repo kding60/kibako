@@ -19,7 +19,10 @@ beforeEach(() => {
   // Not in jsdom: how wide words are.
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  document.body.replaceChildren();
+});
 
 async function open(note: string) {
   let text = note;
@@ -134,4 +137,66 @@ it("opens the section that was pressed when the one before takes its name", asyn
   await write("## Other\nmore");
   await leave();
   expect(note.text()).toBe("---\nkibako: dish\n---\n## Other\nmore\n");
+});
+
+describe("going to the chat in the middle of writing", () => {
+  const beside = (html: string) => {
+    const el = document.createElement("div");
+    el.innerHTML = html;
+    document.body.append(el);
+    return el;
+  };
+  const goTo = (el: Element | null) => act(async () => (el as HTMLElement).focus());
+  const chat = () => beside('<div data-type="kibako-ask"><p>Hi</p><textarea></textarea></div>');
+
+  it("saves, and leaves the words open where they were", async () => {
+    const { text, changed } = await open(NOTE);
+    await press("Edit About");
+    const view = editor();
+    await write("new words");
+    await goTo(chat().querySelector("textarea"));
+    expect(text()).toContain("## About\nnew words\n");
+    // Its own words come back from the file.
+    await changed(text());
+    expect(editor()).toBe(view);
+    await act(async () => view?.focus());
+    await write("newer words");
+    await leave();
+    expect(text()).toContain("## About\nnewer words\n");
+    expect(editor()).toBeNull();
+  });
+
+  it("shows the page again when the note is changed from there", async () => {
+    const { text, changed } = await open(NOTE);
+    await press("Edit About");
+    await write("new words");
+    await goTo(chat().querySelector("textarea"));
+    await changed(text().replace("Paris", "Rome"));
+    expect(editor()).toBeNull();
+    expect(screen.getByText("Rome")).toBeTruthy();
+    expect(screen.getByText("new words")).toBeTruthy();
+  });
+
+  it("closes them once the person goes anywhere else", async () => {
+    await open(NOTE);
+    const other = beside("<button>Other</button>").firstElementChild;
+    await press("Edit About");
+    await goTo(chat().querySelector("textarea"));
+    expect(editor()).not.toBeNull();
+    await goTo(other);
+    expect(editor()).toBeNull();
+  });
+
+  it("a press on plain words there is no different, and Escape still ends the writing", async () => {
+    await open(NOTE);
+    const words = chat().querySelector("p") as HTMLElement;
+    await press("Edit About");
+    fireEvent.pointerDown(words);
+    await leave();
+    fireEvent.pointerUp(words);
+    expect(editor()).not.toBeNull();
+    await act(async () => editor()?.focus());
+    await leave();
+    expect(editor()).toBeNull();
+  });
 });

@@ -797,8 +797,8 @@ body:not(.is-mobile) .kibako li:is(:hover, :has(> .kibako-turn :focus-visible)) 
   line-height: 1.55;
   user-select: text;
 }
-/* The last answer's button always shows; an older one's when that answer is pointed at. */
-body:not(.is-mobile) .kibako-ask-chat > li:not(:last-child, :hover, :focus-within) .kibako-ask-copy {
+/* What is under the last answer always shows; under an older one when that answer is pointed at. */
+body:not(.is-mobile) .kibako-ask-chat > li:not(:last-child, :hover, :focus-within) .kibako-ask-under {
   opacity: 0;
 }
 @media (prefers-reduced-motion: no-preference) {

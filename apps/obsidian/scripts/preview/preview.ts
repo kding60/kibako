@@ -2,7 +2,7 @@
 //   pnpm preview recipe "cooking/Beef Pho.md" sidebar journal journal:Learned journal:calendar
 //   pnpm preview inbox:4 inbox:2+nofolder sidebar:0+pinned   (so many suggestions wait; no inbox folder; notes pinned)
 //   pnpm preview home:2 category:Study other
-//   pnpm preview ask ask:left ask:busy ask:chat ask:failed ask:/ "ask:/model " ask:@
+//   pnpm preview ask ask:left ask:busy ask:queue ask:chat ask:again ask:failed ask:/ "ask:/model " ask:@
 //   pnpm preview recipe:list+compact stock:compact shelf:small recipe:bare recipe:display   (what Display can do)
 // Takes each from the made-up vault, wide and narrow, light and dark, and prints where the pictures are.
 // Without suggestions on a note's own page, and with tables and callouts only roughly as Obsidian draws them.

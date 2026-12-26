@@ -38,7 +38,6 @@ export interface Offer {
   /** What this Claude Code has; null when it hasn't said yet. */
   commands: readonly string[] | null;
   hasChat: boolean;
-  answering: boolean;
 }
 
 const nameOf = (label: string) =>
@@ -48,13 +47,11 @@ const nameOf = (label: string) =>
     .replace(/^-|-$/g, "");
 
 export function commandsFor(offer: Offer): Command[] {
-  const { starters, commands, hasChat, answering } = offer;
+  const { starters, commands, hasChat } = offer;
   const own: Command[] = [
     ...(hasChat ? [{ kind: "new", name: "new", does: "Start a new chat" } as const] : []),
     { kind: "model", name: "model", does: "Choose which Claude answers" },
   ];
-  // The rest is a question, and waits for the answer to the last one.
-  if (answering) return own;
   return [
     ...starters.map((starter) => ({
       kind: "say" as const,

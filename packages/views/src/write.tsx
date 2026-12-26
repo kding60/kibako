@@ -39,6 +39,8 @@ export interface PageWriting {
   attach: (file: File) => Promise<{ ok: true; link: string } | { ok: false; message: string }>;
   /** While a section is written in, the page around it stays as it is. */
   hold: (writing: boolean) => void;
+  /** Whether somebody else changed the note since, which the page doesn't show while it is held. */
+  hasChanged?: () => boolean;
   /** Gives the person their words back when the page went before they could be saved. */
   lost: (label: string, words: string) => void;
 }
@@ -276,6 +278,14 @@ export function SectionEditor({
       void save.current?.(true).then((result) => result.ok || lost(label, now.words));
     };
   }, [label]);
+  const [isBeside, setBeside] = useState(false);
+  useEffect(() => {
+    if (!isBeside) return;
+    // They look at the page for what they asked for there. Only once it is known which changes are their own.
+    void queue.current.then(() => {
+      if (!state.current.gone && latest.current.writing.hasChanged?.()) void latest.current.leave();
+    });
+  });
   useEffect(() => {
     // Who left with the keyboard, or pressed where nothing is, answers here.
     const view = box.current?.ownerDocument;
@@ -307,6 +317,10 @@ export function SectionEditor({
           timer.current = setTimeout(() => void latest.current.pause(), IDLE);
         }}
         onLeave={() => void latest.current.leave()}
+        onBeside={(is) => {
+          setBeside(is);
+          if (is) void latest.current.pause();
+        }}
       />
       {trouble ? (
         <div ref={alert} role="alert" className="mt-3 border-pending border-l-2 pl-3 text-sm">

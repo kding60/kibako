@@ -255,7 +255,7 @@ const PLACES = named(
   })),
 );
 
-/** Kibako AI: "ask" before a question, "ask:left" with a note left out, "ask:busy" while it reads, "ask:chat" with one answered and one change waiting, "ask:failed", and "ask:/", "ask:/model ", "ask:@" or anything else that begins so and is written in the box. */
+/** Kibako AI: "ask" before a question, "ask:left" with a note left out, "ask:busy" while it reads, "ask:queue" with two questions waiting, "ask:chat" with one answered and one change waiting, "ask:again" with another answer in the place of the first, "ask:failed", and "ask:/", "ask:/model ", "ask:@" or anything else that begins so and is written in the box. */
 async function drawAsk(host: Host, vault: Vault, types: VaultType[], words: string): Promise<ReactNode> {
   const title = words === "left" ? "Longest Substring Without Repeating Characters" : "Two Sum";
   const path = `study/problems/${title}.md`;
@@ -302,7 +302,12 @@ async function drawAsk(host: Host, vault: Vault, types: VaultType[], words: stri
     const input = { path: "study/problems/Koko Eating Bananas.md" };
     const use = { type: "tool_use", id: "1", name: "mcp__kibako__read_note", input };
     to.line({ type: "assistant", message: { content: [use] } });
-  } else if (words === "chat") {
+  } else if (words === "queue") {
+    await asking.ask("What does it have in common with Koko Eating Bananas?");
+    say("Both look for one value that fits, but [[Koko Eating Bananas]] searches over the *answer*.");
+    await asking.say("Which one should I do first?");
+    await asking.say("Then quiz me on that one, without showing me the key idea before I have tried.");
+  } else if (words === "chat" || words === "again") {
     await asking.ask("Which of these should I practise next?");
     call("search_notes", { query: "review" }, "");
     call("read_note", { path: "study/problems/Koko Eating Bananas.md" }, "");
@@ -311,6 +316,13 @@ async function drawAsk(host: Host, vault: Vault, types: VaultType[], words: stri
       "**[[Koko Eating Bananas]]**: you know it less well, and its pattern comes back in two others.\n\n1. Say what you search *over*\n2. Write `can_finish(speed)`\n   - what makes it true?\n\n| Problem | Known |\n|---|---|\n| [[Two Sum]] | 5 |\n| [[LRU Cache]] | 2 |\n\n```py\ndef can_finish(speed):\n    return sum(-(-p // speed) for p in piles) <= h\n```",
     );
     to.line({ type: "result", is_error: false });
+    if (words === "again") {
+      await asking.askAgain();
+      call("search_notes", { query: "graph" }, "");
+      say("**[[Course Schedule]]**: you haven’t rated it yet, and it is the only one on ordering a graph.");
+      to.line({ type: "result", is_error: false });
+      return <Ask host={host} asking={asking} open={open} />;
+    }
     await asking.ask("Log that I did it today, and make it 4 stars.");
     call("change_note", { path }, `Saved ${path}.`);
     call(
