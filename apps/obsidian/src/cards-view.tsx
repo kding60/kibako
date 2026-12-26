@@ -1,7 +1,14 @@
 import type { VaultType } from "@core/vault";
 import { isPlain, LOOK_KEYS, type Look, PLAIN_LOOK, readLook, savedLook } from "@core/vault/view";
-import { type BasesAllOptions, BasesView, type BasesViewConfig, type QueryController } from "obsidian";
+import {
+  type BasesAllOptions,
+  BasesView,
+  type BasesViewConfig,
+  type QueryController,
+  type TFile,
+} from "obsidian";
 import { createRoot, type Root as ReactRoot } from "react-dom/client";
+import { listOf, NoteList, SHOWN } from "./other-view.tsx";
 import { Redraw } from "./redraw.ts";
 import type { LoadedNote } from "./store.ts";
 import { type CardGroup, Collection, type Host, Root } from "./ui.tsx";
@@ -45,6 +52,10 @@ export class KibakoCardsView extends BasesView {
   private root: ReactRoot;
   readonly redraw = new Redraw();
   private look: Look = PLAIN_LOOK;
+  /** The person asked for every ordinary note under the cards, not only the latest. */
+  private allNotes = false;
+  /** The ordinary notes in the type's folder. Kept while the vault is as it was: a search draws on every key. */
+  private beside: TFile[] | null = null;
 
   constructor(
     controller: QueryController,
@@ -65,7 +76,7 @@ export class KibakoCardsView extends BasesView {
   }
 
   onDataUpdated(): void {
-    void this.refresh();
+    void this.draw();
   }
 
   /** The same object while nothing in it changed, so that no card is drawn again for it. */
@@ -79,10 +90,16 @@ export class KibakoCardsView extends BasesView {
   private saveLook(look: Look): void {
     for (const [key, value] of Object.entries(savedLook(look)))
       if ((this.config.get(key) ?? null) !== value) this.config.set(key, value);
-    void this.refresh();
+    void this.draw();
   }
 
+  /** For when something in the vault or the settings changed. */
   async refresh(): Promise<void> {
+    this.beside = null;
+    await this.draw();
+  }
+
+  private async draw(): Promise<void> {
     const host = this.host();
     const newest = host.store.ready ? this.redraw.start(this.parent) : null;
     if (!newest) return;
@@ -94,6 +111,10 @@ export class KibakoCardsView extends BasesView {
       skipped += read.length - notes.length;
       groups.push({ heading: group.hasKey() ? String(group.key) : null, notes });
     }
+    const own = this.ownType(this.parent);
+    if (own) this.beside ??= host.store.notesBeside(own);
+    const beside = (own && this.beside) || [];
+    const list = await listOf(host.store, beside, SHOWN, this.allNotes);
     if (!newest()) return;
     this.root.render(
       <Root host={host} path="">
@@ -101,10 +122,22 @@ export class KibakoCardsView extends BasesView {
           host={host}
           groups={groups}
           skipped={skipped}
-          own={this.ownType(this.parent)}
+          own={own}
           look={this.readLook()}
           onLook={(look) => this.saveLook(look)}
-        />
+        >
+          {beside.length > 0 ? (
+            <NoteList
+              host={host}
+              title="Notes"
+              list={list}
+              showAll={() => {
+                this.allNotes = true;
+                void this.draw();
+              }}
+            />
+          ) : null}
+        </Collection>
       </Root>,
     );
   }

@@ -2,12 +2,13 @@ import { buttonClass, EmptyState, PageHeader, RelativeTime } from "@core/views";
 import { cn } from "cn";
 import type { TFile, ViewStateResult, WorkspaceLeaf } from "obsidian";
 import { type ReactNode, useEffect, useRef } from "react";
-import { categoryOf, isCategory } from "./categories.ts";
+import { isCategory, placeOfNote } from "./categories.ts";
 import { ROW, Section } from "./home.tsx";
-import { byFolder, type Folder, topFolder } from "./other-notes.ts";
+import { Icon } from "./icon.tsx";
+import { byFolder, topFolder } from "./other-notes.ts";
 import { ReactView } from "./react-view.tsx";
 import type { Store } from "./store.ts";
-import { categoryHref, fileHref, type Host, OTHER_HREF } from "./ui.tsx";
+import { categoryHref, collectionHref, fileHref, type Host, OTHER_HREF } from "./ui.tsx";
 
 export const OTHER_VIEW = "kibako-other";
 /** Of each folder, until the person asks for the rest: a daily-notes folder can hold years. */
@@ -18,10 +19,38 @@ const SHOWN_OF_CATEGORY = 50;
 interface Row {
   file: TFile;
   line: string;
+  archived: boolean;
 }
 
 export const rowsOf = (store: Store, files: readonly TFile[]): Promise<Row[]> =>
-  Promise.all(files.map(async (file) => ({ file, line: await store.lineOf(file) })));
+  Promise.all(
+    files.map(async (file) => ({
+      file,
+      line: await store.lineOf(file),
+      archived: store.isArchived(file),
+    })),
+  );
+
+/** What a list of notes shows, and how many there are to show. */
+export interface Listed {
+  rows: Row[];
+  /** Without the archived ones. */
+  count: number;
+  archived: number;
+}
+
+/** The first `shown` of these notes, or all of them: only then with those the person has put away, at the end. */
+export async function listOf(
+  store: Store,
+  files: readonly TFile[],
+  shown: number,
+  all: boolean,
+): Promise<Listed> {
+  const here = files.filter((f) => !store.isArchived(f));
+  const away = files.filter((f) => store.isArchived(f));
+  const rows = await rowsOf(store, all ? [...here, ...away] : here.slice(0, shown));
+  return { rows, count: here.length, archived: away.length };
+}
 
 /** The notes that are in no collection, by folder: those in no category, or of one folder or one category. */
 export class OtherView extends ReactView {
@@ -71,12 +100,14 @@ export class OtherView extends ReactView {
 
   protected async draw(host: Host): Promise<ReactNode> {
     const { folder: only } = this;
-    const { categories, others } = host.store.listing();
+    const { categories, others } = host.store.listing(true);
     const inFolder = others.filter((f) => only === "" || topFolder(f.path) === only);
     // A tab left open on a folder that has since become a category's shows the category's notes.
-    const name =
-      this.category ||
-      (only && inFolder.length === 0 ? categoryOf(`${only}/`, host.store.typesByName()) : null);
+    const place = only && inFolder.length === 0 ? placeOfNote(`${only}/`, host.store.typesByName()) : null;
+    /** The same, for a folder that a type has now. */
+    const type =
+      place && "type" in place && host.store.notesBeside(place.type).length > 0 ? place.type : null;
+    const name = this.category || (place && "category" in place ? place.category : null);
     const category = name ? (categories.find((c) => isCategory(c.name, name)) ?? { name, notes: [] }) : null;
     const files = category?.notes ?? inFolder;
     const grouped = byFolder(files);
@@ -92,11 +123,11 @@ export class OtherView extends ReactView {
     const folders = await Promise.all(
       grouped.map(async (folder) => ({
         folder,
-        rows: await rowsOf(
+        list: await listOf(
           host.store,
-          this.opened.has(folder.path)
-            ? folder.files
-            : folder.files.slice(0, category ? SHOWN_OF_CATEGORY : SHOWN),
+          folder.files,
+          category ? SHOWN_OF_CATEGORY : SHOWN,
+          this.opened.has(folder.path),
         ),
       })),
     );
@@ -119,28 +150,36 @@ export class OtherView extends ReactView {
             category || only
               ? undefined
               : host.store.days().length > 0
-                ? "Everything in this vault that isn’t in a collection, a category’s folder or the journal."
-                : "Everything in this vault that isn’t in a collection or a category’s folder."
+                ? "Everything in this vault that isn’t in a collection, the folder of a collection or category, or the journal."
+                : "Everything in this vault that isn’t in a collection or the folder of a collection or category."
           }
         />
-        {files.length === 0 ? (
+        {type ? (
+          <EmptyState title={`These notes are with ${type.name} now`} illustration="connect">
+            Open{" "}
+            <a href={collectionHref(type)} className="link">
+              {type.name}
+            </a>{" "}
+            to see them, under Notes.
+          </EmptyState>
+        ) : files.length === 0 ? (
           <EmptyState
             title={category ? "No notes here now" : only ? "Nothing in this folder now" : "No other notes"}
             illustration="caught-up"
           >
             {category
-              ? `Keep a note without a type in the folder that holds the ${category.name} collections, and it is listed here.`
+              ? `Keep a note without a type in the folder that holds the ${category.name} collections, and it is listed here. In a collection’s own folder, it is listed on that collection’s page.`
               : "Notes you write without a type show up here, by folder."}
           </EmptyState>
         ) : (
           <div className="flex flex-col gap-10">
-            {folders.map(({ folder, rows }) => (
-              <FolderRows
+            {folders.map(({ folder, list }) => (
+              <NoteList
                 key={folder.path}
                 host={host}
-                folder={folder}
-                rows={rows}
-                heading={headingOf(folder.path)}
+                title={headingOf(folder.path) ?? folder.path}
+                bare={headingOf(folder.path) === null}
+                list={list}
                 showAll={() => {
                   this.opened.add(folder.path);
                   void this.refresh();
@@ -163,17 +202,18 @@ export class OtherView extends ReactView {
   }
 }
 
-function FolderRows({
+/** The first of these notes under a heading, and a button for the rest. */
+export function NoteList({
   host,
-  folder,
-  rows,
-  heading,
+  title,
+  bare,
+  list: { rows, count, archived },
   showAll,
 }: {
   host: Host;
-  folder: Folder<TFile>;
-  rows: Row[];
-  heading: string | null;
+  title: string;
+  bare?: boolean;
+  list: Listed;
   showAll: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -186,10 +226,10 @@ function FolderRows({
   }, [rows.length]);
   return (
     <div ref={box}>
-      <Section title={heading ?? folder.path} bare={heading === null}>
+      <Section title={title} bare={bare}>
         <NoteRows host={host} rows={rows} />
       </Section>
-      {rows.length < folder.files.length ? (
+      {rows.length < count + archived ? (
         <button
           type="button"
           className="link mt-3 text-sm"
@@ -198,7 +238,9 @@ function FolderRows({
             showAll();
           }}
         >
-          Show all {folder.files.length}
+          {rows.length === count
+            ? `Show archived (${archived})`
+            : `Show all ${count}${archived > 0 ? ` and ${archived} archived` : ""}`}
         </button>
       ) : null}
     </div>
@@ -207,12 +249,18 @@ function FolderRows({
 
 /** Ordinary notes with their first line, and "Turn into…" under the pointer. */
 export function NoteRows({ host, rows }: { host: Host; rows: Row[] }) {
-  return rows.map(({ file, line }) => (
+  return rows.map(({ file, line, archived }) => (
     <li key={file.path} className="relative border-rule border-b">
       <a href={fileHref(file)} className={cn(ROW, "py-2.5")}>
         <span className="min-w-0 flex-1">
           <span className="block truncate font-semibold">{file.basename}</span>
           {line ? <span className="block truncate text-muted-foreground text-sm">{line}</span> : null}
+          {archived ? (
+            <span className="mt-0.5 flex items-center gap-1.5 text-muted-foreground text-xs">
+              <Icon name="archive" className="[&>svg]:size-3.5" />
+              Archived
+            </span>
+          ) : null}
         </span>
         <RelativeTime
           value={new Date(file.stat.mtime)}

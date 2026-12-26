@@ -1,6 +1,6 @@
 import { EmptyState, PageHeader } from "@core/views";
 import { cn } from "cn";
-import type { ViewStateResult, WorkspaceLeaf } from "obsidian";
+import type { TFile, ViewStateResult, WorkspaceLeaf } from "obsidian";
 import type { ReactNode } from "react";
 import { arranged } from "./arrangement.ts";
 import { isCategory } from "./categories.ts";
@@ -55,13 +55,17 @@ export class CategoryView extends ReactView {
 
   protected async draw(host: Host): Promise<ReactNode> {
     const { store } = host;
-    const { categories } = arranged(store.listing(), host.sidebar);
+    // Archived notes only count toward the way to all of them.
+    const { categories } = arranged(store.listing(true), host.sidebar);
     const found = categories.find((c) => isCategory(c.name, this.category));
     const collections = found?.collections ?? [];
-    const notes = [...(found?.notes ?? [])].sort((a, b) => b.stat.mtime - a.stat.mtime);
+    const all = found?.notes ?? [];
+    const here = (list: readonly TFile[]) => list.filter((f) => !store.isArchived(f));
+    const notes = here(all).sort((a, b) => b.stat.mtime - a.stat.mtime);
+    // Its own notes have a list here, the latest change on top. Those beside a collection are on its page.
+    const elsewhere = here(collections.flatMap((c) => c.notes));
     const [{ highlights, recent }, rows] = await Promise.all([
-      // Its notes have a list of their own here, the latest change on top.
-      lately(store, collections, []),
+      lately(store, collections, elsewhere),
       rowsOf(store, notes.slice(0, SHOWN)),
     ]);
     return (
@@ -91,14 +95,16 @@ export class CategoryView extends ReactView {
               ))}
             </Section>
             <ComingUp host={host} highlights={highlights} />
-            {found.notes.length > 0 ? (
+            {all.length > 0 ? (
               <div className="min-w-0 lg:col-start-1">
                 <Section title="Notes" href={notesHref(found.name)}>
                   <NoteRows host={host} rows={rows} />
                 </Section>
-                {found.notes.length > rows.length ? (
+                {all.length > rows.length ? (
                   <a href={notesHref(found.name)} className="link mt-3 inline-block text-sm">
-                    All {found.notes.length} notes
+                    {notes.length > rows.length
+                      ? `All ${notes.length} notes${all.length > notes.length ? ` and ${all.length - notes.length} archived` : ""}`
+                      : "Show archived"}
                   </a>
                 ) : null}
               </div>

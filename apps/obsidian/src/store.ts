@@ -30,7 +30,7 @@ import {
 } from "@core/vault";
 import type { ViewRecord } from "@core/views";
 import { type App, moment, TFile } from "obsidian";
-import { byCategory, type Category, categoryOf } from "./categories.ts";
+import { byCategory, type Category, placeOfNote, type WithNotes } from "./categories.ts";
 import { commonHeadings, DAY_FORMAT, type DailyNotes, dayName, sameHeading } from "./daily-notes.ts";
 import { isLeftOut } from "./other-notes.ts";
 
@@ -69,9 +69,9 @@ export interface Day {
 /** Everything Kibako lists: each note is in one of these, once. */
 export interface Listing {
   /** The collections in no category. */
-  alone: TypeCollection[];
+  alone: WithNotes<TypeCollection, TFile>[];
   categories: Category<TypeCollection, TFile>[];
-  /** The notes in no collection and in no category's folder, without the days of the journal. */
+  /** The notes in no collection and in no folder of a collection or a category, without the days of the journal. */
   others: TFile[];
 }
 
@@ -199,9 +199,9 @@ export class Store {
       .filter((f) => !isLeftOut(f.path, out) && !this.types.has(this.typeIdOf(f) ?? ""));
   }
 
-  /** The ordinary notes that are not a day of the journal. */
-  otherNotes(): TFile[] {
-    return this.ordinaryNotes().filter((f) => this.dateOf(f) === null);
+  /** The ordinary notes that are not a day of the journal; those the person has put away only when asked for. */
+  otherNotes(archived = false): TFile[] {
+    return this.ordinaryNotes().filter((f) => this.dateOf(f) === null && (archived || !this.isArchived(f)));
   }
 
   /** The daily notes, newest first. */
@@ -288,14 +288,24 @@ export class Store {
     return found && found.position.start.line + 1;
   }
 
-  listing(): Listing {
-    return byCategory(this.collections(), this.otherNotes());
+  /** `archived`: with the ordinary notes the person has put away, for the pages that can show them. */
+  listing(archived = false): Listing {
+    return byCategory(this.collections(), this.otherNotes(archived));
   }
 
   /** Where this ordinary note is listed, said beside notes from other lists. */
   listNameOf(file: TFile): string {
     if (this.dateOf(file) !== null) return "Journal";
-    return categoryOf(file.path, this.typesByName()) ?? "Other notes";
+    const place = placeOfNote(file.path, this.typesByName());
+    if (!place) return "Other notes";
+    return "type" in place ? place.type.name : place.category;
+  }
+
+  /** The ordinary notes kept in this type's folder, archived ones too, what changed last first. */
+  notesBeside(type: VaultType): TFile[] {
+    const { alone, categories } = this.listing(true);
+    const own = [...alone, ...categories.flatMap((c) => c.collections)].find((c) => c.type.id === type.id);
+    return [...(own?.notes ?? [])].sort((a, b) => b.stat.mtime - a.stat.mtime);
   }
 
   isOrdinary(file: TFile): boolean {

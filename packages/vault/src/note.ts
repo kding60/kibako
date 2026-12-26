@@ -536,9 +536,11 @@ export function setProperty(type: VaultType, text: string, key: string, value: u
   return writeProperty(text, key, value);
 }
 
-/** Put a note of any type away, or take it out again. Only that line changes. */
+/** Put a note away, of any type or of none, or take it out again. Only that line changes. */
 export function setArchived(text: string, archived: boolean): EditResult {
-  const now = readProperties(splitNote(text).yaml)?.[ARCHIVED_PROPERTY];
+  const { yaml } = splitNote(text);
+  if (yaml === null) return { ok: true, text: withProperties(text, `${ARCHIVED_PROPERTY}: ${archived}`) };
+  const now = readProperties(yaml)?.[ARCHIVED_PROPERTY];
   if (typeof now !== "boolean" && now !== undefined && now !== null)
     return { ok: false, message: `This note’s “archived” property says something else. Rename it first.` };
   return writeProperty(text, ARCHIVED_PROPERTY, archived);
@@ -563,6 +565,13 @@ function writeProperty(text: string, key: string, value: boolean | number | null
     : { ok: false, message: `Change “${key}” in the note itself: it is written in an unusual way.` };
 }
 
+/** The text of a note that has no properties yet, with this line as its first. */
+function withProperties(text: string, line: string): string {
+  const eol = /\r?\n/.exec(text)?.[0] ?? "\n";
+  const start = text.startsWith("\uFEFF") ? 1 : 0;
+  return `${text.slice(0, start)}---${eol}${line}${eol}---${eol}${text.slice(start)}`;
+}
+
 /**
  * Make an ordinary note one of a type by naming it in the properties. Nothing else in the file changes, and
  * a note whose properties would not read the same afterwards is refused.
@@ -576,11 +585,7 @@ export function setNoteType(text: string, typeId: string): EditResult {
   const eol = /\r?\n/.exec(text)?.[0] ?? "\n";
   let next: EditResult;
   if (yaml === null) {
-    const start = text.startsWith("\uFEFF") ? 1 : 0;
-    next = {
-      ok: true,
-      text: `${text.slice(0, start)}---${eol}${line}${eol}---${eol}${text.slice(start)}`,
-    };
+    next = { ok: true, text: withProperties(text, line) };
   } else {
     const at = lines.findIndex((l, i) => i > 0 && i < bodyStart - 1 && l.startsWith(`${TYPE_PROPERTY}:`));
     next = replaceLine(text, Math.max(at, 0), (old) => (at < 0 ? `${old}${eol}${line}` : line));

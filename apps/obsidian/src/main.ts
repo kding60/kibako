@@ -20,7 +20,7 @@ import {
 import { type Arrangement, UNARRANGED } from "./arrangement.ts";
 import { baseFileText } from "./base-file.ts";
 import { CARDS_VIEW, cardsOptions, KibakoCardsView } from "./cards-view.tsx";
-import { placeOf } from "./categories.ts";
+import { placeOf, placeOfNote } from "./categories.ts";
 import { CATEGORY_VIEW, CategoryView } from "./category-view.tsx";
 import { inFolder } from "./daily-notes.ts";
 import { HOME_VIEW, HomeView } from "./home-view.tsx";
@@ -115,7 +115,7 @@ export default class KibakoPlugin extends Plugin {
     this.registerEvent(
       this.app.workspace.on("file-menu", (menu, file) => {
         if (!(file instanceof TFile)) return;
-        if (this.isKibakoNote(file.path)) {
+        if (this.canArchive(file)) {
           const archived = this.store.isArchived(file);
           menu.addItem((item) =>
             item
@@ -248,10 +248,8 @@ export default class KibakoPlugin extends Plugin {
     if (type) return `type:${type.id}`;
     if (!this.store.ordinaryNotes().includes(file)) return null;
     if (this.store.dateOf(file) !== null) return "journal";
-    const { categories, others } = this.store.listing();
-    const category = categories.find((c) => c.notes.includes(file));
-    if (category) return `notes:${category.name}`;
-    if (!others.includes(file)) return null;
+    const place = placeOfNote(file.path, this.store.typesByName());
+    if (place) return "type" in place ? `type:${place.type.id}` : `notes:${place.category}`;
     const folder = topFolder(file.path);
     return folder === null ? `note:${file.path}` : `folder:${folder}`;
   }
@@ -464,7 +462,7 @@ export default class KibakoPlugin extends Plugin {
         folderKey(daily.folder) !== "" &&
         inFolder(`${folder}/`, daily.folder) &&
         this.store.days().some((day) => inFolder(day.file.path, folder));
-      const loose = this.store.listing().others.some((file) => topFolder(file.path) === folder);
+      const loose = this.store.listing(true).others.some((file) => topFolder(file.path) === folder);
       if (!place && !journal && !loose) return;
       event.stopPropagation();
       const pane = Keymap.isModEvent(event);
@@ -606,7 +604,7 @@ export default class KibakoPlugin extends Plugin {
       name: "Archive or unarchive this note",
       checkCallback: (checking) => {
         const file = this.activeNote()?.file;
-        if (!file || !this.isKibakoNote(file.path)) return false;
+        if (!file || !this.canArchive(file)) return false;
         if (!checking) void this.archive(file, !this.store.isArchived(file));
         return true;
       },
@@ -654,13 +652,24 @@ export default class KibakoPlugin extends Plugin {
     return editors;
   }
 
+  /** Not a day of the journal or a note in a hidden folder, which have no list to leave. */
+  private canArchive(file: TFile): boolean {
+    if (this.isKibakoNote(file.path)) return true;
+    const listed = this.store.types.size > 0 && this.store.ordinaryNotes().includes(file);
+    return listed && this.store.dateOf(file) === null;
+  }
+
   private async archive(file: TFile, archived: boolean): Promise<void> {
     await this.saveEditorsOf(file);
     const result = await this.store.setArchived(file.path, archived);
-    const list = this.store.typeAt(file.path)?.name;
+    const list = this.store.typeAt(file.path)?.name ?? this.store.listNameOf(file);
     if (!result.ok) new Notice(result.message);
     else if (archived)
-      new Notice(`Archived “${file.basename}”. To see it in ${list}, choose “Show archived” there.`);
+      new Notice(
+        this.isKibakoNote(file.path)
+          ? `Archived “${file.basename}”. To see it in ${list}, choose “Show archived” there.`
+          : `Archived “${file.basename}”. To see it, use the button at the end of the notes in ${list}.`,
+      );
     else new Notice(`“${file.basename}” is back in ${list}.`);
   }
 

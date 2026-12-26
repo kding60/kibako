@@ -1,5 +1,6 @@
 // Draws one collection or one note with the plugin's own components. Bundled for a browser by preview.ts.
 import {
+  firstLine,
   headingWords,
   imageFinder,
   noteTypeOf,
@@ -10,12 +11,14 @@ import {
   type VaultType,
 } from "@core/vault";
 import { type Look, readLook } from "@core/vault/view";
+import type { TFile } from "obsidian";
 import { type ReactNode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { UNARRANGED } from "../../src/arrangement.ts";
-import { byCategory } from "../../src/categories.ts";
+import { byCategory, placeOfNote } from "../../src/categories.ts";
 import { commonHeadings, dayName, type Entry, entriesOf } from "../../src/daily-notes.ts";
 import { Journal } from "../../src/journal.tsx";
+import { NoteList } from "../../src/other-view.tsx";
 import { Sidebar } from "../../src/sidebar-view.tsx";
 import type { Day, LoadedNote } from "../../src/store.ts";
 import { Collection, type Host, NotePage, noteHref, Root } from "../../src/ui.tsx";
@@ -59,12 +62,28 @@ async function drawJournal(host: Host, vault: Vault, chosen: string | null): Pro
   );
 }
 
+const fileOf = (path: string) => ({
+  path,
+  basename: path.replace(/^.*\/|\.md$/g, ""),
+  stat: { mtime: Date.now() - 86_400_000 },
+});
+
+/** The made-up notes without a type in this one's folder. */
+function besides(vault: Vault, types: VaultType[], own: VaultType) {
+  return vault.texts.flatMap(([path, text]) => {
+    if (path.startsWith("_") || noteTypeOf(text) !== null || dayName(path, "journal")) return [];
+    const place = placeOfNote(path, types);
+    if (!place || !("type" in place) || place.type !== own) return [];
+    return [{ file: fileOf(path) as TFile, line: firstLine(text), archived: false }];
+  });
+}
+
 /** The sidebar over the made-up vault; what is moved or closed stays so until the page goes. */
 function SidebarPreview({ host, vault, types }: { host: Host; vault: Vault; types: VaultType[] }) {
   const [sidebar, arrangeSidebar] = useState(UNARRANGED);
   const files = vault.texts
     .filter(([path]) => !path.startsWith("_"))
-    .map(([path, text]) => ({ path, basename: path.replace(/^.*\/|\.md$/g, ""), id: noteTypeOf(text) }));
+    .map(([path, text]) => ({ ...fileOf(path), id: noteTypeOf(text) }));
   const collections = [...types]
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((type) => ({ type, files: files.filter((f) => f.id === type.id), archived: [] }));
@@ -92,8 +111,14 @@ function SidebarPreview({ host, vault, types }: { host: Host; vault: Vault; type
 }
 
 /** A collection with what was chosen under Display; "display" opens that menu. */
-function CollectionPreview(props: { host: Host; own: VaultType; notes: LoadedNote[]; words: string[] }) {
-  const { host, own, notes, words } = props;
+function CollectionPreview(props: {
+  host: Host;
+  own: VaultType;
+  notes: LoadedNote[];
+  beside: ReturnType<typeof besides>;
+  words: string[];
+}) {
+  const { host, own, notes, beside, words } = props;
   const said = (...some: string[]) => some.find((word) => words.includes(word));
   const [look, onLook] = useState<Look>(() =>
     readLook(
@@ -117,7 +142,16 @@ function CollectionPreview(props: { host: Host; own: VaultType; notes: LoadedNot
       own={own}
       look={look}
       onLook={onLook}
-    />
+    >
+      {beside.length > 0 ? (
+        <NoteList
+          host={host}
+          title="Notes"
+          list={{ rows: beside, count: beside.length, archived: 0 }}
+          showAll={() => {}}
+        />
+      ) : null}
+    </Collection>
   );
 }
 
@@ -166,6 +200,7 @@ window.draw = async (vault, what) => {
           host={host}
           own={own}
           notes={notes.filter((n) => n.type === own)}
+          beside={besides(vault, types, own)}
           words={chosen?.split("+") ?? []}
         />
       ) : note ? (
