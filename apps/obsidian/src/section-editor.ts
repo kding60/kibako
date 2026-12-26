@@ -7,7 +7,7 @@ import {
   completionStatus,
 } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { EditorSelection, EditorState, Prec, type Range } from "@codemirror/state";
+import { EditorSelection, EditorState, type Line, Prec, type Range } from "@codemirror/state";
 import {
   type Command,
   Decoration,
@@ -248,12 +248,112 @@ const backspace: Command = (view) => {
   const { from, empty } = state.selection.main;
   const line = state.doc.lineAt(from);
   const mark = MARK.exec(line.text);
+  if (codeIn(state, from, from).lines.length > 0) return false;
   if (!empty || !mark || from !== line.from + mark[0].length || line.number === 1) return false;
   view.dispatch({
     changes: { from: line.from - 1, to: from },
     selection: { anchor: line.from - 1 },
     userEvent: "delete.backward",
   });
+  return true;
+};
+
+const FENCE = /^(?:[\s>]|[-*+]\s|\d+[.)]\s)*(?:`{3,}|~{3,})/;
+
+/** The lines of code among those from one place to another, without their fences, and whether what follows is code. */
+function codeIn(state: EditorState, from: number, to: number): { lines: Line[]; next: boolean } {
+  const { doc } = state;
+  const first = doc.lineAt(from).number;
+  const last = doc.lineAt(to);
+  const fenced = fenceTracker();
+  const lines: Line[] = [];
+  for (let n = 1; n <= last.number; n++) {
+    const line = doc.line(n);
+    const code = fenced(line.text) && !FENCE.test(line.text);
+    // A line that is chosen up to its very start is not part of it.
+    if (code && n >= first && (n === first || to > line.from)) lines.push(line);
+  }
+  return { lines, next: fenced(`${indentOf(last.text)}.`) };
+}
+
+const indentOf = (text: string): string => /^[ \t]*/.exec(text)?.[0] ?? "";
+
+/** One step in, the way the code around it has it. */
+function stepOf(state: EditorState, at: number): string {
+  const own = state.doc.lineAt(at);
+  const indents = [indentOf(own.text)];
+  for (const way of [-1, 1])
+    for (let n = own.number + way; n >= 1 && n <= state.doc.lines; n += way) {
+      const { text } = state.doc.line(n);
+      if (FENCE.test(text)) break;
+      indents.push(indentOf(text));
+    }
+  if (indents.some((indent) => indent.startsWith("\t"))) return "\t";
+  return indents.some((indent) => indent.length === 2) ? "  " : "    ";
+}
+
+/** Tab in code: one step in at the caret, or for every line that is chosen. Elsewhere it moves on. */
+const stepIn: Command = (view) => {
+  const { state } = view;
+  const { from, to, empty } = state.selection.main;
+  const { lines } = codeIn(state, from, to);
+  const [first] = lines;
+  if (!first) return false;
+  const step = stepOf(state, first.from);
+  if (empty) {
+    const insert = step === "\t" ? step : " ".repeat(step.length - ((from - first.from) % step.length));
+    view.dispatch(state.replaceSelection(insert), { scrollIntoView: true, userEvent: "input" });
+  } else {
+    const changes = state.changes(
+      lines.flatMap((line) => (line.text.trim() === "" ? [] : [{ from: line.from, insert: step }])),
+    );
+    view.dispatch({ changes, selection: state.selection.map(changes, 1), userEvent: "input.indent" });
+  }
+  return true;
+};
+
+const stepOut: Command = (view) => {
+  const { state } = view;
+  const { from, to } = state.selection.main;
+  const { lines } = codeIn(state, from, to);
+  const [first] = lines;
+  if (!first) return false;
+  const step = stepOf(state, first.from);
+  const changes = lines.flatMap((line) => {
+    const out = line.text.startsWith("\t")
+      ? 1
+      : Math.min(/^ */.exec(line.text)?.[0].length ?? 0, step.length);
+    return out > 0 ? [{ from: line.from, to: line.from + out }] : [];
+  });
+  view.dispatch({ changes, userEvent: "delete.dedent" });
+  return true;
+};
+
+/** The next line of code starts as far in as this one. */
+const enterCode: Command = (view) => {
+  const { state } = view;
+  const { from, to } = state.selection.main;
+  if (!codeIn(state, from, from).next) return false;
+  const line = state.doc.lineAt(from);
+  const insert = `\n${indentOf(line.text).slice(0, from - line.from)}`;
+  view.dispatch({
+    changes: { from, to, insert },
+    selection: { anchor: from + insert.length },
+    scrollIntoView: true,
+    userEvent: "input",
+  });
+  return true;
+};
+
+/** In the empty start of a line of code, back to the step before. */
+const backspaceCode: Command = (view) => {
+  const { state } = view;
+  const { from, empty } = state.selection.main;
+  const [line] = codeIn(state, from, from).lines;
+  if (!line || !empty || !/^ +$/.test(line.text.slice(0, from - line.from))) return false;
+  const { length } = stepOf(state, from).replace("\t", "    ");
+  const back = (from - line.from) % length || length;
+  view.dispatch({ changes: { from: from - back, to: from }, userEvent: "delete.backward" });
   return true;
 };
 
@@ -356,6 +456,13 @@ export function sectionEditor(options: SectionEditorOptions): EditorView {
           keymap.of([{ key: "Escape", run: (v) => completionStatus(v.state) !== "active" && leave(v) }]),
         ),
         autocompletion({ override: [complete], icons: false, activateOnTyping: true }),
+        Prec.high(
+          keymap.of([
+            { key: "Tab", run: stepIn, shift: stepOut },
+            { key: "Enter", run: enterCode, shift: enterCode },
+            { key: "Backspace", run: backspaceCode },
+          ]),
+        ),
         ...(item === undefined ? [] : [Prec.high(keymap.of([{ key: "Backspace", run: backspace }]))]),
         keymap.of([
           { key: "Enter", run: enter(item, () => view.contentDOM.blur()) },

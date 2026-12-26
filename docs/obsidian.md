@@ -116,7 +116,7 @@ servings: 2
 
 Kibako notes open as pages, and you write in the page itself. Each change goes into the lines of the file it belongs to, and nothing else in the file moves.
 
-- **Words and lists:** press a line and type. The section stays where it is and looks the same; the marks for bold, links and headings show only around the caret. **Enter** starts the next item, with its number, box or today's date; on an empty item it ends the list. **@** and **[[** offer notes to link, and a picture can be pasted. It is saved while you pause and when you press **Esc** or anywhere else.
+- **Words and lists:** press a line and type. The section stays where it is and looks the same; the marks for bold, links and headings show only around the caret. **Enter** starts the next item, with its number, box or today's date; on an empty item it ends the list. In a block of code **Tab** and **Shift+Tab** move the line, or all lines you chose, in and out, and **Enter** keeps the indent. **@** and **[[** offer notes to link, and a picture can be pasted. It is saved while you pause and when you press **Esc** or anywhere else.
 - **The title** is the name of the file: change it and links follow. What a file's name can't have, such as a colon, is kept in a `title` property.
 - **Values** such as a city, a number, tags or a status: press the value. Stars rate, a box ticks. Beside a web address is a pencil. On a picture at the top are **Change** and **Remove**.
 - **Add detail**, under the title, has the values and sections the note has nothing for yet, and a heading of your own.

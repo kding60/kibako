@@ -104,3 +104,57 @@ it("is done with Escape, and says so once", () => {
   press("Escape");
   expect(left).toHaveBeenCalledOnce();
 });
+
+describe("in code", () => {
+  const code = (words: string) => `\`\`\`python\n${words}\n\`\`\``;
+  it.each([
+    ["Tab", "a|", "a   |"],
+    ["Tab", "|a", "    |a"],
+    ["Tab", "if a:\n  b\n|c", "if a:\n  b\n  |c"],
+    ["Tab", "if a:\n\tb\n|c", "if a:\n\tb\n\t|c"],
+    ["Shift-Tab", "    a|", "a|"],
+    ["Shift-Tab", "\ta|", "a|"],
+    ["Shift-Tab", "a|", "a|"],
+    ["Enter", "    - a|", "    - a\n    |"],
+    ["Shift-Enter", "\ta|b", "\ta\n\t|b"],
+    ["Enter", "- |", "- \n|"],
+    ["Backspace", "        |a", "    |a"],
+    ["Backspace", "- |a", "-|a"],
+  ])("%s on %j", (key, words, after) => {
+    // In a list too, where these keys do something else.
+    for (const item of [undefined, "- "]) {
+      const { press, now, left, view } = writing(code(words), item);
+      press(key.replace("Shift-", ""), { shiftKey: key.startsWith("Shift") });
+      expect(now()).toBe(code(after));
+      expect(left).not.toHaveBeenCalled();
+      view.destroy();
+    }
+  });
+
+  it("moves every chosen line, and back", () => {
+    const words = code("a\n\n  b\nc");
+    const { press, view } = writing(`|${words}`);
+    view.dispatch({ selection: { anchor: 0, head: words.indexOf("c", 12) } });
+    press("Tab");
+    expect(view.state.doc.toString()).toBe(code("  a\n\n    b\nc"));
+    press("Tab", { shiftKey: true });
+    expect(view.state.doc.toString()).toBe(words);
+  });
+
+  it("starts on the line after its fence, and is over after the last", () => {
+    const { press, now } = writing("- a\n```|\nb\n```", "- ");
+    press("Enter");
+    expect(now()).toBe("- a\n```\n|\nb\n```");
+    const after = writing("```\nb\n```|", "- ");
+    after.press("Enter");
+    expect(after.now()).toBe("```\nb\n```\n- |");
+  });
+
+  it("is where Tab means something: elsewhere it goes on to what comes next", () => {
+    const { view, now } = writing("one|\n```\nb\n```");
+    const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    view.contentDOM.dispatchEvent(tab);
+    expect(tab.defaultPrevented).toBe(false);
+    expect(now()).toBe("one|\n```\nb\n```");
+  });
+});
