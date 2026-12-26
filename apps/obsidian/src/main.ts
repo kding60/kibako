@@ -250,6 +250,7 @@ export default class KibakoPlugin extends Plugin {
         setting?.openTabById(this.manifest.id);
       },
       findNote: () => this.command("switcher:open", "Turn on Quick switcher"),
+      findKeys: this.keysOf("switcher:open"),
       newNote: () => this.pickAndCreate(),
       newNoteOf: (type) => void this.newNote(type),
       browse: this.browse,
@@ -803,6 +804,14 @@ export default class KibakoPlugin extends Plugin {
 
   private async openJournal(pane: PaneType | boolean): Promise<void> {
     await this.app.workspace.getLeaf(pane).setViewState({ type: JOURNAL_VIEW, active: true });
+  }
+
+  /** The person's own hotkey for a command, or Obsidian's. Its API doesn't have this, so it may go. */
+  private keysOf(id: string): string {
+    const { hotkeyManager } = this.app as unknown as {
+      hotkeyManager?: { printHotkeyForCommand?: (id: string) => string };
+    };
+    return hotkeyManager?.printHotkeyForCommand?.(id) ?? "";
   }
 
   /** One of Obsidian's own commands. `turnOn`: what to do when its core plugin is off. */

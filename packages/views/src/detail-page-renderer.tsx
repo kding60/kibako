@@ -51,7 +51,16 @@ const LONG = { words: 1000, titles: 4 };
  */
 export function pageColumns(config: DetailSpec, data: ViewRecord["data"], open?: string) {
   const keep = (list: readonly DetailBlock[] | undefined) =>
-    (list ?? []).filter((b) => blockHasContent(b, data) || ("field" in b && b.field === open));
+    (list ?? [])
+      .filter((b) => blockHasContent(b, data) || ("field" in b && b.field === open))
+      .reduce<DetailBlock[]>((kept, b) => {
+        // What stood between two tables of facts has nothing to show: they are one table, with one edge.
+        const last = kept.at(-1);
+        if (b.type === "key_value" && !b.title && last?.type === "key_value")
+          kept[kept.length - 1] = { ...last, fields: [...last.fields, ...b.fields] };
+        else kept.push(b);
+        return kept;
+      }, []);
   const main = keep(config.main);
   if (open === NEW_PLACE) main.push({ type: "markdown", field: NEW_PLACE });
   const sidebar = keep(config.sidebar);

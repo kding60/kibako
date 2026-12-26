@@ -1,4 +1,3 @@
-import { buttonClass } from "@core/views";
 import { cn } from "cn";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { IconMark, Mark, ROW, Section } from "./home.tsx";
@@ -34,7 +33,7 @@ function Below({
       {total > count ? (
         <button
           type="button"
-          className={cn(buttonClass.outline, "mt-4")}
+          className="link mt-3 text-sm"
           onClick={() => {
             next.current = count;
             showAll();

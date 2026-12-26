@@ -198,9 +198,22 @@ export function SectionedCardsView({
                   )}
                 >
                   {heading ? (
-                    <Under className="flex items-baseline gap-2 border-foreground/25 border-b pb-1.5 font-semibold text-sm">
+                    <Under
+                      className={cn(
+                        "flex items-baseline pb-1.5",
+                        // With no heading above it, it is one like the others over lines and cards.
+                        above
+                          ? "gap-2 border-foreground/25 border-b font-semibold text-sm"
+                          : "t-section gap-2.5",
+                      )}
+                    >
                       <span className="inline-block first-letter:uppercase">{humanize(heading)}</span>
-                      <span className="tabular font-normal text-muted-foreground text-xs">
+                      <span
+                        className={cn(
+                          "tabular font-normal font-sans text-muted-foreground",
+                          above ? "text-xs" : "text-sm",
+                        )}
+                      >
                         {under.length}
                       </span>
                     </Under>

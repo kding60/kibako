@@ -60,7 +60,7 @@ describe("CollectionView", () => {
     expect(screen.getByRole("heading", { name: "A" })).toBeInTheDocument();
   });
 
-  it("puts the order in the page's header when there is nothing else to choose", () => {
+  it("puts the order in the page's header, whatever else there is to choose", () => {
     const slot = document.body.appendChild(document.createElement("span"));
     const kind = [{ field: "data.kind", label: "Kind" }];
     const only = { ...config, browse: { filters: kind, sorts: config.browse?.sorts ?? [] } };
@@ -68,13 +68,30 @@ describe("CollectionView", () => {
     const { rerender } = render(<View config={only} inHeader={inHeader} />);
     fireEvent.change(within(slot).getByLabelText("Sort by"), { target: { value: "" } });
     expect(listed()).toEqual(["Atoi", "Trie", "Two Sum"]);
-    // With one to filter by they stand together above the notes.
+    const order = within(slot).getByLabelText("Sort by");
+    order.focus();
+    // With one to filter by, that stands above the notes and the order stays where it was.
     rerender(
       <View config={only} inHeader={inHeader} records={[...records, record("Heap", { kind: "tree" })]} />,
     );
-    expect(slot).toBeEmptyDOMElement();
+    expect(screen.getAllByLabelText("Sort by")).toEqual([order]);
+    expect(order).toHaveFocus();
     expect(screen.getByLabelText("Sort by")).toHaveValue("");
+    expect(within(slot).queryByLabelText("Kind")).toBeNull();
+    expect(screen.getByLabelText("Kind")).toBeInTheDocument();
     slot.remove();
+  });
+
+  it("leaves no empty line above the notes when the only tab is not worth showing", () => {
+    const tabs = [{ field: "data.level", label: "Level", tabs: true as const }];
+    const one = { ...config, browse: { filters: tabs, sorts: config.browse?.sorts ?? [] } };
+    const of = (level: string, title: string) => record(title, { level });
+    const { container, rerender } = render(
+      <View config={one} inHeader={() => null} records={[of("easy", "A"), of("easy", "B")]} />,
+    );
+    expect(container.querySelector(".mb-6")).toBeNull();
+    rerender(<View config={one} inHeader={() => null} records={[of("easy", "A"), of("hard", "B")]} />);
+    expect(container.querySelector(".mb-6")).toHaveTextContent("Easy 1");
   });
 
   it("narrows, says how many are left, picks from those, and keeps the choice", () => {

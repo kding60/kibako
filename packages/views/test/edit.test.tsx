@@ -95,6 +95,24 @@ describe("setting a field on its page", () => {
     expect(screen.getByRole("combobox", { name: "Kind" })).not.toHaveTextContent("None");
   });
 
+  it("says a choice among the facts as its menu does, in one table when nothing stands between them", () => {
+    const facts = (...names: string[]) => ({
+      type: "key_value" as const,
+      fields: names.map((name) => ({ field: `data.${name}` as const, label: `The ${name}` })),
+    });
+    const spec: DetailSpec = {
+      ...config,
+      main: [facts("status"), { type: "tag_list", title: "With", field: "data.with" }, facts("where")],
+    };
+    const table = (label: string) => screen.getByText(label).closest("dl");
+    const { unmount } = render(<Page spec={spec} />);
+    expect(table("The status")).toBe(table("The where"));
+    expect(screen.getByText("want to go", { selector: "dd span" })).toHaveClass("first-letter:uppercase");
+    unmount();
+    render(<Page spec={spec} first={{ ...FULL, with: ["Sam"] }} />);
+    expect(table("The status")).not.toBe(table("The where"));
+  });
+
   it("sets a rating in one press", async () => {
     render(<Page />);
     fireEvent.keyDown(screen.getByRole("slider", { name: "Rating" }), { key: "5" });

@@ -57,7 +57,7 @@ export function Journal({
   return (
     <div ref={box} className="mx-auto max-w-[56rem] px-4 pt-7 pb-16 sm:px-8 sm:pt-10">
       <PageHeader title="Journal">
-        <button type="button" onClick={host.openToday} className={buttonClass.primary}>
+        <button type="button" onClick={host.openToday} className={buttonClass.outline}>
           Write today’s note
         </button>
       </PageHeader>
@@ -181,6 +181,7 @@ function DayRow({
       </div>
       <button
         type="button"
+        data-on-hover=""
         aria-label={`Edit ${name}`}
         onClick={(event) =>
           host.write(

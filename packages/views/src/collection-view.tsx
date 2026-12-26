@@ -45,7 +45,7 @@ export interface CollectionViewProps extends CollectionProps<CollectionSpec> {
   part?: boolean;
   /** How the person wants to see it. The same object until that changes, as the cards drawn with it are kept. */
   look?: Look;
-  /** Puts the order in the page's header, when there is nothing else to choose. */
+  /** Puts the order in the page's header. */
   inHeader?: (order: ReactNode) => ReactNode;
 }
 

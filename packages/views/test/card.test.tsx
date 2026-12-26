@@ -74,6 +74,8 @@ describe("CardRenderer", () => {
     render(<Card data={record} config={card} actions={{ ...actions, patchField }} />);
     const bookmark = screen.getByRole("button", { name: "Bookmark" });
     expect(bookmark).toHaveAttribute("aria-pressed", "true");
+    // Out of sight until pointed at, while it is not set (views.css).
+    expect(bookmark).toHaveAttribute("data-on-hover");
     fireEvent.click(bookmark);
     await waitFor(() => expect(patchField).toHaveBeenCalledWith(record, "data.bookmarked", false));
   });

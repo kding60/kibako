@@ -37,7 +37,7 @@ sections:
 card:
   subtitle: [author, site]
   excerpt: In short
-  show: [category, tags]
+  show: [tags]
 
 page:
   badges: [tags]
