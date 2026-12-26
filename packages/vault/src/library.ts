@@ -1,7 +1,7 @@
 // The vault as an assistant's server sees it: only typed notes, read and searched by type, and written
 // through the same checks as everything else. Storage comes in through `VaultFiles` (a folder, a GitHub
 // repository). Notes without a type are never listed, returned or changed.
-import { judge } from "./access.ts";
+import { judge, loadsMore } from "./access.ts";
 import { imageFinder } from "./images.ts";
 import { noteTypeOf, parseNote, type VaultNote } from "./note.ts";
 import {
@@ -72,15 +72,21 @@ const fileTitle = (path: string) => baseName(path).replace(/\.md$/, "");
 const MAX_PINNED = 50;
 const MAX_PINNED_DETAILS = 300;
 
+export interface LibraryOptions {
+  now?: () => Date;
+  /** What loads something from the web is not added without the person seeing it first. */
+  askAboutWeb?: boolean;
+}
+
 export class VaultLibrary {
   private files: VaultFiles;
-  private options: { now?: () => Date };
+  private options: LibraryOptions;
   /** What was read last, by path: a server is asked again and again about notes that rarely change. */
   private kept = new Map<string, Entry>();
   private readTypes = new Map<string, { text: string; type: VaultType }>();
   private images = { of: [] as readonly string[], find: imageFinder([]) };
 
-  constructor(files: VaultFiles, options: { now?: () => Date } = {}) {
+  constructor(files: VaultFiles, options: LibraryOptions = {}) {
     this.files = files;
     this.options = options;
   }
@@ -234,6 +240,10 @@ export class VaultLibrary {
     const text = input.text.endsWith("\n") ? input.text : `${input.text}\n`;
     const verdict = judge(type, null, text);
     if (verdict.kind === "refuse") return no(verdict.message);
+    if (this.options.askAboutWeb && loadsMore(type, null, text))
+      return no(
+        "Not saved. Leave out what loads from the web, such as a picture, and add it with change_note afterwards: the user approves that.",
+      );
     const note = parse(type, path, text);
     const wrong = errorsIn(note);
     if (wrong.length > 0) return no(`Not saved. Fix this and try again:\n${wrong.join("\n")}`);
@@ -275,8 +285,12 @@ export class VaultLibrary {
     const next = now.slice(0, at) + words + now.slice(at + old.length);
     if (next === now) return no("Nothing would change.");
     if (next.length > MAX_NOTE) return no("The note would be too long.");
-    const verdict = judge(type, now, next);
-    if (verdict.kind === "refuse") return no(verdict.message);
+    const judged = judge(type, now, next);
+    if (judged.kind === "refuse") return no(judged.message);
+    const verdict =
+      judged.kind === "apply" && this.options.askAboutWeb && loadsMore(type, now, next)
+        ? { kind: "suggest" as const, because: "it loads something from the web" }
+        : judged;
     const known = new Set(entry.note.problems.map((p) => p.message));
     const wrong = errorsIn(parse(type, input.path, next), known);
     if (wrong.length > 0) return no(`Not saved. Fix this and try again:\n${wrong.join("\n")}`);

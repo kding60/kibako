@@ -88,6 +88,8 @@ page:
   stats: [price, pe, growth, margin, yearly_return, growth_needed]
   side: [market_cap, sales, free_cash_flow, cash, debt, dividend_yield, flags, buy_below, next_results, trend, support, resistance, as_of, source, To check]
   side_top: true
+  ask:
+    - { label: Explain this simply, say: "Explain in plain words what this company does and what its price assumes. Don't tell me whether to buy it." }
 
 collection:
   style: table

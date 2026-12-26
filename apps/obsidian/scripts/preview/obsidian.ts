@@ -14,7 +14,37 @@ export class Component {
 export class ItemView {}
 export class TFile {}
 export class Notice {}
-export class Menu {}
+/** Each choice as a button, so that a test can press it. */
+export class Menu {
+  private items: { title: string; checked: boolean; pick: () => void }[] = [];
+  addItem(fill: (item: object) => void): this {
+    const made = { title: "", checked: false, pick: () => {} };
+    const item = {
+      setTitle: (title: string) => Object.assign(made, { title }) && item,
+      setIcon: () => item,
+      setChecked: (checked: boolean) => Object.assign(made, { checked }) && item,
+      onClick: (pick: () => void) => Object.assign(made, { pick }) && item,
+    };
+    fill(item);
+    this.items.push(made);
+    return this;
+  }
+  showAtPosition(_at: object, within: Document = document): void {
+    const menu = within.createElement("div");
+    for (const { title, checked, pick } of this.items) {
+      const button = within.createElement("button");
+      button.setAttribute("role", "menuitemradio");
+      button.setAttribute("aria-checked", String(checked));
+      button.textContent = title;
+      button.onclick = () => {
+        menu.remove();
+        pick();
+      };
+      menu.append(button);
+    }
+    within.body.append(menu);
+  }
+}
 export const addIcon = () => {};
 /** Obsidian's icons are Lucide's, by the same names. */
 export function setIcon(el: HTMLElement, name: string): void {

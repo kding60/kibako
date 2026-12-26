@@ -20,6 +20,11 @@ import type { App, TFile, WorkspaceLeaf } from "obsidian";
 import { type ReactNode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { pinToggled, UNARRANGED } from "../../src/arrangement.ts";
+import { Ask } from "../../src/ask/ask.tsx";
+import { Asking } from "../../src/ask/asking.ts";
+import type { Listener } from "../../src/ask/claude.ts";
+import type { OpenNow } from "../../src/ask/open-now.ts";
+import { named } from "../../src/ask/places.ts";
 import { byCategory, placeOfNote } from "../../src/categories.ts";
 import { CategoryView } from "../../src/category-view.tsx";
 import { commonHeadings, dayName, type Entry, entriesOf } from "../../src/daily-notes.ts";
@@ -237,6 +242,112 @@ async function drawPage(view: HomeView | CategoryView | OtherView, host: Host): 
 /** Notes of a few kinds, as the person would have pinned them. */
 const PINS = ["study/patterns/Backtracking.md", "cooking/Beef Pho.md", "Things to borrow.md"];
 
+const MODELS = [
+  { id: "default", name: "Default", about: "Opus 5.6 · For complex work and everyday tasks" },
+  { id: "opus", name: "Opus 5.6", about: "For complex work and everyday tasks" },
+  { id: "sonnet", name: "Sonnet 5.6", about: "Most efficient for simpler tasks" },
+  { id: "haiku", name: "Haiku 5.5", about: "Fastest for quick answers" },
+];
+
+const PLACES = named(
+  [
+    ["folder", "study/problems", "8 notes", "folder"],
+    ["note", "study/problems/Koko Eating Bananas.md", "Problems", "code"],
+    ["folder", "cooking", "6 notes", "folder"],
+    ["note", "cooking/Beef Pho.md", "Recipes", "chef-hat"],
+    ["note", "journal/2026-12-23.md", "journal", "file-text"],
+    ["note", "study/problems/Longest Substring Without Repeating Characters.md", "Problems", "code"],
+  ].map(([kind, path = "", about = "", icon = ""], at) => ({
+    kind: kind as "note" | "folder",
+    path,
+    about,
+    icon,
+    also: [],
+    archived: false,
+    changed: -at,
+  })),
+);
+
+/** Kibako AI: "ask" before a question, "ask:left" with a note left out, "ask:busy" while it reads, "ask:chat" with one answered and one change waiting, "ask:failed", and "ask:/", "ask:/model ", "ask:@" or anything else that begins so and is written in the box. */
+async function drawAsk(host: Host, vault: Vault, types: VaultType[], words: string): Promise<ReactNode> {
+  const title = words === "left" ? "Longest Substring Without Repeating Characters" : "Two Sum";
+  const path = `study/problems/${title}.md`;
+  const own = types.find((t) => t.id === noteTypeOf(new Map(vault.texts).get(path) ?? ""));
+  if (!own) throw new Error(`${path} is not in the made-up vault`);
+  const open: OpenNow = { kind: "note", path, title, type: own };
+  let to: Listener = { line: () => {}, gone: () => {} };
+  const asking = new Asking({
+    openNow: () => open,
+    inWords: async () => ({ words: "", about: open.title }),
+    places: () => PLACES,
+    placeInWords: async ({ name }) => ({ words: "", about: name }),
+    waits: async () => true,
+    model: () => "sonnet",
+    models: () => MODELS,
+    keepModels: () => {},
+    keepModel: () => {},
+    refused: () => {},
+    connect: async (listener) => {
+      to = listener;
+      return { send: () => {}, run: () => {}, stop: () => {}, use: () => {}, close: () => {} };
+    },
+  });
+  const say = (text: string) =>
+    to.line({ type: "assistant", message: { content: [{ type: "text", text }] } });
+  const call = (name: string, input: object, text: string) => {
+    const id = `${name} ${JSON.stringify(input)}`;
+    const use = { type: "tool_use", id, name: `mcp__kibako__${name}`, input };
+    to.line({ type: "assistant", message: { content: [use] } });
+    to.line({
+      type: "user",
+      message: { content: [{ type: "tool_result", tool_use_id: id, content: text }] },
+    });
+  };
+  let suggestions: WaitingSuggestion[] = [];
+  // "ask:@cooking/ @Beef Pho …": chosen already.
+  for (const place of PLACES) if (words.includes(`@${place.name}`)) asking.pick(place);
+  if (words === "left") asking.share(open, false);
+  else if (words === "failed") {
+    await asking.ask("Quiz me on this problem.");
+    to.line({ type: "result", is_error: true, result: "Not logged in · Please run /login" });
+  } else if (words === "busy") {
+    await asking.ask("What does it have in common with Koko Eating Bananas?");
+    const input = { path: "study/problems/Koko Eating Bananas.md" };
+    const use = { type: "tool_use", id: "1", name: "mcp__kibako__read_note", input };
+    to.line({ type: "assistant", message: { content: [use] } });
+  } else if (words === "chat") {
+    await asking.ask("Which of these should I practise next?");
+    call("search_notes", { query: "review" }, "");
+    call("read_note", { path: "study/problems/Koko Eating Bananas.md" }, "");
+    call("read_note", { path: "study/problems/LRU Cache.md" }, "");
+    say(
+      "**[[Koko Eating Bananas]]**: you know it less well, and its pattern comes back in two others.\n\n1. Say what you search *over*\n2. Write `can_finish(speed)`\n   - what makes it true?\n\n| Problem | Known |\n|---|---|\n| [[Two Sum]] | 5 |\n| [[LRU Cache]] | 2 |\n\n```py\ndef can_finish(speed):\n    return sum(-(-p // speed) for p in piles) <= h\n```",
+    );
+    to.line({ type: "result", is_error: false });
+    await asking.ask("Log that I did it today, and make it 4 stars.");
+    call("change_note", { path }, `Saved ${path}.`);
+    call(
+      "change_note",
+      { path, new_text: "4" },
+      "Not changed yet: it changes what is already there, so it waits for the user in _suggestions/ask.md. ",
+    );
+    say("Logged today’s attempt. The rating waits for you below.");
+    to.line({ type: "result", is_error: false });
+    suggestions = [
+      {
+        file: "_suggestions/ask.md",
+        note: path,
+        from: "Claude",
+        made: new Date(Date.now() + 1000).toISOString(),
+        why: "You asked for 4 stars.",
+        change: { before: "familiarity: 5", after: "familiarity: 4" },
+      },
+    ];
+  }
+  const store = { ...host.store, suggestions, typeAt: () => own };
+  return <Ask host={{ ...host, store } as unknown as Host} asking={asking} open={open} />;
+}
+
 /** The sidebar over the made-up vault; what is moved or closed stays so until the page goes. */
 function SidebarPreview({ host, words }: { host: Host; words: string[] }) {
   const [sidebar, arrangeSidebar] = useState(() =>
@@ -426,7 +537,11 @@ window.draw = async (vault, what) => {
   const [page, chosen = null] = what.split(":");
   const own = types.find((t) => t.id === page);
   const note = notes.find((n) => n.record.id === what);
-  if (!own && !note && !["journal", "sidebar", "inbox", "home", "category", "other"].includes(page ?? ""))
+  if (
+    !own &&
+    !note &&
+    !["journal", "sidebar", "inbox", "home", "category", "other", "ask"].includes(page ?? "")
+  )
     throw new Error(`"${what}" is not a type, nor the path of a note that has one`);
 
   const nothing = () => {};
@@ -462,6 +577,30 @@ window.draw = async (vault, what) => {
   const root = createRoot(document.getElementById("pane") as HTMLElement);
   if (page === "sidebar")
     return root.render(<SidebarPreview host={overAll()} words={chosen?.split("+") ?? []} />);
+  if (page === "ask") {
+    const drawn = await drawAsk(host, vault, types, chosen ?? "");
+    if (/^[/@]/.test(chosen ?? ""))
+      setTimeout(() => {
+        const box = document.querySelector("textarea") as HTMLTextAreaElement;
+        // Past React, which else thinks that it wrote this itself.
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(box, chosen);
+        box.setSelectionRange(box.value.length, box.value.length);
+        box.dispatchEvent(new Event("input", { bubbles: true }));
+        box.focus();
+      }, 50);
+    return root.render(
+      // Obsidian's own surface, which the panel stands on.
+      <div
+        className="workspace-leaf-content"
+        data-type="kibako-ask"
+        style={{ background: "var(--kibako-rail-surface)" }}
+      >
+        <Root host={host} path="">
+          {drawn}
+        </Root>
+      </div>,
+    );
+  }
   if (page === "home" || page === "category" || page === "other") {
     const all = overAll();
     const leaf = null as unknown as WorkspaceLeaf;

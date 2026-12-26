@@ -45,6 +45,7 @@ export {
   type FieldDef,
   parseTypeFile,
   type SectionDef,
+  type Starter,
   TYPES_FOLDER,
   type TypeResult,
   typeIdAt,

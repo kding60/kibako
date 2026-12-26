@@ -30,7 +30,7 @@ const answer = <T>(outcome: Outcome<T>, word: (value: T) => string): TextResult 
 const savedText = (saved: Saved) =>
   saved.status === "saved"
     ? `Saved ${saved.path}.`
-    : `Not changed yet: ${saved.because}, so it waits for the user. Tell them to approve or reject it in Obsidian (command "Review suggestions").`;
+    : `Not changed yet: ${saved.because}, so it waits for the user in ${saved.path}. Tell them to approve or reject it in Obsidian (command "Review suggestions").`;
 
 const path = z
   .string()

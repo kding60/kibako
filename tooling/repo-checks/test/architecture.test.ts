@@ -2,9 +2,9 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { importsOf, packageOf, ROOT, read, relativeImportsOf, walk } from "../src/files.ts";
+import { code, importsOf, packageOf, ROOT, read, relativeImportsOf, walk } from "../src/files.ts";
 
-type Rule = { dir: string; allow: (pkg: string, spec: string) => boolean; why: string };
+type Rule = { dir: string; allow: (pkg: string, spec: string) => boolean; except?: string; why: string };
 
 const node = (pkg: string) => pkg.startsWith("node:");
 
@@ -25,6 +25,8 @@ const rules: Record<string, Rule> = {
     allow: (pkg) =>
       ["@core/vault", "@core/views", "obsidian", "react", "react-dom", "cn"].includes(pkg) ||
       pkg.startsWith("@codemirror/"),
+    // Kibako AI is the exception, checked below.
+    except: "apps/obsidian/src/ask/claude.ts",
     why: "the plugin runs on phones too: no node modules, and files only through Obsidian",
   },
   "@app/vault-server": {
@@ -38,10 +40,45 @@ describe.each(Object.entries(rules))("%s imports", (_name, rule) => {
   it(rule.why, () => {
     const violations = walk(rule.dir).flatMap((file) =>
       importsOf(file)
-        .filter((spec) => !rule.allow(packageOf(spec), spec))
+        .filter(
+          (spec) => !rule.allow(packageOf(spec), spec) && !(file === rule.except && node(packageOf(spec))),
+        )
         .map((spec) => `${file} → ${spec}`),
     );
     expect(violations).toEqual([]);
+  });
+});
+
+describe("programs on the person's computer", () => {
+  const RUNNER = "apps/obsidian/src/ask/claude.ts";
+  const named = (f: string) => /["']node:|\brequire\(|\bprocess\./.test(code(f));
+
+  it("only Kibako AI's runner asks for Node", () => {
+    expect(walk("apps/obsidian/src").filter(named)).toEqual([RUNNER]);
+  });
+
+  it("it does so when a chat starts: a phone loads the plugin too, and has no Node", () => {
+    // Types are gone from what is built.
+    const text = code(RUNNER);
+    expect(text).not.toMatch(/^import (?!type\b)[^;]*["']node:/m);
+    expect(text).not.toMatch(/^(?:const|let|var)\b.*\brequire\(/m);
+    expect(read("apps/obsidian/src/main.ts")).toContain("if (Platform.isDesktopApp) this.addAsk(host);");
+  });
+
+  it("the assistant there gets Kibako's own tools and no others", () => {
+    const text = code(RUNNER);
+    for (const said of [
+      '"--restricted"',
+      '["--tools", ""]',
+      '"--strict-mcp-config"',
+      '["--allowedTools", "mcp__kibako"]',
+      // Without its own, Claude Code adds the last commits and the git user's name to it.
+      '["--system-prompt", instructions]',
+      // Or it reads any file that a note names with an @.
+      'CLAUDE_CODE_DISABLE_ATTACHMENTS: "1"',
+    ])
+      expect(text).toContain(said);
+    expect(text).not.toMatch(/dangerously|bypassPermissions/i);
   });
 });
 

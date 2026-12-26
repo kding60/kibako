@@ -1,0 +1,464 @@
+// One chat in Kibako AI: what was asked, what came back so far, and the program that answers. Knows nothing
+// of Obsidian or of how the program is started.
+import { type Abilities, abilitiesOf, type Connection, type Line, type Listener } from "./claude.ts";
+
+/** What the assistant did. */
+export type Did =
+  | { kind: "searched"; words: string }
+  | { kind: "read"; note: string }
+  | { kind: "saved"; note: string; isNew: boolean }
+  /** Waits for the person in `file`. `decided` once it doesn't: "elsewhere" when that was not in this chat. */
+  | { kind: "suggested"; note: string; file: string; deletes: boolean; decided?: Decided };
+export type Decided = "approved" | "rejected" | "elsewhere";
+export type Suggested = Extract<Did, { kind: "suggested" }>;
+
+/** `summed`: what was said before is now a summary to the assistant. */
+export type Part = { kind: "said"; text: string } | { kind: "summed" } | Did;
+
+/** What it is busy with, while nothing of it can be shown yet. */
+export type Doing =
+  | { kind: "searched"; words: string }
+  | { kind: "read"; note: string }
+  | { kind: "writing" }
+  | { kind: "summing" };
+
+export interface Turn {
+  id: number;
+  asked: string;
+  /** What went along with it, in a few words; "" for nothing. */
+  about: string;
+  parts: Part[];
+  doing?: Doing;
+  state: "answering" | "done" | "stopped" | { failed: string };
+}
+
+/** What goes to the assistant with a question. */
+export interface Question {
+  about: string;
+  /** The words that are really sent, or the command of Claude Code that is run. */
+  sent: string | { name: string; more: string };
+}
+
+/** A question can't be sent, for a reason that is for the person as it is. */
+export class CantAsk extends Error {}
+
+/** What a chat tells its owner that is not part of an answer. */
+export interface News {
+  /** Whether a model that was asked for answers from now on. If not, the one before goes on. */
+  changed?: (model: string, isDone: boolean) => void;
+  can?: (abilities: Abilities) => void;
+}
+
+const isIn = (part: Part, file: string): part is Suggested =>
+  part.kind === "suggested" && !part.decided && part.file === file;
+
+/**
+ * The turn that a suggestion waits in; undefined when it did not come from this chat. One made again while it
+ * waits is the same file, and belongs to the last turn that made it.
+ */
+export const turnOf = (turns: readonly Turn[], file: string): Turn | undefined =>
+  turns.findLast((turn) => turn.parts.some((part) => isIn(part, file)));
+
+type Block = { type?: string; text?: string; id?: string; name?: string; input?: Record<string, unknown> } & {
+  tool_use_id?: string;
+  content?: unknown;
+};
+
+const TOOL = "mcp__kibako__";
+const textIn = (content: unknown): string =>
+  typeof content === "string"
+    ? content
+    : Array.isArray(content)
+      ? content.map((c: Block) => c.text ?? "").join("\n")
+      : "";
+
+/** What a finished tool call comes to for the person; null for one that did nothing they would miss. */
+function didOf(tool: string, input: Record<string, unknown>, result: string, failed: boolean): Did | null {
+  if (failed) return null;
+  const path = typeof input.path === "string" ? input.path : "";
+  switch (tool) {
+    case "read_note":
+      return path === "" ? null : { kind: "read", note: path };
+    case "search_notes":
+      return typeof input.query === "string" && input.query.trim() !== ""
+        ? { kind: "searched", words: input.query.trim() }
+        : null;
+    case "create_note":
+    case "change_note":
+    case "delete_note": {
+      const saved = /^Saved (.+\.md)\.$/m.exec(result)?.[1];
+      if (saved) return { kind: "saved", note: saved, isNew: tool === "create_note" };
+      const file = /^Not changed yet: .* waits for the user in (.+?\.md)\. /m.exec(result)?.[1];
+      return file ? { kind: "suggested", note: path, file, deletes: tool === "delete_note" } : null;
+    }
+    default:
+      return null;
+  }
+}
+
+function doingOf(tool: string, input: Record<string, unknown>): Doing | undefined {
+  if (tool === "read_note" || tool === "search_notes") {
+    const did = didOf(tool, input, "", false);
+    return did?.kind === "read" || did?.kind === "searched" ? did : undefined;
+  }
+  return /^(?:create|change|delete)_note$/.test(tool) ? { kind: "writing" } : undefined;
+}
+
+/** What went wrong, as the person can act on it. */
+export function reasonFor(said: string): string {
+  if (/\/login|not logged in|authentication|invalid api key|oauth/i.test(said))
+    return "Claude Code isn’t signed in. Run `claude` in a terminal, sign in, then ask again.";
+  if (/unknown option/i.test(said))
+    return "This version of Claude Code is too old for Kibako AI. Run `claude update` in a terminal, then ask again.";
+  return said.trim() || "Claude Code stopped without saying why. Ask again to start it anew.";
+}
+
+export class Chat {
+  private turns: readonly Turn[] = [];
+  private listeners = new Set<() => void>();
+  private connection: Connection | null = null;
+  private opening: Promise<Connection> | null = null;
+  private fresh = true;
+  private summedUp = false;
+  private dropped = false;
+  /** It could not be started, or ended by itself: not to be tried again with every key that is pressed. */
+  private unwell = false;
+  /** Asked for and not answered yet. */
+  private changing: string[] = [];
+  /** Lines that were read. Some come again after a chat was summed up. */
+  private seen = new Set<unknown>();
+  /** Whether the last turn was a question that was sent, and not a command. */
+  private isSent = false;
+  /** The last turn has not gone to the program yet. */
+  private isWaiting = false;
+  /** Of the connection that is wanted now: one that was closed has nothing more to say. */
+  private run = 0;
+  /** Tool calls that have not come back. */
+  private calls = new Map<string, { tool: string; input: Record<string, unknown> }>();
+  /** Text of this message came in pieces, so the whole of it that follows is known. */
+  private inPieces = false;
+  private stopping = false;
+  private nextId = 0;
+  private telling: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(
+    private open: (to: Listener) => Promise<Connection>,
+    private news: News = {},
+  ) {}
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+  /** The same array until something changed. */
+  shown = (): readonly Turn[] => this.turns;
+
+  get answering(): boolean {
+    return this.turns.at(-1)?.state === "answering";
+  }
+
+  /** The assistant knows nothing that was said before: the program that did is gone, or was never asked. */
+  get isFresh(): boolean {
+    return this.fresh;
+  }
+
+  /** It knows only a summary of what it was told before, until the next question. */
+  get isSummedUp(): boolean {
+    return this.summedUp;
+  }
+
+  /**
+   * It may never have read the last question, nor what went along with it: Claude Code drops one that is stopped
+   * before the model has it, and doesn't say so.
+   */
+  get isDropped(): boolean {
+    return this.dropped;
+  }
+
+  get isStarted(): boolean {
+    return this.connection !== null;
+  }
+
+  /** Starts the program before there is a question. What goes wrong is said when there is one. */
+  async warm(): Promise<void> {
+    if (this.unwell) return;
+    await this.connected().catch(() => {
+      this.unwell = true;
+    });
+  }
+
+  private connected(): Promise<Connection> {
+    if (this.connection) return Promise.resolve(this.connection);
+    if (this.opening) return this.opening;
+    const run = this.run;
+    const opening = this.open({
+      line: (line) => {
+        if (run === this.run) this.read(line);
+      },
+      gone: (why) => {
+        if (run !== this.run) return;
+        this.drop();
+        if (this.answering) this.finish(this.stopping ? "stopped" : { failed: reasonFor(why) });
+        else this.unwell = true;
+      },
+    }).then(
+      (opened) => {
+        // Stopped or started over while it was being found.
+        if (run !== this.run) opened.close();
+        else {
+          this.connection = opened;
+          this.opening = null;
+        }
+        return opened;
+      },
+      (error) => {
+        if (run === this.run) this.opening = null;
+        throw error;
+      },
+    );
+    this.opening = opening;
+    return opening;
+  }
+
+  /** From here on, what the program that was wanted until now says is not heard. */
+  private drop(): void {
+    this.run += 1;
+    this.connection = null;
+    this.opening = null;
+    this.fresh = true;
+    this.summedUp = false;
+    this.dropped = false;
+    this.changing = [];
+    this.seen.clear();
+  }
+
+  /**
+   * `prepare` reads what goes along, and gives null when `isOn` says that the question was stopped or left while
+   * it did.
+   */
+  async ask(asked: string, prepare: (isOn: () => boolean) => Promise<Question | null>): Promise<void> {
+    if (this.answering) return;
+    const run = this.run;
+    this.stopping = false;
+    this.inPieces = false;
+    this.calls.clear();
+    this.unwell = false;
+    this.isSent = false;
+    this.isWaiting = true;
+    const turn: Turn = {
+      id: this.nextId++,
+      asked,
+      about: "",
+      parts: [],
+      state: "answering",
+    };
+    const isOn = () => run === this.run && this.answering && this.turns.at(-1)?.id === turn.id;
+    this.turns = [...this.turns, turn];
+    this.tell();
+    try {
+      const question = await prepare(isOn);
+      if (!question || !isOn()) return;
+      const { about, sent } = question;
+      this.change((it) => ({ ...it, about }));
+      this.tell();
+      const connection = await this.connected();
+      if (!isOn()) return;
+      this.isWaiting = false;
+      this.isSent = typeof sent === "string";
+      if (typeof sent === "string") {
+        this.fresh = false;
+        this.summedUp = false;
+        this.dropped = false;
+        connection.send(sent);
+      } else connection.run(sent.name, sent.more);
+    } catch (error) {
+      if (!isOn()) return;
+      const why = error instanceof Error ? error.message : String(error);
+      this.finish({ failed: error instanceof CantAsk ? why : reasonFor(why) });
+    }
+  }
+
+  /** Takes away the last question when nothing at all came of it, to ask it again. */
+  takeBack(): string | null {
+    const last = this.turns.at(-1);
+    if (!last || typeof last.state !== "object") return null;
+    if (last.parts.length === 0) this.turns = this.turns.slice(0, -1);
+    return last.asked;
+  }
+
+  stop(): void {
+    if (!this.answering) return;
+    this.stopping = true;
+    if (this.connection) {
+      if (this.isWaiting) this.finish("stopped");
+      else this.connection.stop();
+    } else {
+      // It is still being started: that one is closed as soon as it is there.
+      this.drop();
+      this.finish("stopped");
+    }
+  }
+
+  use(model: string): void {
+    if (!this.connection) return;
+    this.changing.push(model);
+    this.connection.use(model);
+  }
+
+  /** Ends the program and forgets everything. */
+  clear(): void {
+    this.close();
+    this.unwell = false;
+    this.turns = [];
+    this.tell();
+  }
+
+  close(): void {
+    const { connection } = this;
+    this.drop();
+    // Or it would go on saving, unseen, until it has finished.
+    if (this.answering && !this.isWaiting) connection?.stop();
+    connection?.close();
+    if (this.answering) this.finish("stopped");
+  }
+
+  /** What was suggested here and is not known to be decided. */
+  get undecided(): Suggested[] {
+    const all = this.turns.flatMap((t) => t.parts).filter((p) => p.kind === "suggested" && !p.decided);
+    return [...new Map((all as Suggested[]).map((p) => [p.file, p])).values()];
+  }
+
+  decided(file: string, decided: Decided): void {
+    this.turns = this.turns.map((turn) =>
+      turn.parts.some((p) => isIn(p, file))
+        ? { ...turn, parts: turn.parts.map((p) => (isIn(p, file) ? { ...p, decided } : p)) }
+        : turn,
+    );
+    this.tell();
+  }
+
+  private read(line: Line): void {
+    if (line.type === "control_response") {
+      const { subtype, request_id, response } = (line.response ?? {}) as Line & { request_id?: string };
+      if (request_id?.startsWith("model-")) {
+        const model = this.changing.shift();
+        if (model !== undefined) this.news.changed?.(model, subtype === "success");
+      }
+      if (subtype === "success" && request_id?.startsWith("start-")) this.news.can?.(abilitiesOf(response));
+      return;
+    }
+    if (line.uuid !== undefined && (line.type === "assistant" || line.type === "user")) {
+      if (this.seen.has(line.uuid)) return;
+      this.seen.add(line.uuid);
+    }
+    // Also by itself, when a chat has become too long.
+    if (line.type === "system" && line.subtype === "compact_boundary") {
+      this.summedUp = true;
+      if (this.answering) this.add({ kind: "summed" });
+    }
+    if (!this.answering || line.parent_tool_use_id) return;
+    if (line.type === "system" && line.subtype === "init") {
+      const servers = (line.mcp_servers ?? []) as { name?: string; status?: string }[];
+      if (servers.some((s) => s.name === "kibako" && s.status === "failed")) {
+        this.finish({
+          failed:
+            "Kibako’s note tools did not start. They need Node 20 or later; install Kibako in this vault again.",
+        });
+        this.close();
+      }
+    } else if (line.type === "system" && line.subtype === "status") {
+      const isSumming = line.status === "compacting";
+      this.change((turn) =>
+        isSumming || turn.doing?.kind === "summing"
+          ? { ...turn, doing: isSumming ? { kind: "summing" } : undefined }
+          : turn,
+      );
+      this.tellSoon();
+    } else if (line.type === "stream_event") this.piece(line.event as Line);
+    else if (line.type === "assistant") this.whole((line.message as { content?: Block[] })?.content ?? []);
+    else if (line.type === "user") this.results((line.message as { content?: unknown })?.content);
+    else if (line.type === "result") {
+      const said = [line.result, ...((line.errors as string[] | undefined) ?? [])].filter(Boolean).join("\n");
+      if (!this.stopping && line.is_error) {
+        // The reason was also said as if it were an answer.
+        const isReason = (p: Part) => p.kind === "said" && p.text === said;
+        this.change((turn) => ({ ...turn, parts: turn.parts.filter((p) => !isReason(p)) }));
+        this.finish({ failed: reasonFor(said) });
+      } else this.finish(this.stopping ? "stopped" : "done");
+    }
+  }
+
+  private piece(event: Line): void {
+    if (event.type === "content_block_start") {
+      if ((event.content_block as Block)?.type !== "text") return;
+      this.inPieces = true;
+      this.add({ kind: "said", text: "" });
+    } else if (event.type === "content_block_delta") {
+      const { type, text = "" } = (event.delta ?? {}) as Block;
+      if (type === "text_delta") this.more(text);
+    }
+  }
+
+  private whole(blocks: Block[]): void {
+    for (const block of blocks) {
+      if (block.type === "tool_use" && block.id && block.name?.startsWith(TOOL)) {
+        const call = { tool: block.name.slice(TOOL.length), input: block.input ?? {} };
+        this.calls.set(block.id, call);
+        this.change((turn) => ({ ...turn, doing: doingOf(call.tool, call.input) }));
+        this.tellSoon();
+      }
+      if (block.type !== "text") continue;
+      if (this.inPieces) this.inPieces = false;
+      else this.add({ kind: "said", text: block.text ?? "" });
+    }
+  }
+
+  private results(content: unknown): void {
+    if (!Array.isArray(content)) return;
+    this.change((turn) => ({ ...turn, doing: undefined }));
+    for (const block of content as (Block & { is_error?: boolean })[]) {
+      const call = block.tool_use_id ? this.calls.get(block.tool_use_id) : undefined;
+      if (!call) continue;
+      const did = didOf(call.tool, call.input, textIn(block.content), block.is_error === true);
+      if (did) this.add(did);
+    }
+  }
+
+  private change(next: (turn: Turn) => Turn): void {
+    const last = this.turns.at(-1);
+    if (last) this.turns = [...this.turns.slice(0, -1), next(last)];
+  }
+
+  private add(part: Part): void {
+    this.change((turn) => ({ ...turn, parts: [...turn.parts, part] }));
+    this.tellSoon();
+  }
+
+  private more(text: string): void {
+    this.change((turn) => {
+      const last = turn.parts.at(-1);
+      return last?.kind === "said"
+        ? { ...turn, parts: [...turn.parts.slice(0, -1), { ...last, text: last.text + text }] }
+        : turn;
+    });
+    this.tellSoon();
+  }
+
+  private finish(state: Turn["state"]): void {
+    if (state === "stopped" && this.isSent && this.connection)
+      this.dropped = this.turns.at(-1)?.parts.length === 0;
+    this.change((turn) => ({ ...turn, state, doing: undefined }));
+    this.tell();
+  }
+
+  /** Words come in many times a second; they are drawn a few times a second. */
+  private tellSoon(): void {
+    this.telling ??= setTimeout(() => this.tell(), 60);
+  }
+
+  private tell(): void {
+    if (this.telling) clearTimeout(this.telling);
+    this.telling = null;
+    for (const listener of this.listeners) listener();
+  }
+}

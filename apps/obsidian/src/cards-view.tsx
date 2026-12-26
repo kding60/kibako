@@ -58,6 +58,8 @@ export class KibakoCardsView extends BasesView {
   private allNotes = false;
   /** The ordinary notes in the type's folder. Kept while the vault is as it was: a search draws on every key. */
   private beside: TFile[] | null = null;
+  /** The notes Obsidian's own filter and search leave here. Null until they are drawn. */
+  notes: readonly LoadedNote[] | null = null;
 
   /** The person wants Obsidian's bar, for as long as this is open. */
   private askedForBar = false;
@@ -79,6 +81,10 @@ export class KibakoCardsView extends BasesView {
     this.onGone(this);
     this.redraw.stop();
     this.root.unmount();
+  }
+
+  isIn(el: HTMLElement): boolean {
+    return el.contains(this.parent);
   }
 
   onDataUpdated(): void {
@@ -141,6 +147,7 @@ export class KibakoCardsView extends BasesView {
     const beside = (own && this.beside) || [];
     const list = await listOf(host.store, beside, SHOWN, this.allNotes);
     if (!newest()) return;
+    this.notes = [...new Set(groups.flatMap((g) => g.notes))];
     this.root.render(
       <Root host={host} path="">
         <Collection

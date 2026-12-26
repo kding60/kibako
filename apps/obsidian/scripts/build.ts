@@ -60,7 +60,8 @@ export async function buildAll(): Promise<void> {
       target: "es2022",
       jsx: "automatic",
       minify: true,
-      external: ["obsidian", "electron", "@codemirror/*"],
+      // Node only where a chat starts (src/ask/claude.ts).
+      external: ["obsidian", "electron", "@codemirror/*", "node:*"],
       define: { "process.env.NODE_ENV": '"production"' },
       logLevel: "warning",
     }),

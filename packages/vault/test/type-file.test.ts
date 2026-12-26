@@ -51,6 +51,24 @@ it("a type can name the category it is listed under", () => {
   expect(problems("name: Ideas\nfolder: ideas\ncategory: ''")).toHaveLength(1);
 });
 
+it("a type can say what Kibako AI offers beside a note and beside the collection", () => {
+  const { ask } = typeOf(
+    "idea",
+    typeFile(
+      "name: Ideas\nfolder: ideas\npage:\n  ask: [Explain this, { label: Log it, say: 'Today:', finish: true }]",
+    ),
+  );
+  expect(ask).toEqual({
+    note: [
+      { label: "Explain this", say: "Explain this" },
+      { label: "Log it", say: "Today:", finish: true },
+    ],
+    collection: [],
+  });
+  expect(typeOf("problem").ask.note.map((s) => s.label)).toContain("Quiz me");
+  expect(problems("name: Ideas\nfolder: ideas\ncollection:\n  ask: [{ label: Go }]")).toHaveLength(1);
+});
+
 it("an index can lead with the notes ticked in a checkbox", () => {
   const people = (more: string) =>
     `name: People\nfolder: people\nfields:\n  near: { type: checkbox, label: Near }\n  role: text\n${more}`;

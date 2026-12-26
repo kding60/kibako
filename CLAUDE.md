@@ -17,7 +17,7 @@ A second brain in an Obsidian vault: typed markdown notes, drawn as cards and pa
 - Types are data. A new kind of note must need only a file in `_types/`, never a component or a branch on a type's name.
 - Notes without a type, and everything in the vault that isn't a note, are invisible to assistants on a server.
 - Words for assistants (type prose, skill, tool descriptions) and words for people (labels, `about`, empty states) are separate. People is a memory aid, not a CRM: never claim how long since someone was contacted.
-- Vaults can hold thousands of notes and the plugin runs on phones: no Node modules in `apps/obsidian`, parse on change rather than on draw, no work per keystroke over the whole vault.
+- Vaults can hold thousands of notes and the plugin runs on phones: no Node modules in `apps/obsidian` (only `src/ask/claude.ts`, which runs Claude Code for Kibako AI on a computer and asks for Node when a chat starts), parse on change rather than on draw, no work per keystroke over the whole vault.
 - UI: read `DESIGN.md` before a new visual surface or a redesign. Reuse `PageHeader`, `EmptyState` and `buttonClass`; colours only from tokens.
 - Scripts run as `node file.ts`: erasable TypeScript only, imports with their extension.
 - Never test against a person's own vault; use one with made-up notes.

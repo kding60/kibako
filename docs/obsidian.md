@@ -54,6 +54,11 @@ The path in the bar above a note or a collection stays in Kibako too: in `study 
 
 A collection opens as cards, as a list where the names matter most, or as a table where the figures are what you compare, such as Stocks. In that table a figure can stand on a line that shows how far it has been, with a tick for what it is measured against (a line under the table says so); a click on a heading orders by it, and a second click turns the order round (in a narrow pane, the menu and the button beside it). A column no note has anything for is left out. In the list, notes with something to do, such as a review or a promise, stand above the list with the reason. **Table**, at the bottom of the **Display** menu, opens Obsidian's own table, where you can sort, group and edit values in place; the menu at its top left goes back ("Cards", or "Overview" for such a table). Its headings and columns are set when the collection is first opened and are yours to change after that; delete the `.base` file to get the starting table back. A type can also stand its covers upright, for books and posters, as the Shelf does once one of its notes has a `cover`; until then they are plain cards. Obsidian's bar is not shown above the cards, as what it does is in the page's own header. It is there while a filter or a group set in it changes what you see, and **Filter bar** in **Display** shows it until you leave the cards.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/recipes-dark.webp">
+  <img src="images/recipes.webp" alt="Recipes in an Obsidian vault as photo cards with time, calories, rating and tags, beside a sidebar of articles, memory, people, recipes, shelf and stocks, with patterns, problems and topics under Study.">
+</picture>
+
 **Search**, the magnifier at the top or Cmd+F (Ctrl+F), narrows the cards to the notes that have every word you type in their name, aliases or properties: `peanuts` finds everyone allergic to them, `medium graph` the problems that are both. It doesn't look in the text of the notes; Obsidian's own search does that. In **Table** it looks in the columns that are shown. What it looks in is the `order` list of the first view in the collection's `.base` file, written when the collection is first opened. For a file that has no such list, or after you add a field to the type, add the field there, or delete the file to get a new one.
 
 <picture>
@@ -145,6 +150,20 @@ Type **@** and the start of a name in any note to make such a link: `@pri` offer
 Each `_types/<id>.md` holds one yaml block naming the fields and sections, plus prose about how to write that kind of note. They are `.md` rather than `.yaml` because Obsidian does not show yaml files. [The skill](../packages/vault/skill/SKILL.md) lists everything a type can say, and the starter types show it in use.
 
 ## Assistants
+
+**Kibako AI**, in Obsidian's right sidebar, is a chat about what you have open. On a collection it gets the notes you see, as you have filtered them, with their short values; on a note it gets the note. It is there after the plugin starts for the first time, and "Kibako: Open AI chat" brings it back when you have closed it.
+
+- It runs the Claude Code on your computer, signed in as you, so it counts towards your Claude usage. It needs Node too.
+- It has Kibako's own tools and no others: it can't run programs, open other files or browse the web. Additions are saved at once. Every other change waits, with Approve and Reject right in the chat, and so does a picture from the web, which would be loaded when you open the note.
+- What you have open, and the notes with a type that it reads, go to Anthropic. A note without a type, such as a day of the journal, goes only when you add it with `@`, or open it and press **Share** in the box, which holds until you press **New chat**. The name in the box is what goes along with your question. Press it to leave it out; Claude can still find a note with a type when it searches. Your ticked `always_know` memories go with every chat.
+- A type can put buttons there, such as "Quiz me" for problems: see `ask` in [the skill](../packages/vault/skill/SKILL.md).
+- The name beside the arrow is the model that answers. Press it for another, also in the middle of a chat. The list is Claude Code's own, so it has the models of your account, and new ones when Claude Code gets them. Larger models use more of your Claude usage.
+- Type `@`, or press it in the box, to add other notes and folders to a question. They go along while their name is in your words. A folder brings the notes in it and in the folders below it, except archived ones: all their text when it is small. When it is large, notes with a type go with their short values, as many of the others as fit go whole, the newest first, and the rest only by name. "In part" under your question says that something was left out; of a single long note only the first 40,000 characters go. This is also how a note without a type goes along that isn't open. Pictures and PDFs can't be added.
+- Type `/` for commands: the type's own buttons, `/new`, `/model`, and three of Claude Code's: `/compact` sums up a long chat to make room, `/context` says how full it is and `/usage` how much of your plan is used. Claude Code's other commands and your own skills are for work with files and programs, which this chat can't do, so they aren't there.
+- Enter sends and Shift+Enter starts a new line. The up arrow in an empty box brings your last question back, and Escape stops an answer.
+- A chat is kept until you press **New chat** or close Obsidian.
+
+It works on computers only, because phones can't run Claude Code. It has been used on a Mac. The code for Windows and Linux is there, but nobody has tried it on them yet. If it can't find Claude Code or Node, say where they are in Kibako's settings; that is kept on this computer only.
 
 **Working in the vault folder** (Claude Code and similar): nothing to set up. The installed skill tells the assistant how to write notes and to run the checker:
 
