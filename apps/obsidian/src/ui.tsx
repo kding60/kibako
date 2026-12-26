@@ -74,6 +74,8 @@ export interface Host {
   newInInbox: () => void;
   /** Obsidian's own search for a note by its name. */
   findNote: () => void;
+  /** The keys that open it too, as Obsidian writes them; "" without any. */
+  findKeys: string;
   /** Ask which type, then start a note of it. */
   newNote: () => void;
   newNoteOf: (type: VaultType) => void;
@@ -392,7 +394,10 @@ export function Collection({
               />
             ) : null}
             <button type="button" onClick={() => host.newNoteOf(own)} className={buttonClass.outline}>
-              New {own.noun}
+              {/* One thing to the button, which would set its parts apart. */}
+              <span>
+                New<span className={cn(shown.size > 0 && "max-sm:sr-only")}> {own.noun}</span>
+              </span>
             </button>
           </PageHeader>
         </div>

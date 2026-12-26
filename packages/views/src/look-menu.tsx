@@ -14,6 +14,7 @@ import {
   SUBTITLE,
   shownParts,
 } from "@core/vault/view";
+import { cn } from "cn";
 import { SlidersHorizontalIcon } from "lucide-react";
 import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { buttonClass } from "./chrome/button.ts";
@@ -108,10 +109,12 @@ export function LookMenu({
         aria-expanded={open}
         aria-haspopup="dialog"
         onClick={() => setOpen(!open)}
-        className={buttonClass.quiet}
+        className={cn(buttonClass.quiet, "relative")}
       >
         <SlidersHorizontalIcon aria-hidden />
-        Display
+        <span className="max-sm:sr-only">Display</span>
+        {/* Its name under the pointer, where there is only the icon. */}
+        <span title="Display" className="absolute inset-0 sm:hidden" />
       </button>
       {open ? (
         <div

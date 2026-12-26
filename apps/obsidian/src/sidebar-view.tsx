@@ -403,7 +403,13 @@ export function Sidebar({ host }: { host: Host }) {
           <Icon name="square-pen" className="opacity-80" />
           New note
         </button>
-        <button type="button" aria-label="Find a note" onClick={host.findNote} className={cn(DO, "w-9")}>
+        <button
+          type="button"
+          // Obsidian shows this under the pointer.
+          aria-label={host.findKeys ? `Find a note (${host.findKeys})` : "Find a note"}
+          onClick={host.findNote}
+          className={cn(DO, "w-9")}
+        >
           <Icon name="search" className="opacity-80" />
         </button>
       </div>

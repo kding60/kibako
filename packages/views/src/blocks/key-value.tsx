@@ -1,8 +1,9 @@
 import type { FieldDisplay } from "@core/vault/view";
 import { getField } from "@core/vault/view";
-import { Editable } from "../fields/edit.tsx";
+import { useContext } from "react";
+import { Editable, EditsContext } from "../fields/edit.tsx";
 import { FieldRenderer } from "../fields/field-renderer.tsx";
-import { isPresent } from "../utils/format.ts";
+import { humanize, isPresent } from "../utils/format.ts";
 import { BlockFrame } from "./block-frame.tsx";
 
 export interface KeyValueBlockProps {
@@ -17,6 +18,7 @@ export interface KeyValueBlockProps {
  * with nothing to show renders nothing, like every other block.
  */
 export function KeyValueBlock({ block, data, level }: KeyValueBlockProps) {
+  const edits = useContext(EditsContext);
   const rows = block.fields.flatMap((f) => {
     const value = getField(data, f.field);
     return isPresent(value) ? [{ f, value }] : [];
@@ -30,7 +32,16 @@ export function KeyValueBlock({ block, data, level }: KeyValueBlockProps) {
             <dt className="text-muted-foreground">{f.label}</dt>
             <dd className="min-w-0 has-[form]:col-span-2">
               <Editable field={f.field}>
-                {(now) => <FieldRenderer value={now ?? value} renderer={f.renderer} display={f} />}
+                {(now) =>
+                  edits?.of.get(f.field)?.kind === "choice" ? (
+                    // One of the type's own words, written as in its menu.
+                    <span className="inline-block first-letter:uppercase">
+                      {humanize(String(now ?? value))}
+                    </span>
+                  ) : (
+                    <FieldRenderer value={now ?? value} renderer={f.renderer} display={f} />
+                  )
+                }
               </Editable>
             </dd>
           </div>

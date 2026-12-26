@@ -45,6 +45,7 @@ function Toggle({
       type="button"
       className={buttonClass}
       aria-pressed={pressed}
+      data-on-hover=""
       disabled={!patchField}
       title={element.label}
       onClick={() => press(!pressed)}

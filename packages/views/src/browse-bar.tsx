@@ -29,7 +29,7 @@ export interface BrowseBarProps {
   turns?: boolean;
   /** Opens one of those by chance. */
   onPick?: () => void;
-  /** Puts the order in the page's header. Used when there is nothing else to choose, so that it takes no line of its own. */
+  /** Puts the order in the page's header, beside how the collection looks. Without it the order is in the bar. */
   inHeader?: (order: ReactNode) => ReactNode;
 }
 
@@ -92,8 +92,9 @@ export function BrowseBar({
       ) : null}
     </>
   );
-  if (inHeader && offered.length === 0 && !spec.practice && archived.all === 0) return inHeader(order);
-  return (
+  const pick = spec.practice && onPick;
+  const chooses = tabs !== undefined || filters.length > 0 || spec.practice || archived.all > 0;
+  const line = (
     <div
       ref={bar}
       tabIndex={-1}
@@ -186,16 +187,25 @@ export function BrowseBar({
           </button>
         </span>
       ) : null}
-      <div className="-ml-2 flex flex-wrap items-center gap-x-3 gap-y-1 sm:ml-auto">
-        {order}
-        {spec.practice && onPick ? (
-          <button type="button" className={buttonClass.primary} disabled={shown === 0} onClick={onPick}>
-            <ShuffleIcon aria-hidden />
-            Pick one at random
-          </button>
-        ) : null}
-      </div>
+      {inHeader && !pick ? null : (
+        <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 sm:ml-auto", !inHeader && "-ml-2")}>
+          {inHeader ? null : order}
+          {pick ? (
+            <button type="button" className={buttonClass.primary} disabled={shown === 0} onClick={onPick}>
+              <ShuffleIcon aria-hidden />
+              Pick one at random
+            </button>
+          ) : null}
+        </div>
+      )}
     </div>
+  );
+  // The order keeps its place, and the focus in it, whether or not there is anything to choose below.
+  return (
+    <>
+      {inHeader?.(order)}
+      {inHeader && !chooses ? null : line}
+    </>
   );
 }
 
@@ -255,12 +265,23 @@ export function Menu({
     <span
       className={cn(
         QUIET,
-        "max-w-full has-[select:focus-visible]:ring-2 has-[select:focus-visible]:ring-ring",
+        "max-w-full",
+        // Beside a title there is not always room for all of a long name; its menu has it.
+        order && "max-sm:max-w-28",
+        "has-[select:focus-visible]:ring-2 has-[select:focus-visible]:ring-ring",
         !order && chosen !== undefined && CHOSEN,
       )}
     >
-      <span aria-hidden className="truncate">
-        {order ? `${label} ${chosen?.toLowerCase() ?? ""}` : (chosen ?? label)}
+      <span aria-hidden className={cn("truncate", order && "max-sm:first-letter:uppercase")}>
+        {order ? (
+          // Where there is little room the menu is "By name".
+          <>
+            <span className="max-sm:hidden">Sort </span>
+            by {chosen?.toLowerCase()}
+          </>
+        ) : (
+          (chosen ?? label)
+        )}
       </span>
       <ChevronDownIcon aria-hidden className="size-3.5 shrink-0 opacity-70" />
       <select

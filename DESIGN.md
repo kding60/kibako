@@ -33,5 +33,6 @@ Judgment calls only. Tokens live in `packages/views/css/views.css`; mechanical r
 
 ## Interaction
 
+- In a list, what can be done to a note (`data-on-hover`) shows with the pointer or focus, and what is set stays, as do stars to rate with. By touch, and on the note's own page, it always shows.
 - Focus never falls to `<body>`: after any action, move it on purpose (the next item, or the pane's heading).
 - Links behave like Obsidian's: a modifier or middle click opens another tab.

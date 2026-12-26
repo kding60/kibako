@@ -16,17 +16,19 @@ import {
 } from "@core/vault";
 import { type Look, readLook } from "@core/vault/view";
 import type { ViewRecord } from "@core/views";
-import type { App, TFile } from "obsidian";
+import type { App, TFile, WorkspaceLeaf } from "obsidian";
 import { type ReactNode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { UNARRANGED } from "../../src/arrangement.ts";
 import { byCategory, placeOfNote } from "../../src/categories.ts";
+import { CategoryView } from "../../src/category-view.tsx";
 import { commonHeadings, dayName, type Entry, entriesOf } from "../../src/daily-notes.ts";
+import { HomeView } from "../../src/home-view.tsx";
 import { InboxPage } from "../../src/inbox-page.tsx";
 import { Journal } from "../../src/journal.tsx";
 import { linkOffers } from "../../src/link-offers.ts";
 import { InJournal, LinkedFrom } from "../../src/linked-from.tsx";
-import { NoteList } from "../../src/other-view.tsx";
+import { NoteList, OtherView } from "../../src/other-view.tsx";
 import { Sidebar } from "../../src/sidebar-view.tsx";
 import type { Day, LoadedNote, Store, WaitingSuggestion } from "../../src/store.ts";
 import { Collection, type Host, NotePage, noteHref, Root } from "../../src/ui.tsx";
@@ -40,7 +42,7 @@ export interface Vault {
 
 declare global {
   interface Window {
-    /** `what`: a type ("recipe") and how to see it ("recipe:list+compact"), a note's path, "journal" or "journal:" and a heading, "sidebar" or "inbox" (":2": that many suggestions wait; "inbox:2+nofolder"). */
+    /** `what`: a type ("recipe") and how to see it ("recipe:list+compact"), a note's path, "journal" or "journal:" and a heading, "home", "category:" and its name, "other", "sidebar" or "inbox" (":2": that many suggestions wait; "inbox:2+nofolder"). */
     draw: (vault: Vault, what: string) => Promise<void>;
     written: () => string;
   }
@@ -177,10 +179,8 @@ function InboxPreview({ host, vault, words }: { host: Host; vault: Vault; words:
   );
 }
 
-/** The sidebar over the made-up vault; what is moved or closed stays so until the page goes. */
-function SidebarPreview(props: { host: Host; vault: Vault; types: VaultType[]; waiting: number }) {
-  const { host, vault, types, waiting } = props;
-  const [sidebar, arrangeSidebar] = useState(UNARRANGED);
+/** The made-up vault as the sidebar, Home and the pages of a category and of other notes ask for it. */
+function storeOver(vault: Vault, types: VaultType[], notes: LoadedNote[], waiting: number) {
   const files = vault.texts
     .filter(([path]) => !path.startsWith("_"))
     .map(([path, text]) => ({ ...fileOf(path), id: noteTypeOf(text) }));
@@ -190,14 +190,35 @@ function SidebarPreview(props: { host: Host; vault: Vault; types: VaultType[]; w
   const others = files.filter(
     (f) => !types.some((t) => t.id === f.id) && dayName(f.path, "journal") === null,
   );
-  const store = {
-    ...host.store,
+  const textOf = new Map(vault.texts);
+  const typeOf = (path: string) => notes.find((n) => n.record.id === path)?.type;
+  return {
     suggestions: suggested(waiting),
+    types: new Map(types.map((t) => [t.id, t])),
+    typesByName: () => collections.map((c) => c.type),
+    typeAt: typeOf,
+    collections: () => collections,
     days: () => files.filter((f) => dayName(f.path, "journal")),
     listing: () => byCategory(collections, others),
     inboxFolder: () => (others.some((f) => f.path.startsWith("inbox/")) ? "inbox" : null),
+    ordinaryNotes: () => files.filter((f) => !typeOf(f.path)),
+    notesBeside: () => [],
+    isArchived: () => false,
+    listNameOf: () => "Notes",
+    lineOf: async (file: TFile) => firstLine(textOf.get(file.path) ?? ""),
+    readAll: async (some: TFile[]) => some.flatMap((f) => notes.find((n) => n.record.id === f.path) ?? []),
   };
-  const shown = { ...host, store, sidebar, arrangeSidebar, current: "type:idea" } as unknown as Host;
+}
+
+/** A page that is not about one note, as its own view draws it. */
+async function drawPage(view: HomeView | CategoryView | OtherView, host: Host): Promise<ReactNode> {
+  return (view as unknown as { draw: (host: Host) => Promise<ReactNode> }).draw(host);
+}
+
+/** The sidebar over the made-up vault; what is moved or closed stays so until the page goes. */
+function SidebarPreview({ host }: { host: Host }) {
+  const [sidebar, arrangeSidebar] = useState(UNARRANGED);
+  const shown = { ...host, sidebar, arrangeSidebar, current: "type:idea" } as unknown as Host;
   return (
     <div
       className="workspace-leaf-content"
@@ -372,7 +393,7 @@ window.draw = async (vault, what) => {
   const [page, chosen = null] = what.split(":");
   const own = types.find((t) => t.id === page);
   const note = notes.find((n) => n.record.id === what);
-  if (!own && !note && !["journal", "sidebar", "inbox"].includes(page ?? ""))
+  if (!own && !note && !["journal", "sidebar", "inbox", "home", "category", "other"].includes(page ?? ""))
     throw new Error(`"${what}" is not a type, nor the path of a note that has one`);
 
   const nothing = () => {};
@@ -391,13 +412,36 @@ window.draw = async (vault, what) => {
     actions: { detailHref: noteHref, patchField: async () => ({ ok: true }) },
     browse: new Map(),
     matchTheme: false,
+    sidebar: UNARRANGED,
   } as unknown as Host;
+  const overAll = () => {
+    const waiting = page === "category" ? 0 : Number(chosen ?? 0);
+    return {
+      ...host,
+      store: { ...host.store, ...storeOver(vault, types, notes, waiting) },
+    } as unknown as Host;
+  };
   const journal = page === "journal" ? await drawJournal(host, vault, chosen) : null;
   const root = createRoot(document.getElementById("pane") as HTMLElement);
-  if (page === "sidebar")
+  if (page === "sidebar") return root.render(<SidebarPreview host={overAll()} />);
+  if (page === "home" || page === "category" || page === "other") {
+    const all = overAll();
+    const leaf = null as unknown as WorkspaceLeaf;
+    const still = async () => {};
+    const view =
+      page === "home"
+        ? new HomeView(leaf, () => all)
+        : page === "other"
+          ? new OtherView(leaf, () => all, still)
+          : new CategoryView(leaf, () => all, still);
+    if (view instanceof CategoryView) view.category = chosen ?? "";
+    const drawn = await drawPage(view, all);
     return root.render(
-      <SidebarPreview host={host} vault={vault} types={types} waiting={Number(chosen ?? 0)} />,
+      <Root host={all} path="">
+        {drawn}
+      </Root>,
     );
+  }
   root.render(
     <Root host={host} path={what}>
       {own ? (

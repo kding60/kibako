@@ -279,6 +279,18 @@
       text-underline-offset: 0.2em;
     }
   }
+  /* What can be done to a note where it is listed comes with the pointer or the keyboard, so that a page of
+     them is only the notes; what was set stays. A finger can't point: there it is always in sight. On the
+     note's own page it is too. */
+  @media (hover: hover) {
+    :is([data-record-id], [data-source]) [data-on-hover] {
+      transition-property: opacity, color, background-color;
+    }
+    :is([data-record-id], [data-source]):not(:hover, :focus-within)
+      [data-on-hover]:not([aria-pressed="true"]) {
+      opacity: 0;
+    }
+  }
   /* A line to type in, which looks like the words it stands for: only the caret and a rule under it are new. */
   .kibako-line {
     display: block;
