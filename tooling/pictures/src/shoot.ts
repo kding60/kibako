@@ -129,12 +129,6 @@ function pictures(page: Page): Record<string, Picture> {
       end: [() => main.locator(".kibako-pane ul > li").nth(1), 40],
       go: () => command("review-suggestions"),
     },
-    journal: {
-      title: "Journal",
-      size: [1360, 880],
-      sidebar: true,
-      go: () => command("open-journal"),
-    },
     home: {
       title: "Home",
       size: [1080, 1150],

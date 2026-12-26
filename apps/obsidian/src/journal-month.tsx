@@ -1,15 +1,10 @@
-import type { DatedLine } from "@core/vault/view";
-import { buttonClass, LineIcon, type ViewRecord } from "@core/views";
+import { buttonClass } from "@core/views";
 import { cn } from "cn";
 import type { TFile } from "obsidian";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { monthFrom, weeksOf } from "./daily-notes.ts";
-import { ROW } from "./home.tsx";
 import { Icon } from "./icon.tsx";
-import { fileHref, type Host, noteHref } from "./ui.tsx";
-
-/** Due lines beside the month before "Show all": about as high as the month. */
-const SHOWN = 4;
+import { fileHref, type Host } from "./ui.tsx";
 
 export interface MonthOfDays {
   /** YYYY-MM */
@@ -18,8 +13,6 @@ export interface MonthOfDays {
   firstWeekday: number;
   /** The daily notes, by date. */
   written: ReadonlyMap<string, TFile>;
-  /** What is due or comes round this month, by day. */
-  lines: DatedLine<ViewRecord>[];
 }
 
 const dateIn = (options: Intl.DateTimeFormatOptions) => {
@@ -27,20 +20,21 @@ const dateIn = (options: Intl.DateTimeFormatOptions) => {
   return (date: string) => format.format(new Date(`${date}T00:00:00Z`));
 };
 const monthOf = dateIn({ month: "long", year: "numeric" });
-const monthAlone = dateIn({ month: "long" });
 const longDay = dateIn({ weekday: "long", month: "long", day: "numeric" });
 const weekday = dateIn({ weekday: "long" });
-const shortDay = (date: string) => `${weekday(date).slice(0, 3)} ${Number(date.slice(-2))}`;
 /** A Sunday, to name the days of the week from. */
 const sunday = (after: number) => `2026-02-0${after + 1}`;
 
 const STEPS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
 
-/** A month of the journal: a day with a note opens it, any other shows what is due and can be written. */
+/**
+ * A month of the journal: a day with a note opens it, and the note of any other can be written. Beside the days on
+ * a wide pane; on a narrow one it is a line above them until it is opened.
+ */
 export function JournalMonth({
   host,
   today,
-  month: { month, firstWeekday, written, lines },
+  month: { month, firstWeekday, written },
   show,
 }: {
   host: Host;
@@ -48,6 +42,7 @@ export function JournalMonth({
   month: MonthOfDays;
   show: (month: string) => void;
 }) {
+  const [open, setOpen] = useState(false);
   const [chosen, choose] = useState<string | null>(null);
   const [at, moveTo] = useState(today);
   const box = useRef<HTMLTableElement>(null);
@@ -60,6 +55,7 @@ export function JournalMonth({
   // A note can come from elsewhere while its day is chosen: that day is a link then.
   const day = chosen !== null && days.includes(chosen) && !written.has(chosen) ? chosen : null;
   const gone = chosen !== null && written.has(chosen) ? chosen : null;
+  const title = monthOf(`${month}-01`);
 
   useEffect(() => {
     const date = next.current;
@@ -88,13 +84,29 @@ export function JournalMonth({
   return (
     <section
       aria-label="Calendar"
-      className="mb-10 grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-7 sm:grid-cols-[17.5rem_minmax(0,1fr)]"
+      className="min-w-0 max-w-[24rem] min-[58rem]:sticky min-[58rem]:top-8 min-[58rem]:col-start-2 min-[58rem]:row-start-1 min-[58rem]:self-start"
     >
-      <div>
-        <div className="mb-2 flex h-8 items-center">
-          <h2 aria-live="polite" className="mr-auto font-semibold">
-            {monthOf(`${month}-01`)}
-          </h2>
+      <div className="flex min-h-8 items-center">
+        <h2 aria-live="polite" className="mr-auto font-semibold">
+          <span className="hidden min-[58rem]:inline">{title}</span>
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+            className={cn(
+              "flex h-11 items-center gap-1.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring min-[58rem]:hidden sm:h-8",
+              !open && "font-normal text-muted-foreground text-sm hover:text-foreground",
+            )}
+          >
+            {/* Not the month: the days below begin with its name. */}
+            {open ? title : "Calendar"}
+            <Icon
+              name={open ? "chevron-up" : "chevron-down"}
+              className={open ? "text-muted-foreground" : undefined}
+            />
+          </button>
+        </h2>
+        <div className={cn("items-center min-[58rem]:flex", open ? "flex" : "hidden")}>
           {today.startsWith(month) ? null : (
             <button
               type="button"
@@ -111,6 +123,8 @@ export function JournalMonth({
           <Turn icon="chevron-left" label="Earlier month" onClick={() => show(monthFrom(month, -1))} />
           <Turn icon="chevron-right" label="Later month" onClick={() => show(monthFrom(month, 1))} />
         </div>
+      </div>
+      <div className={cn("mt-1 min-[58rem]:block", open ? "block" : "hidden")}>
         <table ref={box} className="w-full table-fixed">
           <thead>
             <tr>
@@ -137,7 +151,6 @@ export function JournalMonth({
                         date={date}
                         today={date === today}
                         file={written.get(date)}
-                        due={lines.filter((l) => l.date === date)}
                         chosen={date === day}
                         choose={() => choose(date === day ? null : date)}
                         tabIndex={date === stop ? 0 : -1}
@@ -150,27 +163,21 @@ export function JournalMonth({
             ))}
           </tbody>
         </table>
+        {day === null ? null : (
+          <div className="mt-3 border-rule border-t pt-3">
+            <p role="status" className="mb-2.5 text-muted-foreground text-sm">
+              Nothing written {day === today ? "today" : `on ${longDay(day)}`}.
+            </p>
+            <button
+              type="button"
+              onClick={() => (day === today ? host.openToday() : host.openDay(day))}
+              className={buttonClass.outline}
+            >
+              {day === today ? "Write today’s note" : "Write this day’s note"}
+            </button>
+          </div>
+        )}
       </div>
-      {day === null ? (
-        <Due key={month} title={`In ${monthAlone(`${month}-01`)}`} lines={lines} today={today} />
-      ) : (
-        <div className="min-w-0">
-          <Due
-            key={day}
-            title={day === today ? "Today" : longDay(day)}
-            lines={lines.filter((l) => l.date === day)}
-            today={today}
-            alone
-          />
-          <button
-            type="button"
-            onClick={() => (day === today ? host.openToday() : host.openDay(day))}
-            className={cn(buttonClass.outline, "mt-4")}
-          >
-            {day === today ? "Write today’s note" : "Write this day’s note"}
-          </button>
-        </div>
-      )}
     </section>
   );
 }
@@ -192,7 +199,6 @@ function DayOfMonth({
   date,
   today,
   file,
-  due,
   chosen,
   choose,
   ...focus
@@ -200,24 +206,14 @@ function DayOfMonth({
   date: string;
   today: boolean;
   file: TFile | undefined;
-  due: DatedLine<ViewRecord>[];
   chosen: boolean;
   choose: () => void;
   tabIndex: number;
   onFocus: () => void;
 }) {
-  const late = due.some((l) => l.signal.tone === "warn");
-  const label = [
-    `${today ? "Today, " : ""}${longDay(date)}`,
-    file ? "written" : "",
-    due.length > 0
-      ? `${due.length} ${due.length === 1 ? "reminder" : "reminders"}${late ? ", late" : ""}`
-      : "",
-  ]
-    .filter(Boolean)
-    .join(", ");
+  const label = `${today ? "Today, " : ""}${longDay(date)}${file ? ", written" : ""}`;
   const look = cn(
-    "tabular relative flex h-11 w-full items-center justify-center rounded-md border border-transparent text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring sm:h-9",
+    "tabular flex h-11 w-full items-center justify-center rounded-md border border-transparent text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring sm:h-8",
     today && "border-input",
     chosen
       ? "bg-foreground font-semibold text-background"
@@ -225,23 +221,10 @@ function DayOfMonth({
         ? "bg-foreground/8 font-semibold text-foreground hover:bg-foreground/14"
         : "text-muted-foreground hover:bg-foreground/4 hover:text-foreground",
   );
-  const inside = (
-    <>
-      {Number(date.slice(-2))}
-      {due.length > 0 ? (
-        <span
-          aria-hidden
-          className={cn(
-            "absolute bottom-1 size-1 rounded-full",
-            chosen ? "bg-background" : late ? "bg-pending" : "bg-primary",
-          )}
-        />
-      ) : null}
-    </>
-  );
+  const number = Number(date.slice(-2));
   return file ? (
     <a href={fileHref(file)} aria-label={label} data-day={date} className={look} {...focus}>
-      {inside}
+      {number}
     </a>
   ) : (
     <button
@@ -253,79 +236,7 @@ function DayOfMonth({
       className={look}
       {...focus}
     >
-      {inside}
+      {number}
     </button>
-  );
-}
-
-function Due({
-  title,
-  lines,
-  today,
-  alone = false,
-}: {
-  title: string;
-  lines: DatedLine<ViewRecord>[];
-  today: string;
-  /** Of one day, which the title names. */
-  alone?: boolean;
-}) {
-  const [all, showAll] = useState(alone);
-  const list = useRef<HTMLUListElement>(null);
-  const shown = all || lines.length <= SHOWN + 1 ? lines : lines.slice(0, SHOWN);
-  return (
-    <div className="min-w-0">
-      <h3 aria-live="polite" className="mb-2 flex h-8 items-center font-semibold">
-        {title}
-      </h3>
-      {lines.length === 0 ? (
-        <p className="border-rule border-t pt-3 text-muted-foreground text-sm">
-          {alone ? "Nothing written, and nothing due." : "Nothing due."}
-        </p>
-      ) : (
-        <ul ref={list} className="border-rule border-t">
-          {shown.map(({ record, signal, date }, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: a note can have the same task twice
-            <li key={`${record.id}/${date}/${i}`} className="border-rule border-b">
-              <a href={noteHref(record)} className={cn(ROW, "items-baseline py-2 text-sm")}>
-                {alone ? null : (
-                  <span className="tabular w-14 shrink-0 text-muted-foreground">
-                    {date === today ? "Today" : shortDay(date)}
-                  </span>
-                )}
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold">{record.title}</span>
-                  <span
-                    className={cn(
-                      "flex items-start gap-1.5",
-                      signal.tone === "warn" ? "text-pending-foreground" : "text-muted-foreground",
-                    )}
-                  >
-                    <LineIcon name={signal.icon} />
-                    <span className="line-clamp-2 first-letter:uppercase">
-                      {signal.text}
-                      {signal.tone === "warn" ? " · late" : ""}
-                    </span>
-                  </span>
-                </span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-      {shown.length < lines.length ? (
-        <button
-          type="button"
-          className="link mt-3 text-sm"
-          onClick={() => {
-            showAll(true);
-            // The button goes: the first line it brought takes the keyboard.
-            window.requestAnimationFrame(() => list.current?.querySelectorAll("a")[SHOWN]?.focus());
-          }}
-        >
-          Show all {lines.length}
-        </button>
-      ) : null}
-    </div>
   );
 }

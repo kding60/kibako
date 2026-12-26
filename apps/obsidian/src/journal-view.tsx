@@ -1,11 +1,9 @@
-import { datedLines } from "@core/vault/view";
 import type { ViewStateResult } from "obsidian";
 import type { ReactNode } from "react";
 import { entriesOf } from "./daily-notes.ts";
-import { reminding } from "./home-view.tsx";
 import { Journal, today } from "./journal.tsx";
 import { ReactView } from "./react-view.tsx";
-import { type Host, now, timeZone } from "./ui.tsx";
+import type { Host } from "./ui.tsx";
 
 export const JOURNAL_VIEW = "kibako-journal";
 /** Days at a time. */
@@ -78,14 +76,6 @@ export class JournalView extends ReactView {
     // A heading that is on no two days any more is not in the menu either.
     const heading = this.heading !== null && headings.includes(this.heading) ? this.heading : null;
     const { entries, more } = await entriesOf(days, heading, this.shown, (day) => store.partsOf(day));
-    const month = this.month ?? today().slice(0, 7);
-    const lines =
-      store.dailyNotes() === null
-        ? null
-        : datedLines(await reminding(store, store.collections()), month, {
-            now: now(),
-            timeZone: timeZone(),
-          });
     return (
       <Journal
         host={host}
@@ -99,11 +89,10 @@ export class JournalView extends ReactView {
           void this.refresh();
         }}
         month={
-          lines && {
-            month,
+          store.dailyNotes() && {
+            month: this.month ?? today().slice(0, 7),
             firstWeekday: store.firstWeekday(),
             written: new Map(days.map((d) => [d.date, d.file])),
-            lines,
           }
         }
         showMonth={(next) => {
