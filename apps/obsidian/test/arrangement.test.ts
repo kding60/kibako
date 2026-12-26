@@ -3,8 +3,12 @@ import {
   type Arrangement,
   arranged,
   inOrder,
+  isPinned,
   landing,
   moved,
+  pinsMoved,
+  pinsOf,
+  pinToggled,
   placed,
   toggled,
   UNARRANGED,
@@ -76,4 +80,22 @@ it("lands past what its edge has crossed the middle of, also when they differ in
   expect(landing(boxes, 2, -130)).toBe(0);
   expect(moved(["a", "b", "c"], 0, 2)).toEqual(["b", "c", "a"]);
   expect(moved(["a", "b", "c"], 2, 0)).toEqual(["c", "a", "b"]);
+});
+
+it("pins a note below the others, shows the list again, and takes a pin out", () => {
+  const closed = toggled(pinToggled(UNARRANGED, "a/One.md"), "pinned");
+  const both = pinToggled(closed, "Two.md");
+  expect(pinsOf(both)).toEqual(["a/One.md", "Two.md"]);
+  expect(both.closed).toEqual([]);
+  // Taking one out does not open a list the person closed.
+  const one = pinToggled(toggled(both, "pinned"), "a/One.md");
+  expect([pinsOf(one), one.closed, isPinned(one, "a/One.md")]).toEqual([["Two.md"], ["pinned"], false]);
+});
+
+it("keeps a pin in its place when the note gets another name", () => {
+  const now = ["a/One.md", "Two.md"].reduce(pinToggled, UNARRANGED);
+  expect(pinsOf(pinsMoved(now, "a/One.md", "b/Uno.md"))).toEqual(["b/Uno.md", "Two.md"]);
+  expect(pinsMoved(now, "Three.md", "Four.md")).toBe(now);
+  // Onto the path of a pin whose note is gone.
+  expect(pinsOf(pinsMoved(now, "a/One.md", "Two.md"))).toEqual(["Two.md"]);
 });

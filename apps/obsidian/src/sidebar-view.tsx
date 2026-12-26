@@ -1,19 +1,25 @@
 import { cn } from "cn";
-import { Platform } from "obsidian";
+import { Platform, type TFile } from "obsidian";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
   type Arrangement,
   COLLECTIONS,
   inOrder,
+  isPinned,
   itemOf,
+  noteOf,
   notesOf,
   OTHER,
+  PINNED,
+  pinsOf,
+  pinToggled,
   placed,
   sectionOf,
   toggled,
 } from "./arrangement.ts";
 import { Icon, KIBAKO_ICON } from "./icon.tsx";
+import logo from "./logo.svg";
 import { INBOX, topLevel } from "./other-notes.ts";
 import { ReactView } from "./react-view.tsx";
 import { reorderable } from "./reorder.ts";
@@ -28,10 +34,20 @@ import {
   JOURNAL_HREF,
   notesHref,
   OTHER_HREF,
+  pageHref,
   SUGGESTIONS_HREF,
 } from "./ui.tsx";
 
 export const SIDEBAR_VIEW = "kibako-sidebar";
+
+export type SidebarKind = "kibako" | "folders";
+
+const SWITCH = "kibako-switch";
+
+/** The button that was pressed went out of sight with its sidebar: on to the same one in the other. */
+export function focusSwitch(view: HTMLElement): void {
+  view.querySelector<HTMLElement>(`.${SWITCH}`)?.focus();
+}
 
 /** Home, the Inbox and the collections in Obsidian's left sidebar, in place of the folders. */
 export class SidebarView extends ReactView {
@@ -59,8 +75,19 @@ const LOOSE = 12;
 const ITEM =
   "kibako-rail-item flex h-8 w-full items-center gap-3 rounded-md px-2.5 text-left text-sidebar-foreground/85 text-sm outline-none transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-ring";
 
+const CURRENT = "bg-sidebar-accent font-semibold text-sidebar-accent-foreground shadow-(--shadow-card)";
+
 const DO =
-  "kibako-rail-item flex h-8 items-center justify-center gap-2 rounded-md border border-foreground/20 text-sidebar-foreground/85 text-sm outline-none transition-colors hover:border-foreground/35 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-ring";
+  "kibako-rail-item mb-2 flex h-8 w-full items-center justify-center gap-2 rounded-md border border-foreground/20 text-sidebar-foreground/85 text-sm outline-none transition-colors hover:border-foreground/35 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-ring";
+
+/** How many notes a list has, only while its row is pointed at or has the keyboard: the numbers that are always
+ *  there are those that wait for the person. A screen reader always has it. In a `group/type`. */
+const COUNT =
+  "tabular font-normal text-rail-muted text-xs opacity-0 group-hover/type:opacity-100 group-has-[:focus-visible]/type:opacity-100";
+
+/** For what is pressed less: without a frame, so that there is one button to see. */
+const ICON =
+  "kibako-rail-item flex h-8 w-9 flex-none items-center justify-center rounded-md text-sidebar-foreground/85 outline-none transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-ring";
 
 function Item({
   href,
@@ -74,14 +101,7 @@ function Item({
   children: ReactNode;
 }) {
   return (
-    <a
-      href={href}
-      aria-current={current ? "page" : undefined}
-      className={cn(
-        ITEM,
-        current && "bg-sidebar-accent font-semibold text-sidebar-accent-foreground shadow-(--shadow-card)",
-      )}
-    >
+    <a href={href} aria-current={current ? "page" : undefined} className={cn(ITEM, current && CURRENT)}>
       <Icon name={icon} className={current ? undefined : "opacity-80"} />
       {children}
     </a>
@@ -129,11 +149,11 @@ function Heading({
       </h2>
     );
   return (
-    <div data-grip className="relative">
+    <div data-grip className="group/type relative">
       <h2 className="text-xs">
         <a href={href} aria-current={current ? "page" : undefined} className={cn(words, "pl-[2.375rem]")}>
           <span className="min-w-0 flex-1 truncate">{name}</span>
-          <span className="tabular font-normal">{count}</span>
+          <span className={COUNT}>{count}</span>
         </a>
       </h2>
       <button
@@ -154,16 +174,15 @@ function TypeRow({ host, type, files }: TypeCollection & { host: Host }) {
     <div className="group/type relative">
       <Item href={collectionHref(type)} icon={type.icon} current={host.current === itemOf(type)}>
         <span className="min-w-0 flex-1 truncate">{type.name}</span>
-        <span className="tabular text-rail-muted text-xs group-focus-within/type:opacity-0 group-hover/type:opacity-0">
-          {files.length}
-        </span>
+        {/* Clear of the plus. */}
+        <span className={cn(COUNT, "mr-6")}>{files.length}</span>
       </Item>
       <RowButton icon="plus" label={`New ${type.noun}`} onClick={() => host.newNoteOf(type)} />
     </div>
   );
 }
 
-/** Beside the row's link, not in it, and only under the pointer: a count gives way to it. In a `group/type`. */
+/** Beside the row's link, not in it, and only under the pointer. In a `group/type`. */
 function RowButton({ icon, label, onClick }: { icon: string; label: string; onClick: () => void }) {
   return (
     <button
@@ -177,21 +196,35 @@ function RowButton({ icon, label, onClick }: { icon: string; label: string; onCl
   );
 }
 
-function CountedRow({
+function NotesRow({
   count,
-  waiting = 0,
   children,
   ...item
-}: Omit<Parameters<typeof Item>[0], "children"> & {
+}: Omit<Parameters<typeof Item>[0], "children"> & { count: number; children: string }) {
+  return (
+    <div className="group/type">
+      <Item {...item}>
+        <span className="min-w-0 flex-1 truncate">{children}</span>
+        <span className={COUNT}>{count}</span>
+      </Item>
+    </div>
+  );
+}
+
+/** What waits for the person, so its numbers are always there. */
+function InboxRow({
+  count,
+  waiting,
+  ...item
+}: Pick<Parameters<typeof Item>[0], "href" | "current"> & {
   /** Null where there is no list to count. */
   count: number | null;
   /** How many of an assistant's suggestions wait there. */
-  waiting?: number;
-  children: string;
+  waiting: number;
 }) {
   return (
-    <Item {...item}>
-      <span className="min-w-0 flex-1 truncate">{children}</span>
+    <Item icon="inbox" {...item}>
+      <span className="min-w-0 flex-1 truncate">Inbox</span>
       {waiting > 0 ? (
         <span className="tabular min-w-5 rounded-full bg-pending px-1.5 text-center font-semibold text-[0.75rem] text-pending-ink leading-5">
           {waiting}
@@ -229,15 +262,51 @@ interface SectionOf {
 /** Where the person is, as the keys of the categories are written. */
 const here = ({ current }: Host) => current?.toLowerCase();
 
-function sectionsOf(host: Host, { alone, categories, others }: Listing): SectionOf[] {
-  const { store, current } = host;
-  const { folders, loose } = topLevel(others);
+function PinRow({ host, file, unpin }: { host: Host; file: TFile; unpin: () => void }) {
+  const type = host.store.typeAt(file.path);
+  return (
+    <div className="group/type relative">
+      <Item
+        href={type ? pageHref(file.path) : fileHref(file)}
+        icon={type?.icon ?? "file-text"}
+        current={host.current === noteOf(file.path)}
+      >
+        <span className="min-w-0 flex-1 truncate group-hover/type:pr-6 group-has-[:focus-visible]/type:pr-6">
+          {file.basename}
+        </span>
+      </Item>
+      <RowButton icon="pin-off" label={`Unpin ${file.basename}`} onClick={unpin} />
+    </div>
+  );
+}
+
+function sectionsOf(
+  host: Host,
+  { alone, categories, others }: Listing,
+  now: Arrangement,
+  unpin: (path: string) => void,
+): SectionOf[] {
+  const { store, current, app } = host;
+  const { folders, loose: atTop } = topLevel(others);
+  // Once in the sidebar is enough.
+  const loose = atTop.filter((file) => !isPinned(now, file.path));
   const typeRow = (collection: TypeCollection): Row => ({
     key: itemOf(collection.type),
     name: collection.type.name,
     row: <TypeRow host={host} {...collection} />,
   });
   const sections: SectionOf[] = [];
+  const pins = pinsOf(now).flatMap((path) => app.vault.getFileByPath(path) ?? []);
+  if (pins.length > 0)
+    sections.push({
+      key: PINNED,
+      name: "Pinned",
+      rows: pins.map((file) => ({
+        key: noteOf(file.path),
+        name: file.basename,
+        row: <PinRow host={host} file={file} unpin={() => unpin(file.path)} />,
+      })),
+    });
   if (alone.length > 0 || categories.length === 0)
     sections.push({
       key: COLLECTIONS,
@@ -256,9 +325,9 @@ function sectionsOf(host: Host, { alone, categories, others }: Listing): Section
         key,
         name: "Notes",
         row: (
-          <CountedRow href={notesHref(name)} icon="files" current={here(host) === key} count={notes.length}>
+          <NotesRow href={notesHref(name)} icon="files" current={here(host) === key} count={notes.length}>
             Notes
-          </CountedRow>
+          </NotesRow>
         ),
       });
     sections.push({
@@ -280,14 +349,14 @@ function sectionsOf(host: Host, { alone, categories, others }: Listing): Section
         key: `folder:${name}`,
         name,
         row: (
-          <CountedRow
+          <NotesRow
             href={folderHref(name)}
             icon="folder"
             current={current === `folder:${name}`}
             count={count}
           >
             {name}
-          </CountedRow>
+          </NotesRow>
         ),
       })),
       below: (
@@ -295,7 +364,7 @@ function sectionsOf(host: Host, { alone, categories, others }: Listing): Section
           {loose.slice(0, LOOSE).map((file) => (
             // Taken to a folder with the mouse, not to another place in this list.
             <li key={file.path} data-drag={Platform.isMobile ? undefined : ""}>
-              <Item href={fileHref(file)} icon="file-text" current={current === `note:${file.path}`}>
+              <Item href={fileHref(file)} icon="file-text" current={current === noteOf(file.path)}>
                 <span className="min-w-0 flex-1 truncate">{file.basename}</span>
               </Item>
             </li>
@@ -314,9 +383,11 @@ function sectionsOf(host: Host, { alone, categories, others }: Listing): Section
 }
 
 /** Whether the page the person is on is a row of this section, listed or not. */
-const holds = ({ key, rows }: SectionOf, host: Host) =>
+const holds = ({ key, rows }: SectionOf, host: Host, now: Arrangement) =>
   rows.some((r) => r.key === host.current || r.key === here(host)) ||
-  (key === OTHER && host.current?.startsWith("note:") === true);
+  (key === OTHER &&
+    host.current?.startsWith(noteOf("")) === true &&
+    now.items[PINNED]?.includes(host.current) !== true);
 
 /** The sections as the person has arranged them. Kept here too, so that a move shows at once. */
 function useArrangement(host: Host) {
@@ -336,7 +407,17 @@ function Sections({ host, listing }: { host: Host; listing: Listing }) {
   const { now, latest, change } = useArrangement(host);
   const box = useRef<HTMLDivElement>(null);
   const [said, say] = useState("");
-  const sections = inOrder(sectionsOf(host, listing), (s) => s.key, now.sections);
+  const unpin = (path: string) => {
+    const links = () => [
+      ...(box.current?.querySelectorAll<HTMLElement>(`[data-move="${PINNED}"] li a`) ?? []),
+    ];
+    const at = links().findIndex((a) => a.parentElement?.contains(a.ownerDocument.activeElement));
+    change(pinToggled(latest.current, path));
+    const left = links();
+    // Its button is gone: on to the pin that took its place, or the first of what is below.
+    (left[Math.min(at, left.length - 1)] ?? box.current?.querySelector<HTMLElement>("a, button"))?.focus();
+  };
+  const sections = inOrder(sectionsOf(host, listing, now, unpin), (s) => s.key, now.sections);
   const drop = (el: HTMLElement, keys: string[]) => {
     const key = el.dataset.move ?? "";
     // The list it is in, or none for a section.
@@ -365,7 +446,7 @@ function Sections({ host, listing }: { host: Host; listing: Listing }) {
                 count={count}
                 open={open}
                 current={here(host) === key}
-                holdsCurrent={!open && holds(section, host)}
+                holdsCurrent={!open && holds(section, host, now)}
                 toggle={() => change(toggled(latest.current, key))}
               />
               {open ? (
@@ -389,6 +470,42 @@ function Sections({ host, listing }: { host: Host; listing: Listing }) {
   );
 }
 
+/** The first row of the left sidebar, whichever list is below it. */
+export function SidebarTop({ host, shown }: { host: Host; shown: SidebarKind }) {
+  const folders = shown === "folders";
+  const { current } = host;
+  return (
+    <div className="mb-2 flex gap-1 text-sidebar-foreground">
+      <a
+        href={HOME_HREF}
+        aria-label="Kibako home"
+        aria-current={current === "home" ? "page" : undefined}
+        className={cn(ITEM, "min-w-0 flex-1 gap-2.5 px-2", current === "home" && CURRENT)}
+      >
+        <img src={logo} alt="" draggable={false} className="size-5 flex-none" />
+        <span className="truncate font-heading text-foreground text-lg leading-none">Kibako</span>
+      </a>
+      <button
+        type="button"
+        // Obsidian shows this under the pointer.
+        aria-label={host.findKeys ? `Find a note (${host.findKeys})` : "Find a note"}
+        onClick={host.findNote}
+        className={ICON}
+      >
+        <Icon name="search" className="opacity-80" />
+      </button>
+      <button
+        type="button"
+        aria-label={folders ? "Back to Kibako" : "Show folders"}
+        onClick={() => host.showSidebar(folders ? "kibako" : "folders")}
+        className={cn(ICON, SWITCH, folders && CURRENT)}
+      >
+        <Icon name="folder-tree" className={folders ? undefined : "opacity-80"} />
+      </button>
+    </div>
+  );
+}
+
 export function Sidebar({ host }: { host: Host }) {
   const { store, current } = host;
   const waiting = store.suggestions.length;
@@ -397,40 +514,23 @@ export function Sidebar({ host }: { host: Host }) {
   const inInbox = current === `folder:${inbox ?? INBOX}`;
   return (
     <nav aria-label="Kibako" className="flex min-h-full flex-col px-3 pt-2 pb-3 text-sidebar-foreground">
-      {/* Things to do, in a frame each; the lists below are places to go. */}
-      <div className="mb-2 flex gap-1.5">
-        <button type="button" onClick={host.newNote} className={cn(DO, "flex-1")}>
-          <Icon name="square-pen" className="opacity-80" />
-          New note
-        </button>
-        <button
-          type="button"
-          // Obsidian shows this under the pointer.
-          aria-label={host.findKeys ? `Find a note (${host.findKeys})` : "Find a note"}
-          onClick={host.findNote}
-          className={cn(DO, "w-9")}
-        >
-          <Icon name="search" className="opacity-80" />
-        </button>
-      </div>
+      <SidebarTop host={host} shown="kibako" />
+      <button type="button" onClick={host.newNote} className={DO}>
+        <Icon name="square-pen" className="opacity-80" />
+        New note
+      </button>
       <div className="flex flex-col gap-px">
-        <Item href={HOME_HREF} icon="house" current={current === "home"}>
-          Home
-        </Item>
         {/* Without a folder it is here for as long as something waits, or the person is still on it. */}
         {inbox !== null || waiting > 0 || inInbox ? (
-          <CountedRow
+          <InboxRow
             href={inbox === null ? SUGGESTIONS_HREF : folderHref(inbox)}
-            icon="inbox"
             current={inInbox}
             waiting={waiting}
             // Beside the amber number a 0 would only be misread.
             count={
               inbox === null || (waiting > 0 && listing.inbox.length === 0) ? null : listing.inbox.length
             }
-          >
-            Inbox
-          </CountedRow>
+          />
         ) : null}
         {store.days().length > 0 ? (
           <div className="group/type relative">

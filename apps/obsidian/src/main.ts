@@ -19,12 +19,21 @@ import {
   type ViewState,
   WorkspaceLeaf,
 } from "obsidian";
-import { type Arrangement, arranged, UNARRANGED } from "./arrangement.ts";
+import {
+  type Arrangement,
+  arranged,
+  isPinned,
+  noteOf,
+  pinsMoved,
+  pinToggled,
+  UNARRANGED,
+} from "./arrangement.ts";
 import { baseFileText } from "./base-file.ts";
 import { CARDS_VIEW, cardsOptions, KibakoCardsView } from "./cards-view.tsx";
-import { type Destination, destinations, placeOf, placeOfNote } from "./categories.ts";
+import { type Destination, destinations, nearestFirst, placeOf, placeOfNote } from "./categories.ts";
 import { CATEGORY_VIEW, CategoryView } from "./category-view.tsx";
 import { inFolder } from "./daily-notes.ts";
+import { FolderTops } from "./folder-tops.tsx";
 import { HOME_VIEW, HomeView } from "./home-view.tsx";
 import { addKibakoIcon, KIBAKO_ICON } from "./icon.tsx";
 import { JOURNAL_VIEW, JournalView } from "./journal-view.tsx";
@@ -34,8 +43,7 @@ import { folderKey, INBOX, isInbox, topFolder } from "./other-notes.ts";
 import { OTHER_VIEW, OtherView } from "./other-view.tsx";
 import { PAGE_VIEW, PageView } from "./page-view.tsx";
 import { ReactView } from "./react-view.tsx";
-import { addSidebarSwitch, focusSidebarSwitch, type SidebarKind } from "./sidebar-switch.ts";
-import { SIDEBAR_VIEW, SidebarView } from "./sidebar-view.tsx";
+import { focusSwitch, SIDEBAR_VIEW, type SidebarKind, SidebarView } from "./sidebar-view.tsx";
 import { Store } from "./store.ts";
 import { cardActions, type Host } from "./ui.tsx";
 
@@ -76,6 +84,7 @@ export default class KibakoPlugin extends Plugin {
   /** Panes where the person asked for the markdown of this note. */
   private editing = new WeakMap<WorkspaceLeaf, string>();
   private waiting: HTMLElement | null = null;
+  private tops = new FolderTops();
   private actions!: ViewActions;
   private offer!: NonNullable<Host["offer"]>;
   /** Files being made right now, so a second press does not make another. */
@@ -138,6 +147,16 @@ export default class KibakoPlugin extends Plugin {
     this.registerEvent(
       this.app.workspace.on("file-menu", (menu, file) => {
         if (!(file instanceof TFile)) return;
+        if (file.extension === "md") {
+          const pinned = isPinned(this.settings.sidebar, file.path);
+          menu.addItem((item) =>
+            item
+              .setSection("action")
+              .setTitle(pinned ? "Unpin from sidebar" : "Pin to sidebar")
+              .setIcon(pinned ? "pin-off" : "pin")
+              .onClick(() => this.pin(file)),
+          );
+        }
         if (this.canArchive(file)) {
           const archived = this.store.isArchived(file);
           menu.addItem((item) =>
@@ -171,7 +190,7 @@ export default class KibakoPlugin extends Plugin {
     });
     this.register(() => {
       document.body.removeClass("kibako-paper");
-      for (const el of Array.from(document.querySelectorAll(".kibako-switch"))) el.remove();
+      this.tops.remove();
       // By leaf, not in `document`: notes can be in windows of their own.
       for (const leaf of this.app.workspace.getLeavesOfType("markdown"))
         leaf.view.containerEl.querySelector(`.${PAGE_BUTTON}`)?.remove();
@@ -251,6 +270,7 @@ export default class KibakoPlugin extends Plugin {
       },
       findNote: () => this.command("switcher:open", "Turn on Quick switcher"),
       findKeys: this.keysOf("switcher:open"),
+      showSidebar: (kind) => void this.showSidebar(kind),
       newNote: () => this.pickAndCreate(),
       newNoteOf: (type) => void this.newNote(type),
       browse: this.browse,
@@ -262,8 +282,14 @@ export default class KibakoPlugin extends Plugin {
     };
   }
 
-  /** What the main pane shows, for the sidebar's highlight. The sidebar itself being clicked changes nothing. */
+  /** For the sidebar's highlight: a pinned note is on its own row, any other in the list it belongs to. */
   private current(): string | null {
+    const { file } = (this.app.workspace.getMostRecentLeaf()?.view ?? {}) as { file?: TFile | null };
+    return file && isPinned(this.settings.sidebar, file.path) ? noteOf(file.path) : this.place();
+  }
+
+  /** What the main pane shows, or the list that note is in. The sidebar itself being clicked changes nothing. */
+  private place(): string | null {
     const view = this.app.workspace.getMostRecentLeaf()?.view;
     if (!view) return null;
     if (view.getViewType() === HOME_VIEW) return "home";
@@ -284,7 +310,7 @@ export default class KibakoPlugin extends Plugin {
     const place = placeOfNote(file.path, this.store.typesByName());
     if (place) return "type" in place ? `type:${place.type.id}` : `notes:${place.category}`;
     const folder = topFolder(file.path);
-    return folder === null ? `note:${file.path}` : `folder:${folder}`;
+    return folder === null ? noteOf(file.path) : `folder:${folder}`;
   }
 
   private basePath(type: VaultType): string {
@@ -314,6 +340,17 @@ export default class KibakoPlugin extends Plugin {
     await Promise.all([this.saveData(this.settings), this.refreshOwn()]);
   }
 
+  private pin(file: TFile): void {
+    const next = pinToggled(this.settings.sidebar, file.path);
+    void this.arrangeSidebar(next);
+    // Otherwise the sidebar shows it.
+    if (this.shows(SIDEBAR_VIEW)) return;
+    const pinned = isPinned(next, file.path);
+    new Notice(
+      `${pinned ? "Pinned" : "Unpinned"} “${file.basename}” ${pinned ? "to" : "from"} the Kibako sidebar`,
+    );
+  }
+
   /** Draw every open page and card view again. */
   private async refresh(): Promise<void> {
     const count = this.store.suggestions.length;
@@ -322,7 +359,6 @@ export default class KibakoPlugin extends Plugin {
     // One pane that fails must not keep the others from being drawn.
     await Promise.allSettled([...this.noteViews().map((view) => view.refresh()), this.refreshOwn()]);
     this.addPageButtons();
-    this.addSwitches();
   }
 
   private noteViews(): (PageView | KibakoCardsView)[] {
@@ -342,6 +378,7 @@ export default class KibakoPlugin extends Plugin {
   private async refreshOwn(): Promise<void> {
     // Obsidian's own panes: the left side, whichever list is in it, and notes in the editor.
     document.body.toggleClass("kibako-paper", !this.settings.matchTheme);
+    this.drawTops();
     const leaves = OWN_VIEWS.flatMap((type) => this.app.workspace.getLeavesOfType(type));
     await Promise.allSettled(
       leaves.map(({ view }) => (view instanceof ReactView ? view.refresh() : undefined)),
@@ -380,12 +417,14 @@ export default class KibakoPlugin extends Plugin {
       vault.on("rename", (file, old) => {
         moved(old);
         moved(file.path);
+        // Obsidian says this of each file in a folder too.
+        const pins = pinsMoved(this.settings.sidebar, old, file.path);
+        if (pins !== this.settings.sidebar) void this.arrangeSidebar(pins);
       }),
     );
     const placed = debounce(() => {
       if (!this.store.ready) return;
       this.addPageButtons();
-      this.addSwitches();
       void this.refreshOwn();
       seen();
     }, 50);
@@ -424,22 +463,20 @@ export default class KibakoPlugin extends Plugin {
 
   // ---- The left sidebar ----
 
-  private addSwitches(): void {
-    const { workspace } = this.app;
-    for (const [type, kind] of [
-      [SIDEBAR_VIEW, "kibako"],
-      [FOLDERS_VIEW, "folders"],
-    ] as const) {
-      for (const leaf of workspace.getLeavesOfType(type))
-        addSidebarSwitch(leaf.view.containerEl, kind, (to) => void this.showSidebar(to));
-    }
+  private drawTops(): void {
+    const folders = this.app.workspace.getLeavesOfType(FOLDERS_VIEW);
+    this.tops.draw(
+      folders.map((leaf) => leaf.view.containerEl),
+      this.host(),
+    );
   }
 
   private async showSidebar(kind: SidebarKind): Promise<void> {
     const type = kind === "kibako" ? SIDEBAR_VIEW : FOLDERS_VIEW;
     const leaf = await this.app.workspace.ensureSideLeaf(type, "left", { active: false, reveal: true });
-    this.addSwitches();
-    focusSidebarSwitch(leaf.view.containerEl);
+    this.drawTops();
+    // A sidebar that was just made is drawn by the next frame.
+    window.requestAnimationFrame(() => focusSwitch(leaf.view.containerEl));
   }
 
   private async toggleSidebar(): Promise<void> {
@@ -671,16 +708,17 @@ export default class KibakoPlugin extends Plugin {
   private pickType(
     placeholder: string,
     then: (type: VaultType) => void,
-    { label = (type: VaultType) => type.name, always = false } = {},
+    { label = (type: VaultType) => type.name, always = false, types = this.store.typesByName() } = {},
   ): void {
-    const types = this.store.typesByName();
     if (types.length === 0) new Notice("There are no types yet. Add one to the _types folder.");
     else if (types.length === 1 && types[0] && !always) then(types[0]);
     else new TypePicker(this, types, placeholder, then, label).open();
   }
 
   private pickAndCreate(): void {
-    this.pickType("A new what?", (type) => void this.newNote(type), { label: nounOf });
+    // The one the person is at comes first, so that Enter is enough.
+    const types = nearestFirst(this.store.typesByName(), this.place());
+    this.pickType("A new what?", (type) => void this.newNote(type), { label: nounOf, types });
   }
 
   /** Words still being typed are saved first, so a change is made to the note as the person sees it. */
@@ -769,7 +807,7 @@ export default class KibakoPlugin extends Plugin {
         const path = `${folder}/Untitled${n > 0 ? ` ${n}` : ""}.md`;
         return this.app.vault.getAbstractFileByPath(path) ? free(n + 1) : path;
       };
-      const file = await this.app.vault.create(free(0), "");
+      const file = await this.createFresh(free(0), "");
       await this.app.workspace
         .getLeaf(false)
         .openFile(file, { state: { mode: "source" }, eState: { rename: "all" } });
@@ -913,10 +951,17 @@ export default class KibakoPlugin extends Plugin {
     await this.make(`note ${path}`, async () => {
       if (this.app.vault.getAbstractFileByPath(path)) return;
       await this.ensureFolder(folder);
-      await this.app.vault.create(path, newNoteText(type));
+      await this.createFresh(path, newNoteText(type));
       new Notice(`Made “${name}” in ${type.name}`);
     });
     return this.app.vault.getFileByPath(path);
+  }
+
+  /** Names such as "Untitled" come back: the pin of a deleted note is not for the next one by its name. */
+  private async createFresh(path: string, text: string): Promise<TFile> {
+    const { sidebar } = this.settings;
+    if (isPinned(sidebar, path)) await this.arrangeSidebar(pinToggled(sidebar, path));
+    return this.app.vault.create(path, text);
   }
 
   private async createNote(type: VaultType): Promise<void> {
@@ -926,7 +971,7 @@ export default class KibakoPlugin extends Plugin {
       const path = normalizePath(`${folder}/New ${type.noun}${n > 1 ? ` ${n}` : ""}.md`);
       return this.app.vault.getAbstractFileByPath(path) ? free(n + 1) : path;
     };
-    const file = await this.app.vault.create(free(1), newNoteText(type));
+    const file = await this.createFresh(free(1), newNoteText(type));
     await this.open(this.app.workspace.getLeaf(false), file.path, "markdown");
   }
 }

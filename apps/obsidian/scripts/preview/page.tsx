@@ -19,7 +19,7 @@ import type { ViewRecord } from "@core/views";
 import type { App, TFile, WorkspaceLeaf } from "obsidian";
 import { type ReactNode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { UNARRANGED } from "../../src/arrangement.ts";
+import { pinToggled, UNARRANGED } from "../../src/arrangement.ts";
 import { byCategory, placeOfNote } from "../../src/categories.ts";
 import { CategoryView } from "../../src/category-view.tsx";
 import { commonHeadings, dayName, type Entry, entriesOf } from "../../src/daily-notes.ts";
@@ -42,7 +42,7 @@ export interface Vault {
 
 declare global {
   interface Window {
-    /** `what`: a type ("recipe") and how to see it ("recipe:list+compact"), a note's path, "journal" or "journal:" and a heading, "home", "category:" and its name, "other", "sidebar" or "inbox" (":2": that many suggestions wait; "inbox:2+nofolder"). */
+    /** `what`: a type ("recipe") and how to see it ("recipe:list+compact"), a note's path, "journal" or "journal:" and a heading, "home", "category:" and its name, "other", "sidebar" or "inbox" (":2": that many suggestions wait; "inbox:2+nofolder", "sidebar:0+pinned", "sidebar:0+home" while Home is open). */
     draw: (vault: Vault, what: string) => Promise<void>;
     written: () => string;
   }
@@ -215,10 +215,16 @@ async function drawPage(view: HomeView | CategoryView | OtherView, host: Host): 
   return (view as unknown as { draw: (host: Host) => Promise<ReactNode> }).draw(host);
 }
 
+/** Notes of a few kinds, as the person would have pinned them. */
+const PINS = ["study/patterns/Backtracking.md", "cooking/Beef Pho.md", "Things to borrow.md"];
+
 /** The sidebar over the made-up vault; what is moved or closed stays so until the page goes. */
-function SidebarPreview({ host }: { host: Host }) {
-  const [sidebar, arrangeSidebar] = useState(UNARRANGED);
-  const shown = { ...host, sidebar, arrangeSidebar, current: "type:idea" } as unknown as Host;
+function SidebarPreview({ host, words }: { host: Host; words: string[] }) {
+  const [sidebar, arrangeSidebar] = useState(() =>
+    words.includes("pinned") ? PINS.reduce(pinToggled, UNARRANGED) : UNARRANGED,
+  );
+  const current = words.includes("home") ? "home" : "type:idea";
+  const shown = { ...host, sidebar, arrangeSidebar, current } as unknown as Host;
   return (
     <div
       className="workspace-leaf-content"
@@ -415,15 +421,19 @@ window.draw = async (vault, what) => {
     sidebar: UNARRANGED,
   } as unknown as Host;
   const overAll = () => {
-    const waiting = page === "category" ? 0 : Number(chosen ?? 0);
+    const waiting = page === "category" ? 0 : Number.parseInt(chosen ?? "0", 10);
+    const getFileByPath = (path: string) =>
+      vault.texts.some(([at]) => at === path) ? (fileOf(path) as TFile) : null;
     return {
       ...host,
+      app: { vault: { getFileByPath } },
       store: { ...host.store, ...storeOver(vault, types, notes, waiting) },
     } as unknown as Host;
   };
   const journal = page === "journal" ? await drawJournal(host, vault, chosen) : null;
   const root = createRoot(document.getElementById("pane") as HTMLElement);
-  if (page === "sidebar") return root.render(<SidebarPreview host={overAll()} />);
+  if (page === "sidebar")
+    return root.render(<SidebarPreview host={overAll()} words={chosen?.split("+") ?? []} />);
   if (page === "home" || page === "category" || page === "other") {
     const all = overAll();
     const leaf = null as unknown as WorkspaceLeaf;

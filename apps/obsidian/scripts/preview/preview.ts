@@ -1,6 +1,6 @@
 // pnpm preview <type or note> …: the plugin's pages in a browser without a window, for looking at a change.
 //   pnpm preview recipe "cooking/Beef Pho.md" sidebar journal journal:Learned
-//   pnpm preview inbox:4 inbox:2+nofolder sidebar:2   (so many suggestions wait; no inbox folder)
+//   pnpm preview inbox:4 inbox:2+nofolder sidebar:0+pinned   (so many suggestions wait; no inbox folder; notes pinned)
 //   pnpm preview home:2 category:Study other
 //   pnpm preview recipe:list+compact stock:compact shelf:small recipe:bare recipe:display   (what Display can do)
 // Takes each from the made-up vault, wide and narrow, light and dark, and prints where the pictures are.
@@ -75,6 +75,7 @@ const [css] = await Promise.all([
     entryPoints: [join(HERE, "page.tsx")],
     outfile: join(out, "page.js"),
     bundle: true,
+    loader: { ".svg": "dataurl" },
     format: "iife",
     platform: "browser",
     jsx: "automatic",

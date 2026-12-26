@@ -26,6 +26,17 @@ export interface Category<T, N> {
 export const isCategory = (name: string, other: string | null): boolean =>
   other !== null && name.toLowerCase() === other.toLowerCase();
 
+/** The types as they are, but first the one the person is at (as `current` in the sidebar), or those of its category. */
+export function nearestFirst<T extends { id: string; category: string | null }>(
+  types: readonly T[],
+  current: string | null,
+): T[] {
+  const category = current?.match(/^(?:category|notes):(.+)$/)?.[1];
+  const near = (t: T) =>
+    current === `type:${t.id}` || (category !== undefined && isCategory(category, t.category));
+  return [...types.filter(near), ...types.filter((t) => !near(t))];
+}
+
 const trimmed = (path: string) => path.replace(/^\/+|\/+$/g, "");
 const sameFolder = (path: string) => trimmed(path).toLowerCase();
 

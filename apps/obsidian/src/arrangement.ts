@@ -11,12 +11,15 @@ export interface Arrangement {
 
 export const UNARRANGED: Arrangement = { closed: [], sections: [], items: {} };
 
-/** The two sections that are not a category. */
+/** The sections that are not a category. */
+export const PINNED = "pinned";
 export const COLLECTIONS = "collections";
 export const OTHER = "other";
 /** "Study" and "study" are one category. */
 export const sectionOf = (category: string) => `category:${category.toLowerCase()}`;
 export const itemOf = (type: { id: string }) => `type:${type.id}`;
+/** A note by itself: a pin, or one at the top of the vault. */
+export const noteOf = (path: string) => `note:${path}`;
 export const notesOf = (category: string) => `notes:${category.toLowerCase()}`;
 
 /** `first` as it is, and each of `rest` that is not in it right after the one it follows in `rest`. */
@@ -54,6 +57,36 @@ export function placed(now: Arrangement, section: string | null, keys: readonly 
 export function toggled(now: Arrangement, section: string): Arrangement {
   const closed = now.closed.filter((key) => key !== section);
   return { ...now, closed: closed.length < now.closed.length ? closed : [...closed, section] };
+}
+
+const withPins = (now: Arrangement, keys: string[]): Arrangement => ({
+  ...now,
+  items: { ...now.items, [PINNED]: keys },
+});
+
+/** The notes the person pinned, in their order. One that is gone stays, since a sync can bring it back. */
+export const pinsOf = ({ items }: Arrangement): string[] =>
+  (items[PINNED] ?? []).map((key) => key.slice(noteOf("").length));
+
+export const isPinned = ({ items }: Arrangement, path: string) =>
+  items[PINNED]?.includes(noteOf(path)) === true;
+
+/** Pins the note below the others, with the list open to show it, or takes it out. */
+export function pinToggled(now: Arrangement, path: string): Arrangement {
+  const keys = now.items[PINNED] ?? [];
+  if (isPinned(now, path))
+    return withPins(
+      now,
+      keys.filter((key) => key !== noteOf(path)),
+    );
+  return { ...withPins(now, [...keys, noteOf(path)]), closed: now.closed.filter((key) => key !== PINNED) };
+}
+
+/** Pins go with a note that gets another name or folder. The same object when none does. */
+export function pinsMoved(now: Arrangement, from: string, to: string): Arrangement {
+  if (!isPinned(now, from)) return now;
+  const keys = (now.items[PINNED] ?? []).map((key) => (key === noteOf(from) ? noteOf(to) : key));
+  return withPins(now, [...new Set(keys)]);
 }
 
 /** Everything Kibako lists, with the categories and the collections in the person's order. */

@@ -30,6 +30,7 @@ import { Markdown } from "./markdown.tsx";
 import { noteDrag, type Target } from "./note-drag.ts";
 import { showNoteMenu } from "./note-menu.ts";
 import type { Offered } from "./section-editor.ts";
+import type { SidebarKind } from "./sidebar-view.tsx";
 import type { LoadedNote, Store, WaitingSuggestion } from "./store.ts";
 import { Suggestions } from "./suggestions.tsx";
 import { Editor } from "./write.tsx";
@@ -76,6 +77,8 @@ export interface Host {
   findNote: () => void;
   /** The keys that open it too, as Obsidian writes them; "" without any. */
   findKeys: string;
+  /** Kibako's list or Obsidian's own folders, on the left. */
+  showSidebar: (kind: SidebarKind) => void;
   /** Ask which type, then start a note of it. */
   newNote: () => void;
   newNoteOf: (type: VaultType) => void;
@@ -83,7 +86,7 @@ export interface Host {
   browse: Map<string, BrowseState>;
   /** Opens one of these notes by chance; without them, one of what is chosen above the type's collection. */
   pick: (type: VaultType, from?: readonly ViewRecord[]) => void;
-  /** Where the main pane is, for the sidebar: "home", "journal", "other", "folder:<name>", "category:<name>", "notes:<category>", "note:<path>", "type:<id>" or nowhere of ours. */
+  /** Where the main pane is, for the sidebar: "home", "journal", "other", "folder:<name>", "category:<name>", "notes:<category>", "note:<path>" (pinned, or at the top of the vault), "type:<id>" or nowhere of ours. */
   current: string | null;
   /** Whether the Kibako sidebar is in sight. */
   railShown: boolean;
@@ -104,7 +107,8 @@ export const OTHER_HREF = "kibako-other:";
 export const JOURNAL_HREF = "kibako-journal:";
 export const folderHref = (name: string) => `${OTHER_HREF}${encodeURIComponent(name)}`;
 export const fileHref = (file: TFile) => `${FILE}${encodeURIComponent(file.path)}`;
-export const noteHref = (record: ViewRecord) => `${NOTE}${encodeURIComponent(record.id)}`;
+export const pageHref = (path: string) => `${NOTE}${encodeURIComponent(path)}`;
+export const noteHref = (record: ViewRecord) => pageHref(record.id);
 export const categoryHref = (name: string) => `${CATEGORY}${encodeURIComponent(name)}`;
 export const notesHref = (category: string) => `${NOTES}${encodeURIComponent(category)}`;
 export const collectionHref = (type: VaultType) => `${COLLECTION}${type.id}`;
