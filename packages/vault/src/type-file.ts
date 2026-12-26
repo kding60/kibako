@@ -311,7 +311,8 @@ function edit(f: FieldDef): FieldEdit | undefined {
   if (f.type === "choice") return { ...base, kind: "choice", options: f.options ?? [] };
   if (f.type === "rating" && !f.practice) return { ...base, kind: "rating", max: f.max ?? 5 };
   if (f.type === "date") return { ...base, kind: "date", ...(f.yearly ? { yearly: true as const } : {}) };
-  return undefined;
+  if (f.type === "rating" || f.type === "checkbox") return undefined;
+  return { ...base, kind: f.type };
 }
 
 function figure(f: FieldDef, byKey: ReadonlyMap<string, FieldDef>): Figure {

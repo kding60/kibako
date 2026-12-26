@@ -9,6 +9,15 @@ export const PAGE_VIEW = "kibako-page";
 const LINKED_SHOWN = 10;
 const DAYS_SHOWN = 5;
 
+/** The same for a file that is renamed: what is being written on its page stays. */
+const keys = new WeakMap<TFile, number>();
+let made = 0;
+function keyOf(file: TFile): number {
+  const key = keys.get(file) ?? ++made;
+  keys.set(file, key);
+  return key;
+}
+
 /** A note's page in place of its markdown. The file stays the same, so backlinks and history work. */
 export class PageView extends FileView {
   private root: ReactRoot | null = null;
@@ -107,7 +116,7 @@ export class PageView extends FileView {
         {note.type === null ? (
           <BrokenType typeId={note.typeId} problems={note.problems} />
         ) : (
-          <NotePage key={file.path} host={host} note={note} edit={(line) => this.edit(line)}>
+          <NotePage key={keyOf(file)} host={host} note={note} edit={(line) => this.edit(line)}>
             <LinkedFrom host={host} {...linked} showAll={() => this.showAllLinked()} />
             <InJournal {...days} showAll={() => this.showAllDays()} />
           </NotePage>

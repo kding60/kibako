@@ -21,7 +21,10 @@ const rules: Record<string, Rule> = {
   },
   "@app/obsidian": {
     dir: "apps/obsidian/src",
-    allow: (pkg) => ["@core/vault", "@core/views", "obsidian", "react", "react-dom", "cn"].includes(pkg),
+    // Obsidian hands a plugin its own CodeMirror, on phones too: the build leaves it out.
+    allow: (pkg) =>
+      ["@core/vault", "@core/views", "obsidian", "react", "react-dom", "cn"].includes(pkg) ||
+      pkg.startsWith("@codemirror/"),
     why: "the plugin runs on phones too: no node modules, and files only through Obsidian",
   },
   "@app/vault-server": {

@@ -8,12 +8,15 @@ import {
   parseNote,
   parseTypeFile,
   partsOf,
+  setProperty,
+  setSection,
   typeIdAt,
   type VaultType,
   wordsAround,
 } from "@core/vault";
 import { type Look, readLook } from "@core/vault/view";
-import type { TFile } from "obsidian";
+import type { ViewRecord } from "@core/views";
+import type { App, TFile } from "obsidian";
 import { type ReactNode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { UNARRANGED } from "../../src/arrangement.ts";
@@ -21,10 +24,11 @@ import { byCategory, placeOfNote } from "../../src/categories.ts";
 import { commonHeadings, dayName, type Entry, entriesOf } from "../../src/daily-notes.ts";
 import { InboxPage } from "../../src/inbox-page.tsx";
 import { Journal } from "../../src/journal.tsx";
+import { linkOffers } from "../../src/link-offers.ts";
 import { InJournal, LinkedFrom } from "../../src/linked-from.tsx";
 import { NoteList } from "../../src/other-view.tsx";
 import { Sidebar } from "../../src/sidebar-view.tsx";
-import type { Day, LoadedNote, WaitingSuggestion } from "../../src/store.ts";
+import type { Day, LoadedNote, Store, WaitingSuggestion } from "../../src/store.ts";
 import { Collection, type Host, NotePage, noteHref, Root } from "../../src/ui.tsx";
 
 export interface Vault {
@@ -38,6 +42,7 @@ declare global {
   interface Window {
     /** `what`: a type ("recipe") and how to see it ("recipe:list+compact"), a note's path, "journal" or "journal:" and a heading, "sidebar" or "inbox" (":2": that many suggestions wait; "inbox:2+nofolder"). */
     draw: (vault: Vault, what: string) => Promise<void>;
+    written: () => string;
   }
 }
 
@@ -252,6 +257,98 @@ function CollectionPreview(props: {
   );
 }
 
+/** What is changed on a note's page is kept until the page goes, by the same rules as in a vault. */
+function keep(vault: Vault, notes: LoadedNote[]) {
+  const texts = new Map(vault.texts);
+  const drawn = new Set<(note: LoadedNote) => void>();
+  const reread = (note: LoadedNote, text: string, path = note.record.id): LoadedNote => {
+    texts.set(path, text);
+    const photo = Object.values(note.record.data).find((v) => typeof v === "object" && v && "src" in v);
+    const parsed = parseNote(note.type, text, {
+      fileName: fileOf(path).basename,
+      resolveImage: () => (photo as { src: string } | undefined) ?? null,
+    });
+    return {
+      ...parsed,
+      type: note.type,
+      record: { ...note.record, id: path, title: parsed.title, data: parsed.data },
+    };
+  };
+  let current: LoadedNote | null = null;
+  const show = (note: LoadedNote) => {
+    current = note;
+    // As long after as Obsidian says that a file changed.
+    setTimeout(() => {
+      for (const draw of drawn) draw(note);
+    }, 60);
+  };
+  const store = {
+    patch: async (record: ViewRecord, ref: string, value: unknown) => {
+      if (!current) return { ok: false, message: "Not here." };
+      const result = setProperty(current.type, texts.get(record.id) ?? "", ref.slice(5), value);
+      if (result.ok) show(reread(current, result.text));
+      return result;
+    },
+    write: async (record: ViewRecord, ref: string, was: string, words: string) => {
+      if (!current) return { ok: false, message: "Not here." };
+      const result = setSection(current.type, texts.get(record.id) ?? "", ref.slice(5), was, words);
+      if (!result.ok)
+        return { ...result, now: result.now && { ...result.now, field: `data.${result.now.field}` } };
+      const note = reread(current, result.text);
+      show(note);
+      return { ok: true, field: `data.${result.field}`, words: result.words, note };
+    },
+    attach: async () => ({ ok: false, message: "Nothing is kept here." }),
+    rename: async (record: ViewRecord, title: string) => {
+      if (current)
+        show(reread(current, texts.get(record.id) ?? "", record.id.replace(/[^/]*$/, `${title}.md`)));
+      return { ok: true };
+    },
+  };
+  const app = {
+    vault: { getMarkdownFiles: () => [] },
+    fileManager: { generateMarkdownLink: (file: TFile) => `[[${file.basename}]]` },
+  };
+  const linkable = () =>
+    notes.map((n) => ({
+      file: fileOf(n.record.id),
+      type: n.type,
+      titles: [n.title],
+      aliases: [],
+      archived: false,
+      first: false,
+    }));
+  const offer = linkOffers(app as unknown as App, { ready: true, linkable } as unknown as Store, () => true);
+  /** What the file says now, for a test of what was written. */
+  window.written = () => (current ? (texts.get(current.record.id) ?? "") : "");
+  return {
+    store,
+    offer,
+    drawn,
+    start: (note: LoadedNote) => {
+      current ??= note;
+    },
+  };
+}
+
+function Kept({
+  saved,
+  first,
+  children,
+}: {
+  saved: ReturnType<typeof keep>;
+  first: LoadedNote;
+  children: (note: LoadedNote) => ReactNode;
+}) {
+  const [note, setNote] = useState(first);
+  useEffect(() => {
+    saved.start(first);
+    saved.drawn.add(setNote);
+    return () => void saved.drawn.delete(setNote);
+  }, [saved, first]);
+  return children(note);
+}
+
 window.draw = async (vault, what) => {
   const types = vault.texts.flatMap(([path, text]) => {
     const id = typeIdAt(path);
@@ -279,6 +376,7 @@ window.draw = async (vault, what) => {
     throw new Error(`"${what}" is not a type, nor the path of a note that has one`);
 
   const nothing = () => {};
+  const saved = keep(vault, notes);
   const host = {
     app: {},
     store: {
@@ -286,7 +384,9 @@ window.draw = async (vault, what) => {
       types: new Map(types.map((t) => [t.id, t])),
       collections: () => [],
       listNameOf: () => "Notes",
+      ...saved.store,
     },
+    offer: saved.offer,
     // As in Obsidian the buttons are enabled, but nothing here is saved.
     actions: { detailHref: noteHref, patchField: async () => ({ ok: true }) },
     browse: new Map(),
@@ -309,9 +409,13 @@ window.draw = async (vault, what) => {
           words={chosen?.split("+") ?? []}
         />
       ) : note ? (
-        <NotePage host={host} note={note} edit={nothing}>
-          <Linking host={host} vault={vault} notes={notes} own={note.record.id} />
-        </NotePage>
+        <Kept saved={saved} first={note}>
+          {(now) => (
+            <NotePage key={now.record.id} host={host} note={now} edit={nothing}>
+              <Linking host={host} vault={vault} notes={notes} own={note.record.id} />
+            </NotePage>
+          )}
+        </Kept>
       ) : page === "inbox" ? (
         <InboxPreview host={host} vault={vault} words={chosen?.split("+") ?? []} />
       ) : (

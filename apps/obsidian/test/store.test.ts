@@ -32,6 +32,7 @@ function vaultOf(texts: Map<string, string>) {
   const add = (path: string) => {
     const file = Object.assign(new TFile(), {
       path,
+      name: path.replace(/^.*\//, ""),
       basename: path.replace(/^.*\//, "").replace(/\.md$/, ""),
       extension: "md",
       stat: { mtime: mtime++, ctime: 0, size: 0 },
@@ -48,6 +49,7 @@ function vaultOf(texts: Map<string, string>) {
       ),
     }),
     getAbstractFileByPath: (path: string) => files.get(path) ?? null,
+    getFileByPath: (path: string) => files.get(path) ?? null,
     read,
     cachedRead: read,
     process: async (file: InstanceType<typeof TFile>, change: (text: string) => string) => {
@@ -58,6 +60,12 @@ function vaultOf(texts: Map<string, string>) {
   const trashFile = vi.fn(async (file: { path: string }) => {
     texts.delete(file.path);
     files.delete(file.path);
+  });
+  const renameFile = vi.fn(async (file: InstanceType<typeof TFile>, to: string) => {
+    texts.set(to, texts.get(file.path) ?? "");
+    texts.delete(file.path);
+    files.delete(file.path);
+    add(to);
   });
   // Obsidian's index, for `[[links]]` in the text and `key: "[[links]]"` in the properties.
   const find = (link: string) => [...files.values()].find((f) => f.basename === link) ?? null;
@@ -97,7 +105,11 @@ function vaultOf(texts: Map<string, string>) {
       );
     },
   };
-  return { app: { vault, fileManager: { trashFile }, metadataCache } as unknown as App, vault, trashFile };
+  return {
+    app: { vault, fileManager: { trashFile, renameFile }, metadataCache } as unknown as App,
+    vault,
+    trashFile,
+  };
 }
 
 let texts: Map<string, string>;
@@ -116,6 +128,53 @@ beforeEach(async () => {
   made = vaultOf(texts);
   store = new Store(made.app);
   await store.loadTypes();
+});
+
+describe("writing on a page", () => {
+  it("saves a section and says what the note is now, before Obsidian does", async () => {
+    const { record } = await open();
+    const field = "data.things_i_said_i_d_do";
+    const saved = await store.write(
+      record,
+      field,
+      "- [ ] Send the deck\n- [ ] Introduce Dev",
+      "- [ ] Rest\nSleep",
+    );
+    expect(saved).toMatchObject({ ok: true, field, words: "- [ ] Rest\n- [ ] Sleep" });
+    expect("note" in saved && saved.note?.record.data.things_i_said_i_d_do).toHaveLength(2);
+    expect(texts.get(PRIYA)).toBe(NOTE.replace(/- \[ \] Send.*\n.*\n/, "- [ ] Rest\n- [ ] Sleep\n"));
+    expect(await store.write(record, field, "- [ ] Send the deck", "- [ ] x")).toMatchObject({
+      ok: false,
+      now: { field, words: "- [ ] Rest\n- [ ] Sleep" },
+    });
+  });
+
+  it("renames the file, and keeps in a title what a file's name can't have", async () => {
+    const { record } = await open();
+    expect(await store.rename(record, "Priya Shah")).toEqual({ ok: true });
+    expect(texts.get("people/Priya Shah.md")).toBe(NOTE);
+    const next = { ...record, id: "people/Priya Shah.md" };
+    expect(await store.rename(next, "Priya: a friend?")).toEqual({ ok: true });
+    const path = "people/Priya a friend.md";
+    expect(texts.get(path)).toBe(NOTE.replace("person\n", 'person\ntitle: "Priya: a friend?"\n'));
+    await store.rename({ ...record, id: path }, "Priya");
+    expect(texts.get(PRIYA)).toBe(NOTE.replace("person\n", "person\ntitle: Priya\n"));
+  });
+
+  it("leaves the name of a file that never was its title, and other notes", async () => {
+    texts.set(PRIYA, NOTE.replace("person\n", "person\ntitle: Pip\n"));
+    const { record } = await open();
+    expect(await store.rename(record, "Pippa")).toEqual({ ok: true });
+    expect(texts.get(PRIYA)).toContain("title: Pippa\n");
+    texts.set("people/Dev.md", NOTE);
+    made = vaultOf(texts);
+    store = new Store(made.app);
+    await store.loadTypes();
+    texts.set(PRIYA, NOTE);
+    expect(await store.rename(record, "Dev")).toMatchObject({ ok: false });
+    expect(await store.rename(record, "???")).toMatchObject({ ok: false });
+    expect(texts.get(PRIYA)).toBe(NOTE);
+  });
 });
 
 describe("ticking a task", () => {

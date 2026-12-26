@@ -262,7 +262,11 @@
   z-index: 1;
   pointer-events: none;
 }
-.kibako article [data-cover] button {
+/* On the note's own page the picture can be pointed at, to change it. */
+.kibako article [data-cover]:has(input[type="file"]) {
+  pointer-events: auto;
+}
+.kibako article [data-cover] :is(button, textarea) {
   pointer-events: auto;
 }
 /* On a phone the rail's rows are finger-sized, and "add one", which needs a pointer to appear, is only in
@@ -460,4 +464,311 @@ body:not(.is-mobile) .kibako li:is(:hover, :has(> .kibako-turn :focus-visible)) 
 .kibako-picker-collection {
   float: right;
   color: var(--text-faint);
+}
+
+/* A section while it is written in: the same type, places and marks as when it is read, so that nothing jumps
+   when it opens. CodeMirror's own look is undone first. */
+.kibako .kibako-write {
+  --hang: 0px;
+  outline: none;
+  background: transparent;
+}
+.kibako .kibako-write :is(.cm-scroller, .cm-content, .cm-line) {
+  padding: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: inherit;
+}
+/* Lines of code and of a table keep their shape, and are scrolled to. */
+.kibako .kibako-write .cm-scroller {
+  margin-inline: -2px;
+  padding-inline: 2px;
+  overflow: auto hidden;
+}
+.kibako .kibako-write .cm-content {
+  /* As wide as the section, whatever has to be scrolled to. */
+  min-width: 0;
+  caret-color: var(--primary);
+  min-height: 1.625rem;
+}
+.kibako .kibako-write .cm-placeholder {
+  color: var(--muted-foreground);
+}
+.kibako .kibako-write .cm-line {
+  position: relative;
+  max-width: var(--measure);
+}
+.kibako .kibako-write .kibako-w-item {
+  padding-left: var(--hang);
+}
+.kibako .kibako-write .kibako-w-in {
+  margin-left: 1.25em;
+}
+.kibako .kibako-write .kibako-w-mark {
+  position: absolute;
+  left: 0;
+  text-indent: 0;
+  user-select: none;
+}
+.kibako .kibako-write .kibako-w-bullet::before {
+  content: "•";
+  color: var(--muted-foreground);
+}
+.kibako .kibako-write :is(.kibako-w-box, .kibako-w-ticked) {
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.1875rem;
+  border: 1px solid var(--input);
+  border-radius: calc(var(--radius) * 0.6);
+  background: var(--card);
+  cursor: pointer;
+}
+.kibako .kibako-write .kibako-w-ticked {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.kibako .kibako-write .kibako-w-ticked::before {
+  content: "✓";
+  position: absolute;
+  inset: 0;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 0.875rem;
+  text-align: center;
+}
+.kibako .kibako-write .kibako-w-done {
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+}
+.kibako .kibako-write .kibako-w-blank {
+  line-height: 0.625;
+}
+.kibako .kibako-write :is(.kibako-w-strong, .kibako-w-date) {
+  font-weight: 600;
+}
+.kibako .kibako-write .kibako-w-em {
+  font-style: italic;
+}
+.kibako .kibako-write .kibako-w-gone {
+  text-decoration: line-through;
+}
+.kibako .kibako-write .kibako-w-lit {
+  background: color-mix(in oklch, var(--pending) 30%, transparent);
+}
+.kibako .kibako-write :is(.kibako-w-code, .kibako-w-block) {
+  font-family: var(--font-monospace, ui-monospace, monospace);
+  font-size: 0.875em;
+}
+.kibako .kibako-write .kibako-w-block {
+  width: max-content;
+  min-width: 100%;
+  max-width: none;
+  white-space: pre;
+}
+.kibako .kibako-write .kibako-w-fenced {
+  padding-inline: 1rem;
+  background: var(--card);
+}
+.kibako .kibako-write .kibako-w-link {
+  color: var(--primary);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+.kibako .kibako-write .kibako-w-syntax {
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+.kibako .kibako-write .kibako-w-quoted {
+  padding-left: 1rem;
+  border-left: 2px solid var(--rule);
+}
+.kibako .kibako-write .kibako-w-heading {
+  font-weight: 600;
+}
+.kibako .kibako-write .kibako-w-h2 {
+  padding-bottom: 0.875rem;
+  font-family: var(--font-serif);
+  font-size: 1.375rem;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.008em;
+}
+.kibako .kibako-write .kibako-w-h2 + .kibako-w-blank {
+  line-height: 0.25;
+}
+/* As far in as Obsidian's lists are on a page. */
+.kibako .kibako-write-markdown .kibako-w-bullet {
+  left: 1.75em;
+}
+.kibako .kibako-write-markdown .kibako-w-number {
+  left: 1.5em;
+}
+.kibako .kibako-write-markdown .kibako-w-item {
+  padding-top: 0.1875rem;
+  padding-bottom: 0.1875rem;
+}
+.kibako .kibako-write-markdown {
+  --hang: 2.7em;
+  font-size: 1.0625rem;
+  line-height: 1.625rem;
+}
+.kibako .kibako-write-markdown .kibako-w-number::after {
+  content: ".";
+}
+.kibako [data-style="note"] .kibako-write-markdown {
+  line-height: 1.75rem;
+}
+.kibako [data-style="note"] [data-level="3"] .kibako-write-markdown {
+  font-size: 0.9375rem;
+  line-height: 1.5rem;
+}
+.kibako .kibako-write-checklist {
+  --hang: 1.625rem;
+}
+.kibako .kibako-write-checklist .kibako-w-item {
+  max-width: none;
+  padding-block: 0.4375rem;
+}
+@media (max-width: 40rem) {
+  .kibako .kibako-write-checklist .kibako-w-item {
+    padding-block: 0.5625rem;
+  }
+}
+/* An ingredient has a box on the page, which is not in the note. */
+.kibako .kibako-write-checklist .kibako-w-bullet {
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.1875rem;
+  border: 1px solid var(--input);
+  border-radius: calc(var(--radius) * 0.6);
+  background: var(--card);
+}
+.kibako .kibako-write-list {
+  font-size: 1.0625rem;
+  line-height: 1.75rem;
+}
+.kibako [data-level="3"] .kibako-write-list {
+  font-size: 0.9375rem;
+  line-height: 1.5rem;
+}
+.kibako .kibako-write-list .kibako-w-item {
+  padding-block: 0.625rem;
+}
+.kibako .kibako-write-list .cm-line:first-child {
+  padding-top: 0;
+}
+.kibako .kibako-write-list .cm-line:last-child {
+  padding-bottom: 0;
+}
+.kibako .kibako-write-list :where(.kibako-w-item) + .kibako-w-item {
+  border-top: 1px solid var(--border);
+}
+.kibako
+  :is(.kibako-write-list, .kibako-write-quote, .kibako-write-timeline, .kibako-write-checklist)
+  .kibako-w-bullet::before {
+  content: none;
+}
+.kibako .kibako-write-quote {
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  font-style: italic;
+  line-height: 1.75rem;
+}
+.kibako .kibako-write-quote .kibako-w-item {
+  margin-bottom: 1.25rem;
+  padding-left: 1rem;
+  border-left: 2px solid color-mix(in oklch, var(--foreground) 25%, transparent);
+}
+.kibako .kibako-write-quote .cm-line:last-child {
+  margin-bottom: 0;
+}
+.kibako .kibako-write-numbered_steps {
+  --hang: 3rem;
+  font-size: 1.125rem;
+  line-height: 1.75rem;
+}
+.kibako .kibako-write-numbered_steps .kibako-w-item {
+  max-width: calc(60ch + var(--hang));
+  min-height: 3.25rem;
+  padding-top: 0.125rem;
+  padding-bottom: 1.25rem;
+}
+.kibako .kibako-write-numbered_steps .cm-line:last-child {
+  min-height: 2rem;
+  padding-bottom: 0;
+}
+.kibako .kibako-write-numbered_steps .kibako-w-number {
+  top: 0;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid color-mix(in oklch, var(--primary) 35%, transparent);
+  border-radius: 999px;
+  color: var(--primary);
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  font-weight: 500;
+  line-height: 1.875rem;
+  text-align: center;
+}
+.kibako .kibako-write-timeline {
+  --hang: 3.25rem;
+  font-size: 1.0625rem;
+  line-height: 1.625rem;
+}
+.kibako .kibako-write-timeline .kibako-w-item {
+  padding-top: 0.3125rem;
+  padding-bottom: 0.875rem;
+}
+/* The day stands over what happened, as it does on the page. */
+.kibako .kibako-write-timeline .kibako-w-date {
+  font-size: 0.9375rem;
+}
+.kibako .kibako-write-timeline .kibako-w-date::after {
+  content: "\a";
+  white-space: pre;
+}
+.kibako .kibako-write-timeline .kibako-w-bullet {
+  top: 0.875rem;
+  left: 0.875rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--primary);
+}
+/* The notes a link could be to, on the page's own card. */
+.kibako .kibako-write .cm-tooltip.cm-tooltip-autocomplete {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: var(--shadow-card-hover);
+}
+.kibako .kibako-write .cm-tooltip.cm-tooltip-autocomplete > ul {
+  max-height: 16rem;
+  padding: 4px;
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  font-style: normal;
+}
+.kibako .kibako-write .cm-tooltip.cm-tooltip-autocomplete > ul > li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: 0.375rem 0.625rem;
+  border-radius: 6px;
+  color: var(--foreground);
+  line-height: 1.375rem;
+}
+.kibako .kibako-write .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] {
+  background: var(--muted);
+}
+/* Obsidian hides it. */
+.kibako .kibako-write .cm-tooltip-autocomplete .cm-completionDetail {
+  display: block;
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  font-style: normal;
 }

@@ -62,12 +62,16 @@ export function StatRowBlock({ block, data }: StatRowBlockProps) {
                 </Editable>
               ) : null}
               {s.renderer !== "rating" && n !== undefined ? (
-                <>
-                  {formatNumber(n, s.decimals)}
-                  {s.unit ? (
-                    <span className="font-sans text-muted-foreground text-xs">{unitText(s.unit)}</span>
-                  ) : null}
-                </>
+                <Editable field={s.field}>
+                  {() => (
+                    <>
+                      {formatNumber(n, s.decimals)}
+                      {s.unit ? (
+                        <span className="font-sans text-muted-foreground text-xs">{unitText(s.unit)}</span>
+                      ) : null}
+                    </>
+                  )}
+                </Editable>
               ) : null}
               {n === undefined ? <None /> : null}
             </dd>

@@ -24,12 +24,14 @@ export interface TimelineEntry {
   date: unknown;
   title: string;
   body?: string;
+  /** Its place in the note. */
+  index: number;
 }
 
 /** Entries sorted newest first by date_key; undated entries go last, items with neither a date nor a title are skipped. */
 export function timelineEntries(value: unknown, keys: TimelineBlockProps["block"]): TimelineEntry[] {
   if (!Array.isArray(value)) return [];
-  const entries = value.flatMap((item) => {
+  const entries = value.flatMap((item, index) => {
     if (!isPlainObject(item)) return [];
     const given = item[keys.title_key];
     const title = typeof given === "string" ? given.trim() : "";
@@ -38,6 +40,7 @@ export function timelineEntries(value: unknown, keys: TimelineBlockProps["block"
     return [
       {
         date: item[keys.date_key],
+        index,
         title,
         body: typeof body === "string" && body.trim() !== "" ? body : undefined,
       },
@@ -90,7 +93,10 @@ export function TimelineBlock({ block, data, level }: TimelineBlockProps) {
                 )}
               </span>
               <div className={cn("min-w-0", entry.title ? "pt-1" : "pt-2")}>
-                <p className="flex flex-wrap items-baseline gap-x-2.5 text-sm">
+                <p
+                  data-item={entry.title ? undefined : entry.index}
+                  className="flex flex-wrap items-baseline gap-x-2.5 text-sm"
+                >
                   <DateField value={entry.date} className="font-semibold" />
                   {entry.body ? (
                     <span className="text-muted-foreground first-letter:uppercase">
@@ -98,7 +104,11 @@ export function TimelineBlock({ block, data, level }: TimelineBlockProps) {
                     </span>
                   ) : null}
                 </p>
-                {entry.title ? <p className="mt-1 max-w-[60ch] text-base">{entry.title}</p> : null}
+                {entry.title ? (
+                  <p data-item={entry.index} data-dated="" className="mt-1 max-w-[60ch] text-base">
+                    {entry.title}
+                  </p>
+                ) : null}
               </div>
             </li>
           );

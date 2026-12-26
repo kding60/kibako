@@ -1,5 +1,6 @@
 import { getField } from "@core/vault/view";
 import { BadgeField } from "../fields/badge.tsx";
+import { Editable } from "../fields/edit.tsx";
 import { toStringList } from "../utils/format.ts";
 import { BlockFrame } from "./block-frame.tsx";
 
@@ -15,7 +16,7 @@ export function TagListBlock({ block, data, level }: TagListBlockProps) {
   if (toStringList(value).length === 0) return null;
   return (
     <BlockFrame level={level} title={block.title}>
-      <BadgeField value={value} />
+      <Editable field={block.field}>{(now) => <BadgeField value={now ?? value} />}</Editable>
     </BlockFrame>
   );
 }

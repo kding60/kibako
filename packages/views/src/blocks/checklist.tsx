@@ -1,8 +1,9 @@
 import { dayPhrase, getField, relativeDays, todayNumber } from "@core/vault/view";
 import { cn } from "cn";
-import { useContext, useId, useState, useTransition } from "react";
+import { type ReactNode, useContext, useId, useState, useTransition } from "react";
 import { CheckBox } from "../chrome/check-box.tsx";
 import { Segmented } from "../chrome/segmented.tsx";
+import { useFollowAlong } from "../follow-along.tsx";
 import { ViewHostContext } from "../host.ts";
 import type { PatchFieldFn } from "../types.ts";
 import {
@@ -17,6 +18,7 @@ import {
   toggleChecked,
 } from "../utils/checklist.ts";
 import { toFiniteNumber } from "../utils/format.ts";
+import { WritingContext } from "../write.tsx";
 import { BlockFrame } from "./block-frame.tsx";
 
 export interface ChecklistBlockProps {
@@ -29,6 +31,8 @@ export interface ChecklistBlockProps {
   /** "Today" for due dates (`due_key`), in the viewer's zone. */
   now: Date;
   timeZone: string;
+  /** Stands in for the items while they are written. */
+  editor?: ReactNode;
 }
 
 /** "due Friday" / "was due 3 days ago" (overdue: amber, waiting on the person) / nothing when done. */
@@ -47,11 +51,22 @@ function DueNote({ days, done, today }: { days: number | undefined; done: boolea
   );
 }
 
+const ROW =
+  "group -mx-1.5 flex items-start gap-2.5 rounded-md px-1.5 py-2 sm:py-1.5 group-data-[follow=on]/follow:py-2.5 group-data-[follow=on]/follow:text-lg";
+
 function factorLabel(f: number): string {
   return f === 0.5 ? "½×" : `${f}×`;
 }
 
-export function ChecklistBlock({ block, data, level, patchField, now, timeZone }: ChecklistBlockProps) {
+export function ChecklistBlock({
+  block,
+  data,
+  level,
+  patchField,
+  now,
+  timeZone,
+  editor,
+}: ChecklistBlockProps) {
   const persisted = block.checked_key !== undefined;
   const stored = getField(data, block.field);
   // What a tick makes of the stored array, shown until the note itself changes.
@@ -70,7 +85,13 @@ export function ChecklistBlock({ block, data, level, patchField, now, timeZone }
   const servings = block.servings_field ? toFiniteNumber(getField(data, block.servings_field)) : undefined;
   const base = servings !== undefined && servings > 0 ? servings : undefined;
 
-  if (items.length === 0) return null;
+  // Where the words can be written in, only the box ticks; without that, and while cooking, all of the row does.
+  const following = useFollowAlong().on;
+  const words = useContext(WritingContext) !== null && !following;
+  const Row = words ? "div" : "label";
+  const Box = words ? "label" : "span";
+
+  if (items.length === 0 && !editor) return null;
 
   const toggle = (index: number) => {
     if (!persisted) {
@@ -124,7 +145,8 @@ export function ChecklistBlock({ block, data, level, patchField, now, timeZone }
           </p>
         </div>
       ) : null}
-      <ul className={cn("space-y-0.5", pending && "opacity-80")}>
+      {editor}
+      <ul hidden={!!editor} className={cn("space-y-0.5", pending && "opacity-80")}>
         {items.map((item) => {
           const checked = persisted ? item.checked : (ephemeral[item.index] ?? false);
           const disabled = persisted && !patchField;
@@ -132,24 +154,36 @@ export function ChecklistBlock({ block, data, level, patchField, now, timeZone }
           const qty =
             item.quantity !== undefined ? formatQuantity(scaleQuantity(item.quantity, factor)) : undefined;
           return (
-            <li key={item.index}>
-              <label
-                htmlFor={id}
+            <li key={item.index} data-item={item.index}>
+              <Row
                 className={cn(
-                  "group -mx-1.5 flex cursor-pointer items-start gap-2.5 rounded-md px-1.5 py-2 hover:bg-foreground/5 sm:py-1.5 group-data-[follow=on]/follow:py-2.5 group-data-[follow=on]/follow:text-lg",
-                  disabled && "cursor-default hover:bg-transparent",
+                  ROW,
+                  disabled ? "cursor-default" : !words && "cursor-pointer hover:bg-foreground/5",
                 )}
+                {...(words ? {} : { htmlFor: id })}
               >
-                <input
-                  id={id}
-                  type="checkbox"
-                  className="peer sr-only"
-                  checked={checked}
-                  disabled={disabled}
-                  onChange={() => toggle(item.index)}
-                />
-                <CheckBox checked={checked} className="mt-[0.1875rem] group-data-[follow=on]/follow:mt-1.5" />
-                <span className={cn("min-w-0 flex-1", checked && "text-muted-foreground line-through")}>
+                <Box
+                  className="-my-2 -ml-1.5 flex shrink-0 cursor-pointer rounded-md py-2 pl-1.5"
+                  {...(words ? { htmlFor: id } : {})}
+                >
+                  <input
+                    id={id}
+                    type="checkbox"
+                    className="peer sr-only"
+                    checked={checked}
+                    disabled={disabled}
+                    aria-labelledby={`${id}-words`}
+                    onChange={() => toggle(item.index)}
+                  />
+                  <CheckBox
+                    checked={checked}
+                    className="mt-[0.1875rem] group-data-[follow=on]/follow:mt-1.5"
+                  />
+                </Box>
+                <span
+                  id={`${id}-words`}
+                  className={cn("min-w-0 flex-1", checked && "text-muted-foreground line-through")}
+                >
                   {qty !== undefined ? (
                     <span className="tabular mr-1 font-semibold" data-testid="checklist-quantity">
                       {qty}
@@ -162,7 +196,7 @@ export function ChecklistBlock({ block, data, level, patchField, now, timeZone }
                     <DueNote days={dueInDays(item.due, today)} done={checked} today={today} />
                   ) : null}
                 </span>
-              </label>
+              </Row>
             </li>
           );
         })}

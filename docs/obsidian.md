@@ -114,7 +114,14 @@ servings: 2
 1. Soak the noodles.
 ```
 
-Kibako notes open as pages; the pencil switches to markdown. Some things can be set on the page itself, and each changes one line of the file: tick a task or a bookmark, click a star to rate, choose a review day, click a date or a choice such as a status to pick another. **Add detail**, under the title, has the ratings, dates and choices the note says nothing about yet (with one left it says which, such as **Add birthday**), and is gone when there are none. A birthday can be without its year. If the property has something else written in it, Kibako leaves it alone and says so. Everything else is edited as markdown. Ticking ingredients and cooking steps is only for the moment and is not saved.
+Kibako notes open as pages, and you write in the page itself. Each change goes into the lines of the file it belongs to, and nothing else in the file moves.
+
+- **Words and lists:** press a line and type. The section stays where it is and looks the same; the marks for bold, links and headings show only around the caret. **Enter** starts the next item, with its number, box or today's date; on an empty item it ends the list. In a block of code **Tab** and **Shift+Tab** move the line, or all lines you chose, in and out, and **Enter** keeps the indent. **@** and **[[** offer notes to link, and a picture can be pasted. It is saved while you pause and when you press **Esc** or anywhere else.
+- **The title** is the name of the file: change it and links follow. What a file's name can't have, such as a colon, is kept in a `title` property.
+- **Values** such as a city, a number, tags or a status: press the value. Stars rate, a box ticks. Beside a web address is a pencil. On a picture at the top are **Change** and **Remove**.
+- **Add detail**, under the title, has the values and sections the note has nothing for yet, and a heading of your own.
+
+If the same words were changed somewhere else while you wrote, Kibako shows you both and asks which to keep. If a property says something its field can't be, such as `rating: loved it`, Kibako leaves it alone and says so. In cooking mode a press ticks instead, and those ticks are not saved. The pencil at the top of the pane still opens the whole note as markdown.
 
 A long note with several headings lists them beside it, under **On this page**, when the pane is wide enough. Press one to go there; the one you are reading is marked.
 

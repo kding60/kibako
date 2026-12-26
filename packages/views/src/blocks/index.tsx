@@ -1,12 +1,16 @@
 import type { DetailBlock, SignalClock, StripBlock } from "@core/vault/view";
-import { evaluateSignalStrip, getField } from "@core/vault/view";
+import { evaluateSignalStrip, getField, isOwnPlace, todayNumber } from "@core/vault/view";
+import { useContext } from "react";
+import { isoDay } from "../fields/review.tsx";
 import type { PatchFieldFn } from "../types.ts";
 import { normalizeChecklist } from "../utils/checklist.ts";
 import { isPresent, toStringList } from "../utils/format.ts";
+import { SectionEditor, Writable, WritingContext } from "../write.tsx";
+import { BlockFrame } from "./block-frame.tsx";
 import { ChecklistBlock } from "./checklist.tsx";
 import { KeyValueBlock } from "./key-value.tsx";
 import { ListBlock, listItems } from "./list.tsx";
-import { MarkdownBlock } from "./markdown.tsx";
+import { MarkdownBlock, NoteFrame } from "./markdown.tsx";
 import { NumberedStepsBlock } from "./numbered-steps.tsx";
 import { statsOf } from "./stat-row.tsx";
 import { TagListBlock } from "./tag-list.tsx";
@@ -31,7 +35,8 @@ export function blockHasContent(block: DetailBlock, data: Record<string, unknown
       return timelineEntries(getField(data, block.field), block).length > 0;
     case "markdown": {
       const value = getField(data, block.field);
-      return typeof value === "string" && value.trim() !== "";
+      // A heading of the person's own is there to be written under.
+      return (typeof value === "string" && value.trim() !== "") || (isOwnPlace(block.field) && !!block.title);
     }
   }
 }
@@ -60,7 +65,45 @@ export interface BlockRendererProps {
   level?: 2 | 3;
 }
 
-export function BlockRenderer({ block, data, patchField, now, timeZone, level }: BlockRendererProps) {
+/** The words of a block, which can be written where they stand; a block of fields sets each on its own. */
+export function BlockRenderer(props: BlockRendererProps) {
+  const { block, now, timeZone, level } = props;
+  const open = useContext(WritingContext)?.open;
+  if (block.type === "key_value" || block.type === "tag_list") return <Drawn {...props} />;
+  const label = block.title ?? "opening words";
+  if (open?.field !== block.field)
+    return (
+      <Writable block={block} field={block.field} label={label}>
+        <Drawn {...props} />
+      </Writable>
+    );
+  const editor = (
+    <SectionEditor
+      // Another section may have taken the name of the one before.
+      key={open.key}
+      block={block}
+      field={block.field}
+      label={label}
+      level={level}
+      today={isoDay(todayNumber({ now, timeZone }))}
+    />
+  );
+  if (block.type === "markdown" && block.style === "note")
+    return (
+      <NoteFrame title={block.title} level={level}>
+        {editor}
+      </NoteFrame>
+    );
+  if (block.type === "checklist") return <ChecklistBlock {...props} block={block} editor={editor} />;
+  // The heading of the person's own words is one of them.
+  return (
+    <BlockFrame level={level} title={isOwnPlace(block.field) ? undefined : block.title}>
+      {editor}
+    </BlockFrame>
+  );
+}
+
+function Drawn({ block, data, patchField, now, timeZone, level }: BlockRendererProps) {
   switch (block.type) {
     case "key_value":
       return <KeyValueBlock block={block} data={data} level={level} />;

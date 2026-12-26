@@ -74,6 +74,10 @@ function Page({ first = FULL, spec = config }: { first?: Record<string, unknown>
 }
 const choose = (name: string, value: string) =>
   fireEvent.change(screen.getByRole("combobox", { name }), { target: { value } });
+const star = (n: number) => {
+  const el = screen.getByRole("slider", { name: "Rating" }).querySelector(`[data-star="${n}"]`);
+  if (el) fireEvent.click(el);
+};
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
 
 describe("setting a field on its page", () => {
@@ -124,7 +128,7 @@ describe("setting a field on its page", () => {
     press(/^Change opened/);
     act(() => write({ opened: "2026-07-08" }));
     expect(screen.getByLabelText("Opened")).toHaveValue("2026-07-08");
-    choose("Add birthday", "0");
+    choose("Add birthday", "data.birthday");
     act(() => write({ birthday: "1990-12-30" }));
     expect(screen.queryByLabelText("Day")).toBeNull();
     expect(screen.getByRole("button", { name: /^Change birthday/ })).toHaveTextContent("1990");
@@ -178,7 +182,8 @@ describe("setting a field on its page", () => {
     choose("Status", "been");
     await waitFor(() => expect(notify).toHaveBeenCalledWith("No."));
     expect(screen.getByRole("combobox", { name: "Status" })).toHaveValue("want to go");
-    choose("Add rating", "0:4");
+    choose("Add rating", "data.rating");
+    star(4);
     await waitFor(() => expect(notify).toHaveBeenCalledTimes(2));
   });
 
@@ -199,16 +204,18 @@ describe("setting a field on its page", () => {
 describe("adding what the note has nothing for", () => {
   it("offers each missing field, and is gone when there are none", async () => {
     render(<Page first={{ title: "Pier", kind: "food" }} />);
-    choose("Add detail", "0:1");
+    choose("Add detail", "data.status");
+    choose("Status", "been");
     await waitFor(() => expect(patch).toHaveBeenLastCalledWith("data.status", "been"));
-    choose("Add detail", "0:4");
+    choose("Add detail", "data.rating");
+    star(4);
     await waitFor(() => expect(patch).toHaveBeenLastCalledWith("data.rating", 4));
-    choose("Add detail", "0");
+    choose("Add detail", "data.opened");
     fireEvent.change(screen.getByLabelText("Opened"), { target: { value: "2026-06-02" } });
     press("Set");
     await waitFor(() => expect(patch).toHaveBeenLastCalledWith("data.opened", "2026-06-02"));
     await waitFor(() => expect(screen.getByRole("combobox", { name: "Add birthday" })).toHaveFocus());
-    choose("Add birthday", "0");
+    choose("Add birthday", "data.birthday");
     fireEvent.change(screen.getByLabelText("Birthday"), { target: { value: "03" } });
     fireEvent.change(screen.getByLabelText("Day"), { target: { value: "9" } });
     press("Set");

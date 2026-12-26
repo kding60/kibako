@@ -28,6 +28,7 @@ import { inFolder } from "./daily-notes.ts";
 import { HOME_VIEW, HomeView } from "./home-view.tsx";
 import { addKibakoIcon, KIBAKO_ICON } from "./icon.tsx";
 import { JOURNAL_VIEW, JournalView } from "./journal-view.tsx";
+import { linkOffers } from "./link-offers.ts";
 import { LinkSuggest } from "./link-suggest.ts";
 import { folderKey, INBOX, isInbox, topFolder } from "./other-notes.ts";
 import { OTHER_VIEW, OtherView } from "./other-view.tsx";
@@ -76,6 +77,7 @@ export default class KibakoPlugin extends Plugin {
   private editing = new WeakMap<WorkspaceLeaf, string>();
   private waiting: HTMLElement | null = null;
   private actions!: ViewActions;
+  private offer!: NonNullable<Host["offer"]>;
   /** Files being made right now, so a second press does not make another. */
   private making = new Set<string>();
   private browse = new Map<string, BrowseState>();
@@ -89,6 +91,7 @@ export default class KibakoPlugin extends Plugin {
     this.store = new Store(this.app);
     this.store.hiddenFolders = this.settings.hiddenFolders;
     this.actions = cardActions(this.store);
+    this.offer = linkOffers(this.app, this.store, () => this.settings.linkWithAt);
     const host = () => this.host();
     addKibakoIcon();
 
@@ -237,6 +240,7 @@ export default class KibakoPlugin extends Plugin {
       move: (file, folder) => void this.move(file, folder),
       moveTo: (file) => this.moveTo(file),
       newInInbox: () => void this.newInInbox(),
+      offer: this.offer,
       openSettings: () => {
         // Not in Obsidian's published types, but what its own "Settings" button does.
         const { setting } = this.app as unknown as {
