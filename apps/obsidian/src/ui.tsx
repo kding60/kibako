@@ -55,6 +55,8 @@ export interface Host {
   openJournal: (pane?: PaneType | boolean) => void;
   /** Today's daily note, made from the person's template when it is not there yet. */
   openToday: () => void;
+  /** The same for any day, YYYY-MM-DD. */
+  openDay: (date: string) => void;
   /** An ordinary note in the editor, ready to write in. `line` from 1. */
   write: (file: TFile, pane: PaneType | boolean, line?: number) => void;
   /** The page of one category of collections. */

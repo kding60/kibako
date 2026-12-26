@@ -9,6 +9,7 @@ import type { LoadedNote, WaitingSuggestion } from "../src/store.ts";
 vi.mock("obsidian", async () => ({
   TFile: class {},
   TFolder: class {},
+  normalizePath: (path: string) => path.replace(/\/+/g, "/").replace(/^\/|\/$/g, ""),
   // The one that comes with Obsidian's own package.
   moment: createRequire(createRequire(import.meta.url).resolve("obsidian/package.json"))("moment"),
 }));
@@ -389,6 +390,21 @@ describe("the journal", () => {
     expect(
       ["daily/2026-12-24.md", "_draft.md", "archive/_draft.md"].map((p) => store.listsByFolder(p)),
     ).toEqual([false, false, true]);
+  });
+
+  it("a new day starts from the person's template, with its own date and not today's", async () => {
+    texts.set("templates/day.md", "# {{title}}\n{{date:dddd}} {{date}}\n");
+    store = new Store(Object.assign(vaultOf(texts).app, { internalPlugins }));
+    expect(await store.newDay("2026-12-26")).toEqual({ path: "daily/2026-12-26.md", text: "" });
+    daily.instance.options = { folder: "daily/", format: "YYYY/MM-DD", template: "templates/day" };
+    expect(await store.newDay("2027-01-01")).toEqual({
+      path: "daily/2027/01-01.md",
+      text: "# 2027/01-01\nFriday 2027-01-01\n",
+    });
+    daily.instance.options = { folder: "daily", template: "templates/gone" };
+    await expect(store.newDay("2026-12-26")).rejects.toThrow("templates/gone.md");
+    daily.enabled = false;
+    expect(await store.newDay("2026-12-26")).toBeNull();
   });
 
   it("follows the settings: another format, or turned off", () => {

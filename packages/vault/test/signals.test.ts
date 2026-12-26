@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   collectHighlights,
+  datedLines,
   dayPhrase,
   evaluateSignalStrip,
   firstSignal,
@@ -223,5 +224,51 @@ describe("groupBySignals and collectHighlights over every record", () => {
       "Follow up: Late · was due 6 days ago",
       "Birthday Thursday",
     ]);
+  });
+});
+
+describe("datedLines", () => {
+  const birthday: SignalRule = {
+    when: "upcoming",
+    field: "data.birthday",
+    within_days: 14,
+    label: "Birthday {day}",
+  };
+  const rules = [overdue, { ...dated, within_days: 7 }, undated, birthday] as SignalRule[];
+  const lines = (records: ReturnType<typeof rec>[], month: string) =>
+    datedLines([{ rules, records }], month, utc).map((l) => [l.date, l.signal.text, l.signal.tone]);
+
+  it("has every open item and yearly date of the month, late or far off, by day and without naming it", () => {
+    const ada = rec({
+      birthday: "1988-12-20",
+      follow_ups: [
+        { what: "Far", due: "2026-12-31" },
+        { what: "Late", due: "2026-12-01" },
+        { what: "Today", due: "2026-12-07" },
+        { what: "Done", due: "2026-12-08", done: true },
+        { what: "Whenever" },
+        { what: "Next month", due: "2027-01-01" },
+      ],
+    });
+    expect(lines([ada], "2026-12")).toEqual([
+      ["2026-12-01", "Follow up: Late", "warn"],
+      ["2026-12-07", "Follow up: Today", "neutral"],
+      ["2026-12-20", "Birthday", "neutral"],
+      ["2026-12-31", "Follow up: Far", "neutral"],
+    ]);
+  });
+
+  it("keeps a point in a field's own name", () => {
+    const rule: SignalRule = { ...birthday, label: "Wedding · church {day}" };
+    const found = datedLines([{ rules: [rule], records: [rec({ birthday: "--12-20" })] }], "2026-12", utc);
+    expect(found.map((l) => l.signal.text)).toEqual(["Wedding · church"]);
+  });
+
+  it("a yearly date comes round in any year, but not before the first", () => {
+    const eve = rec({ birthday: "2026-03-02" });
+    expect(lines([eve], "2030-03")).toEqual([["2030-03-02", "Birthday", "neutral"]]);
+    expect(lines([eve], "2026-03")).toHaveLength(1);
+    expect(lines([eve], "2025-03")).toEqual([]);
+    expect(lines([rec({ birthday: "--03-02" })], "2025-03")).toHaveLength(1);
   });
 });

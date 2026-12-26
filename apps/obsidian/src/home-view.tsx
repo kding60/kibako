@@ -13,6 +13,16 @@ export const HOME_VIEW = "kibako-home";
 const COMING_UP = 6;
 const RECENT = 8;
 
+/** The notes of the collections that remind of something, and by which rules. */
+export const reminding = (store: Store, collections: readonly TypeCollection[]) =>
+  Promise.all(
+    collections.map(async ({ type, files }) => {
+      const rules = type.view.collection.highlights?.rules;
+      const read = rules ? await store.readAll(files) : [];
+      return { rules, records: read.map((n) => n.record) };
+    }),
+  );
+
 /** What is coming up in these collections, and what changed last in them and in `notes`. */
 export async function lately(
   store: Store,
@@ -20,13 +30,7 @@ export async function lately(
   notes: readonly TFile[],
 ): Promise<{ highlights: Highlight<ViewRecord>[]; recent: Recent[] }> {
   const [sources, recent] = await Promise.all([
-    Promise.all(
-      collections.map(async ({ type, files }) => {
-        const rules = type.view.collection.highlights?.rules;
-        const read = rules ? await store.readAll(files) : [];
-        return { rules, records: read.map((n) => n.record) };
-      }),
-    ),
+    reminding(store, collections),
     Promise.all(
       [...collections.flatMap((c) => c.files), ...notes]
         .sort((a, b) => b.stat.mtime - a.stat.mtime)
