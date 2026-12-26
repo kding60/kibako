@@ -158,16 +158,22 @@ function TypeRow({ host, type, files }: TypeCollection & { host: Host }) {
           {files.length}
         </span>
       </Item>
-      {/* Beside the link, not in it: the count gives way to "add one" under the pointer. */}
-      <button
-        type="button"
-        aria-label={`New ${type.noun}`}
-        onClick={() => host.newNoteOf(type)}
-        className="kibako-rail-add absolute top-0.5 right-1 flex size-7 items-center justify-center rounded-md text-rail-muted opacity-0 outline-none hover:bg-foreground/8 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-hover/type:opacity-100"
-      >
-        <Icon name="plus" />
-      </button>
+      <RowButton icon="plus" label={`New ${type.noun}`} onClick={() => host.newNoteOf(type)} />
     </div>
+  );
+}
+
+/** Beside the row's link, not in it, and only under the pointer: a count gives way to it. In a `group/type`. */
+function RowButton({ icon, label, onClick }: { icon: string; label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className="kibako-rail-add absolute top-0.5 right-1 flex size-7 items-center justify-center rounded-md text-rail-muted opacity-0 outline-none hover:bg-foreground/8 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-hover/type:opacity-100"
+    >
+      <Icon name={icon} />
+    </button>
   );
 }
 
@@ -421,9 +427,13 @@ export function Sidebar({ host }: { host: Host }) {
           </CountedRow>
         ) : null}
         {store.days().length > 0 ? (
-          <Item href={JOURNAL_HREF} icon="calendar-days" current={current === "journal"}>
-            Journal
-          </Item>
+          <div className="group/type relative">
+            <Item href={JOURNAL_HREF} icon="calendar-days" current={current === "journal"}>
+              Journal
+            </Item>
+            {/* Not a plus: there is one note a day, and it can be there already. */}
+            <RowButton icon="pencil" label="Write today’s note" onClick={host.openToday} />
+          </div>
         ) : null}
       </div>
       <Sections host={host} listing={listing} />
