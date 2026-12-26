@@ -57,4 +57,10 @@ page:
   side: [Ingredients, rating, carbs, fat, source]
   side_first: true
   mode: Cooking mode
+  ask:
+    - { label: Swap something, say: "What can I use here instead of", finish: true }
+
+collection:
+  ask:
+    - { label: What can I cook?, say: "What could I cook from this list with", finish: true }
 ```

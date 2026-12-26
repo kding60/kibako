@@ -49,10 +49,16 @@ page:
   side: [Review, Slips, link]
   stats: []
   side_top: true
+  ask:
+    - { label: Quiz me, say: "Quiz me on this problem. Don't show the solution or hint at it before I have tried." }
+    - { label: Give me a hint, say: "Give me one small hint for this problem, without the solution." }
+    - { label: Check my solution, say: "Check my solution:", finish: true }
 
 collection:
   style: index
   title: All problems
   filter: [difficulty, category, lists]
   sort: [number, difficulty, category, familiarity]
+  ask:
+    - { label: Pick one and quiz me, say: "Pick one problem from this list for me to practise now, rather one I know less well, and quiz me on it." }
 ```

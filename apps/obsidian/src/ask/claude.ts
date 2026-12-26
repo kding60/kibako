@@ -1,0 +1,374 @@
+// The one place where the plugin runs a program: the person's own Claude Code, for Kibako AI. Only on a
+// computer. Node is asked for when a chat starts and never when the plugin loads, because phones have none.
+import type { ChildProcess, spawn as Spawn } from "node:child_process";
+
+/** What this needs from the computer, so a test can be any of them. */
+export interface System {
+  platform: string;
+  env: Record<string, string | undefined>;
+  home: string;
+  exists: (path: string) => boolean;
+  spawn: typeof Spawn;
+}
+
+/** Null on a phone. */
+export function thisComputer(): System | null {
+  if (typeof process === "undefined" || typeof require !== "function") return null;
+  try {
+    const { spawn } = require("node:child_process") as { spawn: typeof Spawn };
+    const { statSync } = require("node:fs") as typeof import("node:fs");
+    const { homedir } = require("node:os") as typeof import("node:os");
+    const exists = (path: string) => {
+      try {
+        return statSync(path).isFile();
+      } catch {
+        // Also a folder that may not be looked into.
+        return false;
+      }
+    };
+    return { platform: process.platform, env: process.env, home: homedir(), exists, spawn };
+  } catch {
+    return null;
+  }
+}
+
+/** A program and what always comes before its arguments. */
+export interface Program {
+  file: string;
+  first: string[];
+}
+
+export interface Programs {
+  claude: Program;
+  node: string;
+  /** Where programs are looked for, for what these two run in turn. */
+  path: string;
+}
+
+/** Where the person says a program is; "" to look for it. */
+export interface Chosen {
+  claude: string;
+  node: string;
+}
+
+export class NotFound extends Error {}
+
+const isWindows = (sys: System) => sys.platform === "win32";
+const joined = (sys: System, ...parts: string[]) => parts.join(isWindows(sys) ? "\\" : "/");
+const separator = (sys: System) => (isWindows(sys) ? ";" : ":");
+
+/** Windows writes it "Path", and only its own `process.env` finds it by any other case. */
+const pathOf = (env: System["env"]): string =>
+  env.PATH ?? Object.entries(env).find(([key]) => key.toUpperCase() === "PATH")?.[1] ?? "";
+
+/** An app opened from the Dock or the Start menu doesn't get the terminal's PATH, so the usual places are added. */
+function foldersIn(sys: System, path: string): string[] {
+  const { env, home } = sys;
+  const usual = isWindows(sys)
+    ? [
+        joined(sys, home, ".local", "bin"),
+        env.APPDATA && joined(sys, env.APPDATA, "npm"),
+        env.LOCALAPPDATA && joined(sys, env.LOCALAPPDATA, "Volta", "bin"),
+        env.ProgramFiles && joined(sys, env.ProgramFiles, "nodejs"),
+      ]
+    : [
+        `${home}/.local/bin`,
+        `${home}/.claude/local`,
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+        `${home}/.volta/bin`,
+        `${home}/.bun/bin`,
+        "/usr/bin",
+      ];
+  return [
+    ...new Set(
+      [...path.split(separator(sys)), ...usual].filter((f): f is string => f !== undefined && f !== ""),
+    ),
+  ];
+}
+
+/** npm's `claude.cmd` can't be started without a shell, which would read the person's words as its own. */
+const BY_NPM = ["node_modules", "@anthropic-ai", "claude-code", "cli-wrapper.cjs"];
+
+function claudeIn(sys: System, folder: string, node: string | null): Program | null {
+  const file = joined(sys, folder, isWindows(sys) ? "claude.exe" : "claude");
+  if (sys.exists(file)) return { file, first: [] };
+  const wrapper = joined(sys, folder, ...BY_NPM);
+  return isWindows(sys) && node && sys.exists(wrapper) ? { file: node, first: [wrapper] } : null;
+}
+
+interface Found {
+  claude: Program | null;
+  node: string | null;
+  path: string;
+}
+
+function find(sys: System, chosen: Chosen, path: string): Found {
+  const folders = foldersIn(sys, path);
+  const nodes = folders.map((folder) => joined(sys, folder, isWindows(sys) ? "node.exe" : "node"));
+  const node = chosen.node || (nodes.find(sys.exists) ?? null);
+  const script = /^(.*)[\\/][^\\/]+\.(?:cmd|ps1)$/i.exec(chosen.claude)?.[1];
+  const claude =
+    chosen.claude !== "" && script === undefined
+      ? { file: chosen.claude, first: [] }
+      : (script === undefined ? folders : [script]).reduce<Program | null>(
+          (known, folder) => known ?? claudeIn(sys, folder, node),
+          null,
+        );
+  return { claude, node, path: folders.join(separator(sys)) };
+}
+
+const MARK = "__kibako__";
+
+/** The PATH of the person's own terminal, for programs a version manager such as nvm put somewhere. */
+function terminalPath(sys: System): Promise<string> {
+  const shell = sys.env.SHELL;
+  if (isWindows(sys) || !shell) return Promise.resolve("");
+  return new Promise((done) => {
+    let said = "";
+    const child = sys.spawn(shell, ["-ilc", `printf '%s' "${MARK}$PATH${MARK}"`], {
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    // Not when the shell has ended: what its start-up files leave running can keep it from ever seeming so.
+    const end = () => {
+      clearTimeout(enough);
+      child.kill("SIGKILL");
+      const [, path = "", after] = said.split(MARK);
+      done(after === undefined ? "" : path);
+    };
+    const enough = setTimeout(end, 8000);
+    child.stdout?.setEncoding("utf8").on("data", (text: string) => {
+      said += text;
+      if (said.split(MARK).length > 2) end();
+    });
+    child.on("error", end);
+    child.on("close", end);
+  });
+}
+
+export async function findPrograms(sys: System, chosen: Chosen): Promise<Programs> {
+  for (const [name, path] of [
+    ["Claude Code", chosen.claude],
+    ["Node", chosen.node],
+  ] as const)
+    if (path !== "" && !sys.exists(path))
+      throw new NotFound(
+        `${name} is not at ${path}. Change it in Kibako’s settings, or clear it to let Kibako look.`,
+      );
+  let found = find(sys, chosen, pathOf(sys.env));
+  if (!found.claude || !found.node) {
+    const more = await terminalPath(sys);
+    if (more !== "") found = find(sys, chosen, more);
+  }
+  const { claude, node, path } = found;
+  if (!claude)
+    throw new NotFound(
+      "Claude Code was not found on this computer. Install it, or say where it is in Kibako’s settings.",
+    );
+  if (!node)
+    throw new NotFound(
+      "Node was not found on this computer. Kibako’s note tools need it. Install it, or say where it is in Kibako’s settings.",
+    );
+  return { claude, node, path };
+}
+
+/** One that can answer, as Claude Code names it. */
+export interface Model {
+  id: string;
+  /** "Sonnet 5.6" */
+  name: string;
+  /** "Most efficient for simpler tasks" */
+  about: string;
+}
+
+/** Until Claude Code has said which ones the person's account has. */
+export const USUAL_MODELS: readonly Model[] = [
+  { id: "sonnet", name: "Sonnet", about: "" },
+  { id: "opus", name: "Opus", about: "" },
+  { id: "fable", name: "Fable", about: "" },
+  { id: "haiku", name: "Haiku", about: "" },
+];
+export const USUAL_MODEL = "sonnet";
+
+/** An argument of a program: never one of its options. */
+const MODEL_ID = /^[a-z0-9][\w.:[\]-]*$/i;
+export const modelOf = (kept: unknown): string =>
+  typeof kept === "string" && MODEL_ID.test(kept) ? kept : USUAL_MODEL;
+
+const wordsIn = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
+
+/** From Claude Code, or from what was kept of that; null for anything that is not such a list. */
+export function modelsOf(kept: unknown): Model[] | null {
+  if (!Array.isArray(kept)) return null;
+  const models = kept.flatMap((one: Record<string, unknown> | null) => {
+    const { id, name, about } = one ?? {};
+    return typeof id === "string" && MODEL_ID.test(id)
+      ? [{ id, name: wordsIn(name) || id, about: wordsIn(about) }]
+      : [];
+  });
+  return models.length > 0 ? models : null;
+}
+
+/** What Claude Code says of itself when it starts. */
+export interface Abilities {
+  models: Model[] | null;
+  commands: string[];
+}
+
+/** It writes a model as { value: "opus", displayName: "Opus", description: "Opus 5.6 · For complex work" }. */
+export function abilitiesOf(said: unknown): Abilities {
+  const { models, commands } = (said ?? {}) as { models?: unknown; commands?: unknown };
+  const list = (of: unknown) => (Array.isArray(of) ? (of as (Record<string, unknown> | null)[]) : []);
+  return {
+    models: modelsOf(
+      list(models).map((model) => {
+        const shown = wordsIn(model?.displayName);
+        const [first = "", ...rest] = wordsIn(model?.description).split(" · ");
+        const about = rest.join(" · ");
+        if (about === "") return { id: model?.value, name: shown, about: first };
+        // "Default" is one of the others, and says which.
+        return first.toLowerCase().startsWith(shown.toLowerCase())
+          ? { id: model?.value, name: first, about }
+          : { id: model?.value, name: shown.replace(/\s*\(.*\)$/, ""), about: `${first} · ${about}` };
+      }),
+    ),
+    commands: list(commands).map((command) => wordsIn(command?.name)),
+  };
+}
+
+/** The assistant's name on what it suggests. */
+const NAME = "Claude";
+
+/** What a chat runs on. */
+export interface Place {
+  server: string;
+  vault: string;
+  instructions: string;
+  model: string;
+}
+
+/**
+ * Only Kibako's own tools, which add to typed notes and leave every other change to the person: no commands, no
+ * files, no web, and none of the person's other servers, settings or skills.
+ */
+export const argumentsFor = (node: string, { server, vault, instructions, model }: Place): string[] => [
+  "-p",
+  ...["--input-format", "stream-json", "--output-format", "stream-json"],
+  ...["--include-partial-messages", "--verbose"],
+  "--restricted",
+  ...["--tools", ""],
+  "--strict-mcp-config",
+  ...[
+    "--mcp-config",
+    JSON.stringify({ mcpServers: { kibako: { command: node, args: [server, vault, NAME] } } }),
+  ],
+  ...["--allowedTools", "mcp__kibako"],
+  ...["--permission-prompts", "none"],
+  // The chat is only in the panel, not among those `claude --resume` lists.
+  "--no-session-persistence",
+  ...["--model", model],
+  ...["--system-prompt", instructions],
+];
+
+/** One line of what Claude Code writes. */
+export type Line = { type: string } & Record<string, unknown>;
+
+export interface Connection {
+  /** As words, whatever they begin with. */
+  send: (text: string) => void;
+  /** One of Claude Code's own commands. */
+  run: (command: string, more: string) => void;
+  /** Ends the reply that is being written, not the chat. */
+  stop: () => void;
+  /** From the next question on. */
+  use: (model: string) => void;
+  close: () => void;
+}
+
+export interface Listener {
+  line: (line: Line) => void;
+  /** It ended by itself, with what it last said about that. */
+  gone: (why: string) => void;
+}
+
+export function connect(
+  sys: System,
+  { claude, node, path }: Programs,
+  place: Place,
+  to: Listener,
+): Connection {
+  const child: ChildProcess = sys.spawn(claude.file, [...claude.first, ...argumentsFor(node, place)], {
+    cwd: place.vault,
+    // What Claude Code remembers about work in this folder is not about these notes.
+    env: {
+      ...sys.env,
+      PATH: path,
+      CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
+      // Or it reads any file that is written with an @ before it, also inside the note that goes along.
+      CLAUDE_CODE_DISABLE_ATTACHMENTS: "1",
+    },
+    stdio: ["pipe", "pipe", "pipe"],
+    windowsHide: true,
+  });
+  let open = true;
+  let rest = "";
+  let complaint = "";
+  const end = (why: string) => {
+    if (!open) return;
+    open = false;
+    to.gone(why);
+  };
+  child.stdout?.setEncoding("utf8").on("data", (text: string) => {
+    const lines = (rest + text).split("\n");
+    rest = lines.pop() ?? "";
+    for (const line of lines) {
+      if (!open) return;
+      if (!line.startsWith("{")) continue;
+      let read: Line;
+      try {
+        read = JSON.parse(line) as Line;
+      } catch {
+        continue;
+      }
+      to.line(read);
+    }
+  });
+  child.stderr?.setEncoding("utf8").on("data", (text: string) => {
+    complaint = (complaint + text).slice(-2000);
+  });
+  // Written to after it ended: `close` says so already.
+  child.stdin?.on("error", () => {});
+  child.on("error", (error) => end(error.message));
+  child.on("close", () => end(complaint.trim()));
+  const write = (line: object) => {
+    if (open) child.stdin?.write(`${JSON.stringify(line)}\n`);
+  };
+  let asked = 0;
+  const control = (what: string, request: object) => {
+    asked += 1;
+    write({ type: "control_request", request_id: `${what}-${asked}`, request });
+  };
+  const say = (content: string) => write({ type: "user", message: { role: "user", content } });
+  // What it can do here, which it says at once and without asking a model.
+  control("start", { subtype: "initialize" });
+  return {
+    // Words that begin with a slash are a command only when the slash is the very first character.
+    send: (text) => say(text.startsWith("/") ? ` ${text}` : text),
+    run: (command, more) => say(`/${command} ${more}`.trim()),
+    stop: () => control("stop", { subtype: "interrupt" }),
+    use: (model) => control("model", { subtype: "set_model", model }),
+    close: () => {
+      open = false;
+      // It ends by itself, and its server with it, once there is nothing more to read.
+      child.stdin?.end();
+      const late = setTimeout(() => {
+        if (child.exitCode !== null || child.pid === undefined) return;
+        // Windows ends only the program itself, not what it started.
+        if (isWindows(sys))
+          sys.spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true });
+        else child.kill();
+      }, 3000);
+      child.on("close", () => clearTimeout(late));
+    },
+  };
+}

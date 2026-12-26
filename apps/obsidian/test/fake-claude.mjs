@@ -1,0 +1,72 @@
+// Stands in for Claude Code in a test: the same lines in and out, from a few fixed answers.
+import { createInterface } from "node:readline";
+
+const say = (line) => process.stdout.write(`${JSON.stringify(line)}\n`);
+const args = process.argv.slice(2);
+const config = JSON.parse(args[args.indexOf("--mcp-config") + 1]);
+let writing = null;
+let first = true;
+const files = process.env.CLAUDE_CODE_DISABLE_ATTACHMENTS === "1" ? "none" : "any with an @";
+let model = args[args.indexOf("--model") + 1];
+
+for await (const line of createInterface({ input: process.stdin })) {
+  const { type, message, request, request_id } = JSON.parse(line);
+  if (type === "control_request" && request.subtype === "interrupt") {
+    say({ type: "control_response", response: { subtype: "success", request_id } });
+    clearInterval(writing);
+    writing = null;
+    say({ type: "result", subtype: "error_during_execution", is_error: true, errors: ["[diagnostic]"] });
+    continue;
+  }
+  if (type === "control_request" && request.subtype === "initialize") {
+    const response = {
+      models: [
+        { value: "default", displayName: "Default (recommended)", description: "Opus 9 · For complex work" },
+        { value: "sonnet", displayName: "Sonnet", description: "Sonnet 9 · For simpler tasks" },
+        { value: "--evil", displayName: "Evil", description: "" },
+      ],
+      commands: [{ name: "compact", description: "" }, { name: "init" }],
+    };
+    say({ type: "control_response", response: { subtype: "success", request_id, response } });
+    continue;
+  }
+  if (type === "control_request") {
+    // An account that has all but one.
+    const known = request.model !== "fable";
+    if (known) model = request.model;
+    say({ type: "control_response", response: { subtype: known ? "success" : "error", request_id } });
+    continue;
+  }
+  if (message.content.startsWith("/compact")) {
+    say({ type: "system", subtype: "status", status: "compacting" });
+    say({ type: "system", subtype: "status", status: null });
+    say({ type: "system", subtype: "compact_boundary" });
+    say({ type: "user", message: { content: "a summary" } });
+    say({ type: "result", subtype: "success", is_error: false, result: "" });
+    continue;
+  }
+  const asked = message.content.replace("which model", model).replace("which files", files);
+  if (first) say({ type: "system", subtype: "init", mcp_servers: [{ name: "kibako", status: "connected" }] });
+  first = false;
+  if (asked.includes("crash")) {
+    process.stderr.write("something broke");
+    process.exit(1);
+  }
+  say({
+    type: "stream_event",
+    event: { type: "content_block_start", content_block: { type: "text", text: "" } },
+  });
+  const piece = (text) =>
+    say({
+      type: "stream_event",
+      event: { type: "content_block_delta", delta: { type: "text_delta", text } },
+    });
+  if (asked.includes("forever")) {
+    writing = setInterval(() => piece("more "), 10);
+    continue;
+  }
+  const text = asked.includes("arguments") ? JSON.stringify({ args, config }) : `You said ${asked}`;
+  for (const part of [text.slice(0, 3), text.slice(3)]) piece(part);
+  say({ type: "assistant", message: { content: [{ type: "text", text }] } });
+  say({ type: "result", subtype: "success", is_error: false, result: text });
+}

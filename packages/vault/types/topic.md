@@ -51,10 +51,15 @@ card:
 page:
   side: [Requirements, Slips, Review, link]
   side_top: true
+  ask:
+    - { label: Quiz me, say: "Ask me about this topic as an interviewer would, one question at a time." }
+    - { label: Give me a hint, say: "Give me one small hint for how to start on this, without the answer." }
 
 collection:
   style: index
   title: All topics
   filter: [important, area]
   sort: [area, familiarity]
+  ask:
+    - { label: Pick one and quiz me, say: "Pick one topic from this list for me to practise now, rather one I know less well, and quiz me on it." }
 ```

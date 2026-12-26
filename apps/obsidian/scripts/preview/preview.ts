@@ -2,6 +2,7 @@
 //   pnpm preview recipe "cooking/Beef Pho.md" sidebar journal journal:Learned
 //   pnpm preview inbox:4 inbox:2+nofolder sidebar:0+pinned   (so many suggestions wait; no inbox folder; notes pinned)
 //   pnpm preview home:2 category:Study other
+//   pnpm preview ask ask:left ask:busy ask:chat ask:failed ask:/ "ask:/model " ask:@
 //   pnpm preview recipe:list+compact stock:compact shelf:small recipe:bare recipe:display   (what Display can do)
 // Takes each from the made-up vault, wide and narrow, light and dark, and prints where the pictures are.
 // Without suggestions on a note's own page, and with tables and callouts only roughly as Obsidian draws them.
@@ -23,6 +24,7 @@ const DEMO = join(REPO, "tooling/pictures/demo");
 const TYPES = join(REPO, "packages/vault/types");
 const WIDTHS = { wide: 1080, narrow: 390 };
 const SIDEBAR = { side: 260 };
+const ASK = { side: 320 };
 
 const wanted = process.argv.slice(2).filter((arg) => arg !== "--");
 if (wanted.length === 0) {
@@ -43,7 +45,7 @@ const vault: Vault = {
 // A mistake in the type or the note being worked on is the likeliest thing to go wrong: say it with its line.
 const types = new Map(readdirSync(TYPES).map((f) => [f.replace(/\.md$/, ""), join(TYPES, f)]));
 const wrong = wanted.flatMap((what) => {
-  if (/^(journal|sidebar|inbox|home|category|other)(:|$)/.test(what)) return [];
+  if (/^(journal|sidebar|inbox|home|category|other|ask)(:|$)/.test(what)) return [];
   const [named = ""] = what.split(":");
   const id = types.has(named) ? named : noteTypeOf(notes.get(what) ?? "");
   const file = id && types.get(id);
@@ -96,6 +98,8 @@ async function take(what: string, look: { size: string; width: number; theme: "l
   const page = await browser.newPage({
     viewport: { width: look.width, height: 800 },
     colorScheme: look.theme,
+    // Or it is taken while something still comes in.
+    reducedMotion: "reduce",
     deviceScaleFactor: 2,
   });
   const errors: string[] = [];
@@ -118,7 +122,12 @@ async function take(what: string, look: { size: string; width: number; theme: "l
   });
   const wider = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   if (wider > 0) errors.push(`${wider}px wider than the pane`);
-  const file = join(out, `${what.replace(/^.*\/|\.md$/g, "")}-${look.size}-${look.theme}.png`);
+  const file = join(
+    out,
+    `${what.replace(/^(?!ask:).*\/|\.md$/g, "").replace("/", "slash")}-${look.size}-${look.theme}.png`,
+  );
+  // Or what stays at the bottom of the pane covers the middle of the picture.
+  await page.addStyleTag({ content: ".sticky{position:static!important}" });
   await page.screenshot({ path: file, fullPage: true });
   await page.close();
   return { file, errors };
@@ -126,9 +135,9 @@ async function take(what: string, look: { size: string; width: number; theme: "l
 
 try {
   for (const what of wanted) {
-    const looks = Object.entries(what.startsWith("sidebar") ? SIDEBAR : WIDTHS).flatMap(([size, width]) =>
-      (["light", "dark"] as const).map((theme) => ({ size, width, theme })),
-    );
+    const looks = Object.entries(
+      what.startsWith("sidebar") ? SIDEBAR : what.startsWith("ask") ? ASK : WIDTHS,
+    ).flatMap(([size, width]) => (["light", "dark"] as const).map((theme) => ({ size, width, theme })));
     const taken = await Promise.all(looks.map((look) => take(what, look)));
     for (const { file, errors } of taken) {
       console.log(file);

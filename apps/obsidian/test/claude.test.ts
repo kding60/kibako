@@ -1,0 +1,246 @@
+// Finding Claude Code on any computer, and running it: here a stand-in, so that no test needs an account.
+import { spawn } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Chat, type News, type Question } from "../src/ask/chat.ts";
+import { connect, findPrograms, type System } from "../src/ask/claude.ts";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const FAKE = join(HERE, "fake-claude.mjs");
+const AUTO = { claude: "", node: "" };
+
+const computer = (platform: string, env: System["env"], files: string[], shell = ""): System => ({
+  platform,
+  env,
+  home: platform === "win32" ? "C:\\Users\\ann" : "/Users/ann",
+  exists: (path) => files.includes(path),
+  // Only the person's shell is asked for anything while looking.
+  spawn: ((_file: string, _args: string[], options: object) =>
+    spawn(
+      process.execPath,
+      ["-e", `process.stdout.write("welcome!\\n__kibako__${shell}__kibako__")`],
+      options,
+    )) as unknown as System["spawn"],
+});
+
+describe("finding the programs", () => {
+  it("in the usual places on a Mac, where an app does not get the terminal's PATH", async () => {
+    const mac = computer("darwin", { PATH: "/usr/bin:/bin" }, [
+      "/Users/ann/.local/bin/claude",
+      "/opt/homebrew/bin/node",
+    ]);
+    const found = await findPrograms(mac, AUTO);
+    expect(found.claude).toEqual({ file: "/Users/ann/.local/bin/claude", first: [] });
+    expect(found.node).toBe("/opt/homebrew/bin/node");
+    expect(found.path.split(":").slice(0, 2)).toEqual(["/usr/bin", "/bin"]);
+  });
+
+  it("through the person's shell when a version manager has them", async () => {
+    const bin = "/Users/ann/.nvm/versions/node/v24/bin";
+    const mac = computer(
+      "darwin",
+      { PATH: "/usr/bin", SHELL: "/bin/zsh" },
+      [`${bin}/claude`, `${bin}/node`],
+      bin,
+    );
+    const found = await findPrograms(mac, AUTO);
+    expect(found).toMatchObject({ claude: { file: `${bin}/claude` }, node: `${bin}/node` });
+  });
+
+  it("without waiting for what the shell's start-up files leave running", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "kibako-shell-"));
+    const shell = join(folder, "shell");
+    writeFileSync(shell, "#!/bin/sh\nsleep 20 &\nprintf '__kibako__/nvm/bin__kibako__'\nsleep 20\n", {
+      mode: 0o755,
+    });
+    const mac = { ...computer("darwin", { SHELL: shell }, ["/nvm/bin/claude", "/nvm/bin/node"]), spawn };
+    expect((await findPrograms(mac, AUTO)).node).toBe("/nvm/bin/node");
+    rmSync(folder, { recursive: true });
+  }, 3000);
+
+  it("on Windows, the program itself before what npm put there", async () => {
+    const npm = "C:\\Users\\ann\\AppData\\Roaming\\npm";
+    const node = "C:\\Program Files\\nodejs\\node.exe";
+    const wrapper = `${npm}\\node_modules\\@anthropic-ai\\claude-code\\cli-wrapper.cjs`;
+    const env = {
+      Path: "C:\\Windows",
+      APPDATA: "C:\\Users\\ann\\AppData\\Roaming",
+      ProgramFiles: "C:\\Program Files",
+    };
+    const exe = "C:\\Users\\ann\\.local\\bin\\claude.exe";
+    expect((await findPrograms(computer("win32", env, [exe, wrapper, node]), AUTO)).claude).toEqual({
+      file: exe,
+      first: [],
+    });
+    const byNpm = await findPrograms(computer("win32", env, [wrapper, node]), AUTO);
+    expect(byNpm.claude).toEqual({ file: node, first: [wrapper] });
+    expect(byNpm.path.startsWith("C:\\Windows;")).toBe(true);
+    // What `where claude` says there can't be started as it is.
+    const cmd = `${npm}\\claude.cmd`;
+    const chosen = await findPrograms(computer("win32", env, [cmd, wrapper, node]), {
+      claude: cmd,
+      node: "",
+    });
+    expect(chosen.claude).toEqual({ file: node, first: [wrapper] });
+  });
+
+  it("where the person says, and says so when it is not there", async () => {
+    const mac = computer("darwin", {}, ["/x/claude", "/y/node"]);
+    expect(await findPrograms(mac, { claude: "/x/claude", node: "/y/node" })).toMatchObject({
+      claude: { file: "/x/claude" },
+      node: "/y/node",
+    });
+    await expect(findPrograms(mac, { claude: "/z", node: "" })).rejects.toThrow("Claude Code is not at /z");
+    await expect(findPrograms(mac, AUTO)).rejects.toThrow("Claude Code was not found");
+  });
+});
+
+describe("a chat with the program", () => {
+  const chats: Chat[] = [];
+  afterEach(() => {
+    for (const chat of chats.splice(0)) chat.close();
+  });
+  const started: { exitCode: number | null }[] = [];
+  const open = (news?: News) => {
+    const sys: System = {
+      platform: process.platform,
+      env: process.env,
+      home: "",
+      exists: existsSync,
+      spawn: ((...args: Parameters<typeof spawn>) => {
+        const child = spawn(...args);
+        started.push(child);
+        return child;
+      }) as typeof spawn,
+    };
+    const programs = {
+      claude: { file: process.execPath, first: [FAKE] },
+      node: process.execPath,
+      path: process.env.PATH ?? "",
+    };
+    const place = {
+      server: "/vault with a space/mcp.mjs",
+      vault: HERE,
+      instructions: 'Say "hi"\n& be brief',
+      model: "sonnet",
+    };
+    const chat = new Chat(async (to) => connect(sys, programs, place, to), news);
+    chats.push(chat);
+    return chat;
+  };
+  const until = async (chat: Chat, done: () => boolean) => {
+    if (!done())
+      await new Promise<void>((resolve) => {
+        const stop = chat.subscribe(() => {
+          if (!done()) return;
+          stop();
+          resolve();
+        });
+      });
+  };
+  const ask = async (chat: Chat, sent: Question["sent"]) => {
+    await chat.ask("asked", async () => ({ about: "", sent }));
+    await until(chat, () => !chat.answering);
+    return chat.shown().at(-1);
+  };
+
+  it("answers one question after another in the same run", async () => {
+    const chat = open();
+    const before = started.length;
+    expect(await ask(chat, "one: é 箱")).toMatchObject({
+      state: "done",
+      parts: [{ kind: "said", text: "You said one: é 箱" }],
+    });
+    expect(await ask(chat, "two\nlines")).toMatchObject({ parts: [{ text: "You said two\nlines" }] });
+    expect(started.length).toBe(before + 1);
+  });
+
+  it("gives it Kibako's tools and nothing else, whatever is in the words and paths", async () => {
+    const turn = await ask(open(), "arguments");
+    const [said] = turn?.parts ?? [];
+    const { args, config } = JSON.parse(said?.kind === "said" ? said.text : "");
+    expect(args[args.indexOf("--tools") + 1]).toBe("");
+    expect(args[args.indexOf("--allowedTools") + 1]).toBe("mcp__kibako");
+    expect(args[args.indexOf("--system-prompt") + 1]).toBe('Say "hi"\n& be brief');
+    expect(args).toEqual(expect.arrayContaining(["--restricted", "--strict-mcp-config"]));
+    expect(Object.keys(config.mcpServers)).toEqual(["kibako"]);
+    expect(config.mcpServers.kibako.args).toEqual(["/vault with a space/mcp.mjs", HERE, "Claude"]);
+  });
+
+  it("changes the model within the chat, and says when it can't", async () => {
+    const changed = vi.fn();
+    const chat = open({ changed });
+    await ask(chat, "one");
+    chat.use("opus");
+    expect(await ask(chat, "which model")).toMatchObject({ parts: [{ text: "You said opus" }] });
+    expect(changed.mock.calls).toEqual([["opus", true]]);
+    chat.use("fable");
+    expect(await ask(chat, "which model")).toMatchObject({ parts: [{ text: "You said opus" }] });
+    expect(changed.mock.calls[1]).toEqual(["fable", false]);
+  });
+
+  it("hears which models and commands there are, before any question", async () => {
+    const can = vi.fn();
+    const chat = open({ can });
+    const before = started.length;
+    await Promise.all([chat.warm(), chat.warm()]);
+    await expect.poll(() => can.mock.calls.length).toBe(1);
+    expect(can.mock.calls[0]?.[0]).toEqual({
+      models: [
+        { id: "default", name: "Default", about: "Opus 9 · For complex work" },
+        { id: "sonnet", name: "Sonnet 9", about: "For simpler tasks" },
+      ],
+      commands: ["compact", "init"],
+    });
+    expect(chat.isFresh).toBe(true);
+    expect(await ask(chat, "one")).toMatchObject({ parts: [{ text: "You said one" }] });
+    expect(started.length).toBe(before + 1);
+    expect(chat.isFresh).toBe(false);
+  });
+
+  it("runs a command only when asked to: words with a slash stay words", async () => {
+    const chat = open();
+    expect(await ask(chat, "/compact is a word")).toMatchObject({
+      parts: [{ kind: "said", text: "You said  /compact is a word" }],
+    });
+    expect(await ask(chat, { name: "compact", more: "" })).toMatchObject({
+      state: "done",
+      parts: [{ kind: "summed" }],
+    });
+    expect(chat.isSummedUp).toBe(true);
+  });
+
+  it("does not let it open the files that a note names", async () => {
+    expect(await ask(open(), "which files")).toMatchObject({ parts: [{ text: "You said none" }] });
+  });
+
+  it("stops a reply and goes on with the chat", async () => {
+    const chat = open();
+    await chat.ask("forever", async () => ({ about: "", sent: "forever" }));
+    await until(chat, () => (chat.shown()[0]?.parts.length ?? 0) > 0);
+    chat.stop();
+    await until(chat, () => !chat.answering);
+    expect(chat.shown()[0]?.state).toBe("stopped");
+    const before = started.length;
+    expect(await ask(chat, "again")).toMatchObject({ state: "done" });
+    expect(started.length).toBe(before);
+  });
+
+  it("says why when it breaks, and starts anew with the next question", async () => {
+    const chat = open();
+    expect(await ask(chat, "crash")).toMatchObject({ state: { failed: "something broke" } });
+    expect(chat.isFresh).toBe(true);
+    expect(await ask(chat, "again")).toMatchObject({ state: "done" });
+  });
+
+  it("leaves nothing running once it is closed", async () => {
+    const chat = open();
+    await ask(chat, "one");
+    const child = started.at(-1);
+    chat.close();
+    await expect.poll(() => child?.exitCode).toBe(0);
+  });
+});

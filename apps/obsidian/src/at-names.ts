@@ -37,7 +37,7 @@ export interface Match<C> {
 /** Of one type, before the others have had their turn: hundreds of problems must not hide one person. */
 const OF_ONE_TYPE = 3;
 
-const folded = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+export const folded = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 /**
  * The notes with a name that has a word starting like this, once it has a letter ("@7" is a time). Names that

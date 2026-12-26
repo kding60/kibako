@@ -1,0 +1,847 @@
+// Kibako AI: a chat about what is open beside it.
+import type { Starter } from "@core/vault";
+import { buttonClass } from "@core/views";
+import { cn } from "cn";
+import { Menu, Notice } from "obsidian";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { Icon, KIBAKO_ICON } from "../icon.tsx";
+import { Suggestions, titleOf } from "../suggestions.tsx";
+import { type Host, pageHref } from "../ui.tsx";
+import { Answer } from "./answer.tsx";
+import type { Asking } from "./asking.ts";
+import { type Did, type Part, type Turn, turnOf } from "./chat.ts";
+import { answerTo, type Command, commandIn, matching } from "./commands.ts";
+import type { OpenNow } from "./open-now.ts";
+import { lookedFor, offeredFor, type Place, placesIn, without } from "./places.ts";
+
+const SMALL = "h-8 sm:h-7 px-2.5 text-[0.8125rem]";
+
+const NoteLink = ({ path }: { path: string }) => (
+  <a className="link" href={pageHref(path)}>
+    {titleOf(path)}
+  </a>
+);
+
+/** What was searched for and read in a row becomes one line. */
+type Row =
+  | { kind: "said"; text: string }
+  | { kind: "summed" }
+  | { kind: "looks"; searched: string[]; read: string[] }
+  | Exclude<Did, { kind: "searched" | "read" }>;
+
+export function rowsOf(parts: readonly Part[]): Row[] {
+  const rows: Row[] = [];
+  for (const part of parts) {
+    if (part.kind === "said") {
+      if (part.text.trim() !== "") rows.push(part);
+    } else if (part.kind === "searched" || part.kind === "read") {
+      let last = rows.at(-1);
+      if (last?.kind !== "looks") {
+        last = { kind: "looks", searched: [], read: [] };
+        rows.push(last);
+      }
+      const [list, one] = part.kind === "read" ? [last.read, part.note] : [last.searched, part.words];
+      if (!list.includes(one)) list.push(one);
+    } else if (!rows.some((row) => isSame(row, part))) rows.push(part);
+  }
+  return rows;
+}
+const isSame = (a: Row, b: Row): boolean =>
+  (a.kind === "saved" && b.kind === "saved" && a.note === b.note && a.isNew === b.isNew) ||
+  (a.kind === "suggested" && b.kind === "suggested" && a.file === b.file);
+
+/** The first two, and how many more. */
+function Some({ of, one }: { of: string[]; one: (item: string) => ReactNode }) {
+  const [first = "", second] = of;
+  const more = of.length - 2;
+  return (
+    <>
+      {one(first)}
+      {second === undefined ? null : (
+        <>
+          {more > 0 ? ", " : " and "}
+          {one(second)}
+        </>
+      )}
+      {more > 0 ? ` and ${more} more` : null}
+    </>
+  );
+}
+
+function Looked({ searched, read }: { searched: string[]; read: string[] }) {
+  return (
+    <Line icon="search">
+      {searched.length > 0 ? (
+        <>
+          Searched for <Some of={searched} one={(words) => `“${words}”`} />
+        </>
+      ) : null}
+      {read.length > 0 ? (
+        <>
+          {searched.length > 0 ? ", read " : "Read "}
+          <Some of={read} one={(path) => <NoteLink path={path} />} />
+        </>
+      ) : null}
+    </Line>
+  );
+}
+
+function Line({ icon, children }: { icon: string; children: ReactNode }) {
+  return (
+    <p className="flex gap-2 text-muted-foreground text-xs">
+      <Icon name={icon} className="mt-0.5 [&>svg]:size-3.5" />
+      <span className="min-w-0 break-words">{children}</span>
+    </p>
+  );
+}
+
+const DECIDED = {
+  approved: { icon: "check", word: "Approved" },
+  rejected: { icon: "x", word: "Rejected" },
+  elsewhere: { icon: "pencil", word: "Suggested" },
+};
+
+function Deed({ did }: { did: Exclude<Row, { kind: "said" }> }) {
+  if (did.kind === "looks") return <Looked searched={did.searched} read={did.read} />;
+  if (did.kind === "summed")
+    return <Line icon="check">Summed up what was said, so there is room for more</Line>;
+  if (did.kind === "saved")
+    return (
+      <Line icon="check">
+        {did.isNew ? "Saved " : "Added to "}
+        <NoteLink path={did.note} />
+      </Line>
+    );
+  const { icon, word } = DECIDED[did.decided ?? "elsewhere"];
+  return (
+    <Line icon={icon}>
+      {word} {did.deletes ? "deleting " : "a change to "}
+      {/* What was deleted can't be opened. */}
+      {did.deletes && did.decided === "approved" ? titleOf(did.note) : <NoteLink path={did.note} />}
+      {did.decided === "elsewhere" ? ", decided outside this chat" : null}
+    </Line>
+  );
+}
+
+const busyWith = (doing: Turn["doing"]): string =>
+  doing?.kind === "read"
+    ? `Reading ${titleOf(doing.note)}…`
+    : doing?.kind === "searched"
+      ? `Searching for “${doing.words}”…`
+      : doing?.kind === "writing"
+        ? "Writing it in your notes…"
+        : doing?.kind === "summing"
+          ? "Summing up the chat…"
+          : "Thinking…";
+
+/** The answer as it was written, for a note or anywhere else. `between`: in the space before the next question. */
+function Copy({ rows, between }: { rows: readonly Row[]; between: boolean }) {
+  const [copied, setCopied] = useState(false);
+  const text = rows.flatMap((row) => (row.kind === "said" ? [row.text.trim()] : [])).join("\n\n");
+  useEffect(() => {
+    if (!copied) return;
+    const over = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(over);
+  }, [copied]);
+  if (text === "") return null;
+  return (
+    <button
+      type="button"
+      className={cn(
+        buttonClass.quiet,
+        "kibako-ask-copy mt-1! -ml-1.5 flex h-6 w-7 px-0 sm:h-6",
+        between && "-mb-6",
+      )}
+      aria-label={copied ? "Copied" : "Copy the answer"}
+      onClick={(event) => {
+        // The window this is in: another one may not write there.
+        const { defaultView } = event.currentTarget.ownerDocument;
+        void defaultView?.navigator.clipboard.writeText(text).then(
+          () => setCopied(true),
+          () => new Notice("The answer could not be copied"),
+        );
+      }}
+    >
+      <Icon name={copied ? "check" : "copy"} className="[&>svg]:size-3.5" />
+    </button>
+  );
+}
+
+function Exchange({
+  host,
+  asking,
+  turns,
+  turn,
+  toBox,
+}: {
+  host: Host;
+  asking: Asking;
+  turns: readonly Turn[];
+  turn: Turn;
+  toBox: () => void;
+}) {
+  const command = commandIn(turn.asked)?.name;
+  const rows = rowsOf(turn.parts).map((row) =>
+    command && row.kind === "said" ? { ...row, text: answerTo(command, row.text) } : row,
+  );
+  const before = turns[turns.indexOf(turn) - 1];
+  const waiting = host.store.suggestions.filter((s) => turnOf(turns, s.file) === turn);
+  const { state } = turn;
+  const failed = typeof state === "object" ? state.failed : null;
+  return (
+    <li className="space-y-3">
+      <div className="flex flex-col items-end gap-1">
+        <p className="max-w-[88%] whitespace-pre-wrap break-words rounded-xl rounded-br-sm bg-secondary px-3.5 py-2">
+          {turn.asked}
+        </p>
+        {/* Only when it is about something else than the question before it. */}
+        {turn.about && turn.about !== before?.about ? (
+          <p className="max-w-[88%] line-clamp-2 break-words text-right text-muted-foreground text-xs">
+            About {turn.about}
+          </p>
+        ) : null}
+      </div>
+      {rows.map((row, at) => {
+        // biome-ignore lint/suspicious/noArrayIndexKey: rows are only ever added at the end
+        if (row.kind === "said") return <Answer key={at} text={row.text} />;
+        // Its own notice below says it.
+        if (row.kind === "suggested" && !row.decided && waiting.some((s) => s.file === row.file)) return null;
+        // biome-ignore lint/suspicious/noArrayIndexKey: rows are only ever added at the end
+        return <Deed key={at} did={row} />;
+      })}
+      {state === "done" ? <Copy rows={rows} between={waiting.length === 0} /> : null}
+      <Suggestions
+        host={host}
+        items={waiting}
+        brief
+        onNone={toBox}
+        onDecided={({ file, note, change }, approved) =>
+          asking.decided({ file, note, deletes: !change }, approved ? "approved" : "rejected")
+        }
+      />
+      {state === "answering" && (turn.doing || rows.at(-1)?.kind !== "said") ? (
+        <p className="kibako-ask-busy text-muted-foreground text-xs">
+          {command && !turn.doing ? "Looking it up…" : busyWith(turn.doing)}
+        </p>
+      ) : null}
+      {state === "stopped" ? <p className="text-muted-foreground text-xs">Stopped.</p> : null}
+      {failed === null ? null : (
+        <div className="space-y-2">
+          <div role="alert" className="text-destructive text-sm">
+            <Answer text={failed} />
+          </div>
+          {turn === turns.at(-1) ? (
+            <button
+              type="button"
+              className={cn(buttonClass.outline, SMALL)}
+              onClick={() => {
+                void asking.askAgain();
+                toBox();
+              }}
+            >
+              Ask again
+            </button>
+          ) : null}
+        </div>
+      )}
+    </li>
+  );
+}
+
+const iconOf = (open: OpenNow): string =>
+  open.kind === "ordinary" ? "file-text" : (open.type.icon ?? "file-text");
+
+const CHIP =
+  "flex h-7 min-w-0 items-center gap-1.5 rounded-md border px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+/** What goes along with the next question. Pressed, it stays out, or comes along after all. */
+function Along({ open, shared, share }: { open: OpenNow; shared: boolean; share: (along: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      className={cn(
+        CHIP,
+        shared
+          ? "border-transparent bg-foreground/6 text-foreground hover:bg-foreground/10"
+          : "border-input border-dashed text-muted-foreground hover:text-foreground",
+      )}
+      aria-label={
+        shared
+          ? `${open.title} goes along with your question. Leave it out`
+          : `${open.title} does not go along with your question. Share it`
+      }
+      onClick={() => share(!shared)}
+    >
+      <Icon name={shared ? iconOf(open) : "plus"} className="[&>svg]:size-3.5" />
+      <span className="truncate">{shared ? open.title : `Share ${open.title}`}</span>
+      {shared ? <Icon name="x" className="text-muted-foreground [&>svg]:size-3.5" /> : null}
+    </button>
+  );
+}
+
+/**
+ * Keeps the end in sight, whatever makes the chat longer, while the person has not scrolled away from it. `away`
+ * is that they have.
+ */
+function useEnd() {
+  const all = useRef<HTMLDivElement>(null);
+  const held = useRef(true);
+  const [away, setAway] = useState(false);
+  const toEnd = useCallback(() => {
+    const pane = all.current?.closest<HTMLElement>(".kibako-pane");
+    held.current = true;
+    setAway(false);
+    if (pane) pane.scrollTop = pane.scrollHeight;
+  }, []);
+  useEffect(() => {
+    const el = all.current;
+    const pane = el?.closest<HTMLElement>(".kibako-pane");
+    if (!el || !pane) return;
+    let top = pane.scrollTop;
+    const look = () => {
+      const left = pane.scrollHeight - pane.scrollTop - pane.clientHeight;
+      // Any way up lets go of the end. A chat that became shorter moves up too, but is at its end.
+      if (pane.scrollTop < top && left > 1) held.current = false;
+      else if (left < 40) held.current = true;
+      top = pane.scrollTop;
+      setAway(!held.current);
+    };
+    pane.addEventListener("scroll", look, { passive: true });
+    const grown = new ResizeObserver(() => {
+      if (pane.scrollHeight <= pane.clientHeight) held.current = true;
+      if (held.current) pane.scrollTop = pane.scrollHeight;
+      setAway(!held.current);
+    });
+    grown.observe(el);
+    grown.observe(pane);
+    return () => {
+      pane.removeEventListener("scroll", look);
+      grown.disconnect();
+    };
+  }, []);
+  return { all, away, toEnd };
+}
+
+/** How much of the pane's bottom Obsidian's status bar covers: it lies over whichever pane is in that corner. */
+function useCovered(within: RefObject<HTMLElement | null>): number {
+  const [covered, setCovered] = useState(0);
+  const measure = useCallback(() => {
+    const pane = within.current?.closest<HTMLElement>(".kibako-pane");
+    const bar = pane?.ownerDocument.querySelector<HTMLElement>(".status-bar");
+    if (!pane) return;
+    const a = pane.getBoundingClientRect();
+    const b = bar?.getBoundingClientRect();
+    const beside = !b || b.width === 0 || b.left >= a.right || b.right <= a.left || b.top >= a.bottom;
+    setCovered(beside || a.height === 0 ? 0 : Math.ceil(a.bottom - b.top));
+  }, [within]);
+  // Drawn again whenever the panes are arranged anew, which can leave this one its size.
+  useEffect(measure);
+  useEffect(() => {
+    const pane = within.current?.closest<HTMLElement>(".kibako-pane");
+    const bar = pane?.ownerDocument.querySelector<HTMLElement>(".status-bar");
+    const changed = new ResizeObserver(measure);
+    if (pane) changed.observe(pane);
+    if (bar) changed.observe(bar);
+    return () => changed.disconnect();
+  }, [within, measure]);
+  return covered;
+}
+
+const ICON_BUTTON = "size-8 px-0 sm:h-8 [&_svg]:size-4";
+
+export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: OpenNow | null }) {
+  const { chat } = asking;
+  const turns = useSyncExternalStore(chat.subscribe, chat.shown);
+  const [words, setWords] = useState("");
+  const [, redraw] = useState(0);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const { all, away, toEnd } = useEnd();
+  const covered = useCovered(all);
+  const last = turns.at(-1)?.state;
+  const answering = last === "answering";
+  const shared = open !== null && asking.shares(open);
+  const starters: Starter[] =
+    open === null || open.kind === "ordinary" || !shared ? [] : open.type.ask[open.kind];
+  /** Where what the person writes goes next, after something was put in the box for them. */
+  const put = useRef<number | null>(null);
+  const [caret, setCaret] = useState(0);
+  const [puts, setPuts] = useState(0);
+  const model = useSyncExternalStore(asking.onModel, () => asking.model);
+  const models = useSyncExternalStore(asking.onModel, () => asking.models);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [isHidden, setHidden] = useState(false);
+  const commandsOf = (written: string) =>
+    matching(written, {
+      starters,
+      models,
+      model,
+      commands: asking.commands,
+      hasChat: turns.length > 0,
+      answering,
+    });
+  const sought = isHidden ? null : lookedFor(words, caret, asking.known);
+  /** Read once for each @, not at every key. */
+  const places = useRef<{ at: number; all: Place[]; of: string; offered: Place[] } | null>(null);
+  if (!sought) places.current = null;
+  else if (places.current?.at !== sought.at)
+    places.current = { at: sought.at, all: asking.places(), of: "", offered: [] };
+  const of = sought && `${sought.query}@${sought.after?.name ?? ""}`;
+  // Nor again for every word of an answer that comes in meanwhile.
+  if (sought && of && places.current && places.current.of !== of) {
+    places.current.of = of;
+    places.current.offered = offeredFor(places.current.all, sought, 8);
+  }
+  const options: Option[] = isHidden
+    ? []
+    : sought
+      ? (places.current?.offered ?? []).map((place) => ({
+          key: `${place.kind} ${place.path}`,
+          name: place.name,
+          about: place.about,
+          icon: place.icon,
+          pick: () => add(place, sought),
+        }))
+      : commandsOf(words).map((command) => ({
+          key: `${command.kind} ${command.name}`,
+          name: command.kind === "use" ? command.name : `/${command.name}`,
+          about: command.does,
+          now: command.kind === "use" && command.now,
+          pick: () => pick(command),
+        }));
+  // By what it is, not by its place: the list changes by itself when an answer is done.
+  const pointed = chosen === null ? -1 : options.findIndex(({ key }) => key === chosen);
+  const at = Math.max(pointed === -1 ? options.findIndex(({ now }) => now) : pointed, 0);
+  const first = options[0]?.key;
+  const isModels = options.some(({ now }) => now);
+  // What Enter would do stays what it was when the list came up.
+  useEffect(() => {
+    if (chosen === null && first !== undefined && !isModels) setChosen(first);
+  }, [chosen, first, isModels]);
+  const write = (text: string, to = text.length) => {
+    setWords(text);
+    setCaret(to);
+    setChosen(null);
+    setHidden(false);
+    // It takes a second to start: by the time the question is written it is there.
+    if (text !== "") void chat.warm();
+  };
+  /** Writes it for the person, who goes on after it. */
+  const putIn = (text: string, to = text.length) => {
+    put.current = to;
+    setPuts((n) => n + 1);
+    write(text, to);
+  };
+  // A command takes nothing along.
+  const added = commandIn(words) ? [] : placesIn(words, asking.known);
+  const isAdded =
+    open !== null &&
+    added.some(({ kind, path }) =>
+      kind === "folder" ? open.path.startsWith(`${path}/`) : open.path === path,
+    );
+  const add = (place: Place, { at: from }: { at: number }) => {
+    asking.pick(place);
+    const before = `${words.slice(0, from)}@${place.name} `;
+    putIn(before + words.slice(caret).replace(/^ /, ""), before.length);
+    toBox();
+  };
+  /** As if the person had typed it. */
+  const typeAt = () => {
+    const before = words.slice(0, caret);
+    const from = /(?:^|\s)$/.test(before) ? before : `${before} `;
+    putIn(`${from}@${words.slice(caret)}`, from.length + 1);
+    toBox();
+  };
+  const toBox = useCallback(() => box.current?.focus(), []);
+
+  const send = (asked: string) => {
+    if (asked.trim() === "" || answering) return;
+    toEnd();
+    void asking.ask(asked.trim());
+  };
+  const pick = (command: Command) => {
+    write("");
+    if (command.kind === "say") start(command.starter, "");
+    else if (command.kind === "new") restart();
+    else if (command.kind === "use") asking.use(command.model.id);
+    else if (command.kind === "run") send(`/${command.name}`);
+    else {
+      putIn("/model ");
+    }
+    toBox();
+  };
+  const restart = () => {
+    asking.clear(words);
+    toEnd();
+    toBox();
+  };
+  const submit = () => {
+    const pointedAt = options[at];
+    if (pointedAt) return pointedAt.pick();
+    const written = words.trim().toLowerCase();
+    const whole = commandsOf(written).find(
+      (c) => c.kind !== "use" && (written === `/${c.name}` || (c.kind === "new" && written === "/clear")),
+    );
+    if (whole) return pick(whole);
+    if (words.trim() === "" || answering) return;
+    send(words);
+    write("");
+    toBox();
+  };
+  const start = ({ say, finish }: Starter, written = words) => {
+    if (!finish) send(say);
+    else {
+      // Also before what is written already, such as an answer that was pasted first.
+      putIn(`${say} ${written.trim()}`);
+    }
+    toBox();
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once the new words are in the box
+  useEffect(() => {
+    if (put.current !== null) box.current?.setSelectionRange(put.current, put.current);
+    put.current = null;
+  }, [puts]);
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.nativeEvent.isComposing) return;
+    const option = options[at];
+    if (option && ["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(event.key) && !event.shiftKey) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === "Escape") setHidden(true);
+      else if (event.key === "Enter" || event.key === "Tab") option.pick();
+      else {
+        const next = options.at((at + (event.key === "ArrowDown" ? 1 : -1)) % options.length);
+        if (next) setChosen(next.key);
+      }
+    } else if (event.key === "Escape" && answering) {
+      event.preventDefault();
+      event.stopPropagation();
+      chat.stop();
+    } else if (event.key === "ArrowUp" && words === "" && turns.length > 0) {
+      event.preventDefault();
+      putIn(turns.at(-1)?.asked ?? "");
+      // A command from before is there to be sent again, not to choose another.
+      setHidden(true);
+    } else if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      submit();
+    }
+  };
+  return (
+    <div ref={all} className="flex min-h-full flex-col px-4 text-foreground">
+      {turns.length === 0 ? (
+        <Start open={shared ? open : null} />
+      ) : (
+        <>
+          <div className="kibako-ask-paper kibako-ask-top sticky top-0 z-10 -mx-4 flex h-11 items-center justify-between gap-3 pr-2.5 pl-4">
+            <h2 className="truncate font-medium text-muted-foreground text-xs">
+              {/* The first question is still right below it when it is the only one. */}
+              {turns.length > 1 ? turns[0]?.asked : <span className="sr-only">Kibako AI</span>}
+            </h2>
+            <button
+              type="button"
+              className={cn(buttonClass.quiet, ICON_BUTTON)}
+              aria-label="New chat"
+              onClick={restart}
+            >
+              <Icon name="square-pen" />
+            </button>
+          </div>
+          <ol aria-label="Chat" className="kibako-ask-chat m-0 grow list-none space-y-7 p-0 pt-2">
+            {turns.map((turn) => (
+              <Exchange key={turn.id} host={host} asking={asking} turns={turns} turn={turn} toBox={toBox} />
+            ))}
+          </ol>
+        </>
+      )}
+      <p role="status" className="sr-only">
+        {/* What went wrong says so itself. */}
+        {answering
+          ? "Claude is answering"
+          : last === "done"
+            ? "Claude has answered"
+            : last === "stopped"
+              ? "Stopped"
+              : ""}
+      </p>
+      <div
+        className="kibako-ask-paper sticky bottom-0 -mx-4 mt-5 px-3 pt-2"
+        style={{ paddingBottom: covered + 12 }}
+      >
+        {away ? (
+          <button
+            type="button"
+            className={cn(buttonClass.outline, ICON_BUTTON, "absolute right-4 bottom-full mb-2 rounded-lg")}
+            aria-label="Go to the end of the chat"
+            onClick={() => {
+              toEnd();
+              toBox();
+            }}
+          >
+            <Icon name="arrow-down" />
+          </button>
+        ) : null}
+        {starters.length > 0 ? (
+          <div className="mb-2 flex flex-wrap gap-1.5">
+            {starters.map((starter) => (
+              <button
+                key={starter.label}
+                type="button"
+                disabled={answering}
+                className={cn(buttonClass.quiet, SMALL, "rounded-lg border-border hover:border-input")}
+                onClick={() => start(starter)}
+              >
+                {/* The dots: there is more to write before it goes. */}
+                {starter.finish ? `${starter.label}…` : starter.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        {/* biome-ignore lint/a11y/useKeyWithClickEvents: only a bigger target for the box, which has the keyboard */}
+        <form
+          className="relative cursor-text rounded-xl border border-border bg-card shadow-(--shadow-card) transition-[border-color,box-shadow] duration-150 focus-within:border-ring focus-within:shadow-(--shadow-card-hover)"
+          onSubmit={(event) => {
+            event.preventDefault();
+            submit();
+          }}
+          onClick={(event) => {
+            if (!(event.target as Element).closest("button, textarea")) toBox();
+          }}
+        >
+          {options.length > 0 ? (
+            <Options
+              label={sought ? "Notes and folders" : "Commands"}
+              of={options}
+              at={at}
+              point={setChosen}
+            />
+          ) : null}
+          {added.length > 0 ? (
+            <ul aria-label="Added" className="m-0 flex list-none flex-wrap gap-1 p-1.5 pb-0">
+              {added.map((place) => (
+                <li key={place.path} className="flex min-w-0">
+                  <button
+                    type="button"
+                    className={cn(
+                      CHIP,
+                      "border-transparent bg-foreground/6 text-foreground hover:bg-foreground/10",
+                    )}
+                    aria-label={`${place.name} goes along with your question. Leave it out`}
+                    onClick={() => {
+                      putIn(without(words, place, asking.known));
+                      toBox();
+                    }}
+                  >
+                    <Icon name={place.icon} className="[&>svg]:size-3.5" />
+                    <span className="truncate">{place.name}</span>
+                    <Icon name="x" className="text-muted-foreground [&>svg]:size-3.5" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <textarea
+            ref={box}
+            rows={1}
+            value={words}
+            role="combobox"
+            aria-label="Ask Kibako AI"
+            aria-expanded={options.length > 0}
+            aria-autocomplete="list"
+            aria-controls={OPTIONS}
+            aria-activedescendant={options.length > 0 ? `${OPTIONS}-${at}` : undefined}
+            placeholder={turns.length === 0 ? "Ask, @ to add notes, / for commands" : "Reply"}
+            onChange={(event) => write(event.target.value, event.target.selectionStart)}
+            onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
+            onKeyDown={onKeyDown}
+            onFocus={() => setHidden(false)}
+            onBlur={() => setHidden(true)}
+          />
+          <div className="flex items-center justify-between gap-2 p-1.5">
+            <span className="flex min-w-0 items-center gap-1">
+              <button
+                type="button"
+                className={cn(buttonClass.quiet, "size-7 shrink-0 px-0 sm:h-7")}
+                aria-label="Add notes or folders"
+                // Or the box loses the focus, and with it where the caret was.
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={typeAt}
+              >
+                <Icon name="at-sign" className="[&>svg]:size-3.5" />
+              </button>
+              {/* Not that it stays out, when it goes along with what was added. */}
+              {open && (shared || !isAdded) ? (
+                <Along
+                  open={open}
+                  shared={shared}
+                  share={(along) => {
+                    asking.share(open, along);
+                    redraw((n) => n + 1);
+                  }}
+                />
+              ) : null}
+            </span>
+            <span className="flex shrink-0 items-center gap-0.5">
+              <ModelButton asking={asking} />
+              {answering ? (
+                <button
+                  type="button"
+                  className={cn(buttonClass.outline, ICON_BUTTON)}
+                  aria-label="Stop"
+                  onClick={() => {
+                    chat.stop();
+                    toBox();
+                  }}
+                >
+                  <Icon name="square" className="[&>svg]:size-3" />
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={words.trim() === ""}
+                  className={cn(
+                    words.trim() === "" ? [buttonClass.quiet, "bg-foreground/6"] : buttonClass.primary,
+                    ICON_BUTTON,
+                  )}
+                  aria-label="Ask"
+                >
+                  <Icon name="arrow-up" />
+                </button>
+              )}
+            </span>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+const OPTIONS = "kibako-ask-options";
+interface Option {
+  key: string;
+  name: string;
+  about: string;
+  icon?: string;
+  /** Chosen already. */
+  now?: boolean;
+  pick: () => void;
+}
+
+/** What "/" and "@" offer, above the box. The keys that move in it stay with the box. */
+function Options({
+  label,
+  of,
+  at,
+  point,
+}: {
+  label: string;
+  of: readonly Option[];
+  at: number;
+  point: (key: string) => void;
+}) {
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    list.current?.children[at]?.scrollIntoView?.({ block: "nearest" });
+  }, [at]);
+  return (
+    <div
+      ref={list}
+      id={OPTIONS}
+      role="listbox"
+      aria-label={label}
+      className="absolute -inset-x-px bottom-full z-20 mb-2 max-h-72 cursor-default overflow-y-auto rounded-xl border border-border bg-card p-1 shadow-(--shadow-card-hover)"
+    >
+      {of.map(({ key, name, about, icon, now, pick }, n) => (
+        // biome-ignore lint/a11y/useKeyWithClickEvents: the box has the keyboard
+        // biome-ignore lint/a11y/useFocusableInteractive: the box keeps the focus
+        <div
+          key={key}
+          id={`${OPTIONS}-${n}`}
+          role="option"
+          aria-selected={n === at}
+          className={cn("flex items-center gap-2 rounded-lg px-2.5 py-1.5", n === at && "bg-foreground/6")}
+          // Or the box would lose the focus.
+          onMouseDown={(event) => event.preventDefault()}
+          onMouseMove={() => {
+            if (n !== at) point(key);
+          }}
+          onClick={pick}
+        >
+          {icon ? <Icon name={icon} className="shrink-0 text-muted-foreground [&>svg]:size-3.5" /> : null}
+          <span className={cn("font-medium text-sm", icon ? "min-w-0 truncate" : "shrink-0")}>{name}</span>
+          <span
+            className={cn(
+              "truncate text-muted-foreground text-xs",
+              icon ? "ml-auto max-w-[45%] shrink-0" : "min-w-0 grow",
+            )}
+          >
+            {about}
+          </span>
+          {now ? (
+            <>
+              <Icon name="check" className="[&>svg]:size-3.5" />
+              <span className="sr-only">Answers now</span>
+            </>
+          ) : null}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Before the first question: what it would be about. */
+function Start({ open }: { open: OpenNow | null }) {
+  return (
+    <div className="flex grow flex-col items-center justify-center px-3 pt-10 pb-4 text-center">
+      <span className="mb-4 flex size-12 items-center justify-center rounded-xl border border-border bg-card text-primary shadow-(--shadow-card)">
+        <Icon name={open ? iconOf(open) : KIBAKO_ICON} className="[&>svg]:size-5" />
+      </span>
+      <h2 className="line-clamp-3 text-balance font-semibold text-foreground text-lg leading-snug tracking-tight">
+        Ask about {open ? open.title : "your notes"}
+      </h2>
+      <p className="mt-1.5 max-w-[17rem] text-balance text-muted-foreground text-sm">
+        Or say what to save. Claude asks before it changes or deletes anything.
+      </p>
+    </div>
+  );
+}
+
+/** Which Claude answers from the next question on, of those that Claude Code has for this account. */
+function ModelButton({ asking }: { asking: Asking }) {
+  const name = useSyncExternalStore(asking.onModel, () => asking.nameOf(asking.model));
+  const choose = async (button: HTMLElement) => {
+    // Only the very first time is there no list yet.
+    if (!asking.isListed)
+      await Promise.race([asking.listed(), new Promise((late) => setTimeout(late, 3000))]);
+    const menu = new Menu();
+    for (const { id, name, about } of asking.models)
+      menu.addItem((item) =>
+        item
+          .setTitle(about ? `${name} · ${about}` : name)
+          .setChecked(id === asking.model)
+          .onClick(() => asking.use(id)),
+      );
+    const { left, top } = button.getBoundingClientRect();
+    menu.showAtPosition({ x: left, y: top }, button.ownerDocument);
+  };
+  return (
+    <button
+      type="button"
+      className={cn(buttonClass.quiet, "h-7 gap-1 px-2 font-normal text-xs sm:h-7")}
+      aria-label={`${name} answers. Change model`}
+      aria-haspopup="menu"
+      onClick={(event) => void choose(event.currentTarget)}
+    >
+      {name}
+      <Icon name="chevron-down" className="[&>svg]:size-3" />
+    </button>
+  );
+}

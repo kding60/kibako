@@ -51,6 +51,8 @@ page:
   badges: [relationship]
   side_title: Things to remember
   side: [met, birthday, location, interests, dietary, Gift ideas, Notes, email, phone]
+  ask:
+    - { label: Log a conversation, say: "We talked today:", finish: true }
 
 collection:
   style: index

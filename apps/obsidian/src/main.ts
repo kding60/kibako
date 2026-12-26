@@ -1,9 +1,10 @@
 import { newNoteText, type VaultType } from "@core/vault";
-import { type BrowseState, currentBrowse, inView, narrow, pickOne } from "@core/vault/view";
+import { arrange, type BrowseState, currentBrowse, inView, narrow, pickOne } from "@core/vault/view";
 import type { ViewActions, ViewRecord } from "@core/views";
 import {
   type App,
   debounce,
+  FileSystemAdapter,
   type FuzzyMatch,
   FuzzySuggestModal,
   Keymap,
@@ -11,6 +12,7 @@ import {
   Notice,
   normalizePath,
   type PaneType,
+  Platform,
   Plugin,
   PluginSettingTab,
   Setting,
@@ -28,6 +30,19 @@ import {
   pinToggled,
   UNARRANGED,
 } from "./arrangement.ts";
+import { addable } from "./ask/addable.ts";
+import { ASK_VIEW, AskView } from "./ask/ask-view.tsx";
+import { Asking } from "./ask/asking.ts";
+import {
+  type Connection,
+  connect,
+  findPrograms,
+  type Listener,
+  modelOf,
+  modelsOf,
+  thisComputer,
+} from "./ask/claude.ts";
+import { aboutNote, collectionInWords, INSTRUCTIONS, noteInWords, type OpenNow } from "./ask/open-now.ts";
 import { baseFileText } from "./base-file.ts";
 import { CARDS_VIEW, cardsOptions, KibakoCardsView } from "./cards-view.tsx";
 import { type Destination, destinations, nearestFirst, placeOf, placeOfNote } from "./categories.ts";
@@ -78,7 +93,17 @@ const DEFAULTS: Settings = {
 const FOLDERS_VIEW = "file-explorer";
 const PAGE_BUTTON = "kibako-show-page";
 /** The panes that are not about one file. */
-const OWN_VIEWS = [HOME_VIEW, CATEGORY_VIEW, JOURNAL_VIEW, OTHER_VIEW, SIDEBAR_VIEW];
+const OWN_VIEWS = [HOME_VIEW, CATEGORY_VIEW, JOURNAL_VIEW, OTHER_VIEW, SIDEBAR_VIEW, ASK_VIEW];
+/** Kibako's tools for assistants, which the installer puts beside its skill. */
+const TOOLS = ".claude/skills/kibako/mcp.mjs";
+/** Kept on this computer and not in the settings, which can sync to others: where its programs are ("" to look for them). */
+const CLAUDE_PATH = "kibako-claude-path";
+const NODE_PATH = "kibako-node-path";
+/** Which Claude answers in Kibako AI, and which ones Claude Code last said there are. */
+const MODEL = "kibako-ask-model";
+const MODELS = "kibako-ask-models";
+/** Kibako AI has been put in the right sidebar once. */
+const ASK_SHOWN = "kibako-ask-shown";
 
 export default class KibakoPlugin extends Plugin {
   override settings: Settings = DEFAULTS;
@@ -95,6 +120,8 @@ export default class KibakoPlugin extends Plugin {
   private browse = new Map<string, BrowseState>();
   /** The note chance chose last, so the next one is another. */
   private picked: string | null = null;
+  /** Null on a phone, which can't run Claude Code. */
+  private asking: Asking | null = null;
   /** Done when the types are read and the first screen is up. */
   private started: Promise<void> = Promise.resolve();
 
@@ -113,6 +140,7 @@ export default class KibakoPlugin extends Plugin {
     this.registerView(JOURNAL_VIEW, (leaf) => new JournalView(leaf, host));
     this.registerView(SIDEBAR_VIEW, (leaf) => new SidebarView(leaf, host));
     this.registerView(PAGE_VIEW, (leaf) => new PageView(leaf, host));
+    if (Platform.isDesktopApp) this.addAsk(host);
     this.registerBasesView(CARDS_VIEW, {
       name: "Kibako cards",
       icon: "gallery-vertical-end",
@@ -224,6 +252,11 @@ export default class KibakoPlugin extends Plugin {
     await Promise.allSettled(old.map((leaf) => leaf.setViewState(this.inboxState())));
     await this.refresh();
     await this.welcome();
+    // Once: someone who closes it finds it again as a command.
+    if (this.asking && !this.app.loadLocalStorage(ASK_SHOWN)) {
+      await this.app.workspace.ensureSideLeaf(ASK_VIEW, "right", { active: false, reveal: false });
+      this.app.saveLocalStorage(ASK_SHOWN, true);
+    }
   }
 
   /**
@@ -465,6 +498,124 @@ export default class KibakoPlugin extends Plugin {
         settle();
       }, 60_000),
     );
+  }
+
+  // ---- Kibako AI ----
+
+  private addAsk(host: () => Host): void {
+    const openNow = () => this.openNow();
+    const asking = new Asking({
+      openNow,
+      inWords: (open) => this.inWords(open),
+      ...addable(this.app, this.store, (file) => this.saveEditorsOf(file)),
+      waits: (file) => this.app.vault.adapter.exists(file),
+      connect: (to) => this.connectClaude(to),
+      model: () => modelOf(this.app.loadLocalStorage(MODEL)),
+      keepModel: (model) => this.app.saveLocalStorage(MODEL, model),
+      models: () => modelsOf(this.app.loadLocalStorage(MODELS)),
+      keepModels: (models) => this.app.saveLocalStorage(MODELS, models),
+      refused: (name) => void new Notice(`${name} can’t be used with your Claude account`),
+    });
+    this.asking = asking;
+    this.registerView(ASK_VIEW, (leaf) => new AskView(leaf, host, asking, openNow));
+    this.register(() => asking.chat.close());
+    // Reloading or closing the window doesn't unload plugins.
+    this.registerDomEvent(window, "beforeunload", () => asking.chat.close());
+    this.addCommand({
+      id: "ask",
+      name: "Open AI chat",
+      callback: () => void this.showAsk(),
+    });
+  }
+
+  private async showAsk(): Promise<void> {
+    const leaf = await this.app.workspace.ensureSideLeaf(ASK_VIEW, "right", { active: true, reveal: true });
+    if (leaf.view instanceof AskView) leaf.view.focusBox();
+  }
+
+  programPath(key: string): string {
+    const path: unknown = this.app.loadLocalStorage(key);
+    return typeof path === "string" ? path : "";
+  }
+
+  private async connectClaude(to: Listener): Promise<Connection> {
+    const { adapter } = this.app.vault;
+    const computer = thisComputer();
+    if (!computer || !(adapter instanceof FileSystemAdapter))
+      throw new Error("Kibako AI needs Obsidian on a computer.");
+    const server = adapter.getFullPath(TOOLS);
+    if (!computer.exists(server))
+      throw new Error(`Kibako’s note tools are not in this vault (${TOOLS}). Install Kibako in it again.`);
+    const programs = await findPrograms(computer, {
+      claude: this.programPath(CLAUDE_PATH),
+      node: this.programPath(NODE_PATH),
+    });
+    return connect(
+      computer,
+      programs,
+      {
+        server,
+        vault: adapter.getBasePath(),
+        instructions: INSTRUCTIONS,
+        model: modelOf(this.app.loadLocalStorage(MODEL)),
+      },
+      to,
+    );
+  }
+
+  /** What the main pane shows, when that is a note or a collection. */
+  private openNow(): OpenNow | null {
+    const file = (this.app.workspace.getMostRecentLeaf()?.view as { file?: TFile | null } | undefined)?.file;
+    if (!file) return null;
+    const { path } = file;
+    const own = this.typeOfBase(path);
+    if (own) return { kind: "collection", path, title: own.name, type: own };
+    if (file.extension !== "md") return null;
+    const type = this.store.typeAt(path);
+    return type
+      ? { kind: "note", path, title: file.basename, type }
+      : { kind: "ordinary", path, title: file.basename };
+  }
+
+  private async inWords(open: OpenNow): Promise<{ words: string; about: string }> {
+    if (open.kind === "collection") {
+      const { shown, all, inCards } = await this.shownOf(open.type);
+      const some = shown.length === all ? "" : `, ${shown.length} of ${all}`;
+      return { words: collectionInWords(open, shown, all, inCards), about: `${open.title}${some}` };
+    }
+    const file = this.app.vault.getFileByPath(open.path);
+    if (file) await this.saveEditorsOf(file);
+    const text = file ? await this.app.vault.read(file) : "";
+    return { words: noteInWords(open, text), about: aboutNote(open.title, text) };
+  }
+
+  /**
+   * The notes of the collection in the main pane as the person sees them: searched, narrowed and in order. All of
+   * them when it is on Obsidian's own table (not `inCards`), which doesn't say what it shows.
+   */
+  private async shownOf(type: VaultType): Promise<{ shown: ViewRecord[]; all: number; inCards: boolean }> {
+    const of = this.store.collections().find((c) => c.type.id === type.id);
+    const pane = this.app.workspace.getMostRecentLeaf()?.view.containerEl;
+    const drawn = pane && [...this.bases].map((base) => base.notesIn(pane)).find((notes) => notes !== null);
+    const notes = drawn ?? (await this.store.readAll([...(of?.files ?? []), ...(of?.archived ?? [])]));
+    const spec = type.view.collection.browse;
+    const chosen = drawn ? this.browse.get(type.id) : undefined;
+    const state = spec && currentBrowse(spec, chosen);
+    const archived = chosen?.archived;
+    const records = inView(
+      notes.filter((n) => n.type.id === type.id).map((n) => n.record),
+      archived,
+    );
+    const live = of?.files.length ?? 0;
+    const away = of?.archived.length ?? 0;
+    return {
+      inCards: drawn !== undefined,
+      shown:
+        spec && state
+          ? arrange(narrow(records, spec, state), spec, state).flatMap((g) => g.records)
+          : [...records],
+      all: archived === "with" ? live + away : archived === "only" ? away : live,
+    };
   }
 
   // ---- The left sidebar ----
@@ -1134,6 +1285,28 @@ class KibakoSettings extends PluginSettingTab {
           .setPlaceholder("archive")
           .setValue(plugin.settings.hiddenFolders.join("\n"))
           .onChange((text) => void this.saveFolders(text)),
+      );
+    if (!Platform.isDesktopApp) return;
+    new Setting(containerEl).setName("Kibako AI").setHeading();
+    new Setting(containerEl)
+      .setName("Claude Code")
+      .setDesc(
+        "Kibako AI runs the Claude Code on this computer, with your account. Fill this in only when Kibako can’t find it.",
+      )
+      .addText((t) =>
+        t
+          .setPlaceholder("Found by itself")
+          .setValue(plugin.programPath(CLAUDE_PATH))
+          .onChange((text) => this.app.saveLocalStorage(CLAUDE_PATH, text.trim() || null)),
+      );
+    new Setting(containerEl)
+      .setName("Node")
+      .setDesc("What Kibako’s note tools run on.")
+      .addText((t) =>
+        t
+          .setPlaceholder("Found by itself")
+          .setValue(plugin.programPath(NODE_PATH))
+          .onChange((text) => this.app.saveLocalStorage(NODE_PATH, text.trim() || null)),
       );
   }
 }

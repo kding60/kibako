@@ -2,7 +2,7 @@
 // fine; anything that changes or removes what is there waits as a suggestion for the person, and one
 // choice is theirs alone: what every assistant is told.
 import { sameValue } from "./equal.ts";
-import { ARCHIVED_PROPERTY, noteTypeOf, parseNote } from "./note.ts";
+import { ARCHIVED_PROPERTY, imageTarget, noteTypeOf, parseNote } from "./note.ts";
 import { splitNote } from "./text.ts";
 import type { VaultType } from "./type-file.ts";
 import { readProperties } from "./yaml.ts";
@@ -69,6 +69,26 @@ export function isAddition(type: VaultType, before: string, after: string): bool
       ? String(is[key] ?? "").includes(value)
       : keeps(value, is[key]),
   );
+}
+
+/** A picture markdown loads, and a tag with an attribute that can load something. */
+const LOADS =
+  /!\[[^\]]*\]\(\s*<?\s*(?:[a-z][a-z\d+.-]*:)?\/\/[^\s)>]*|!\[(?!\[)[^\]]*\](?!\()|<[a-z][\w:-]*[\s/][^>]*\b(?:src|srcset|href|style|poster|data|background)\s*=[^>]*/gi;
+
+/**
+ * Whether showing `after` loads something from the web that `before` did not. The address itself can carry words
+ * out of other notes, to whoever wrote what the assistant has just read.
+ */
+export function loadsMore(type: VaultType, before: string | null, after: string): boolean {
+  const loaded = (text: string) => [
+    ...(text.match(LOADS) ?? []),
+    ...type.fields
+      .filter((f) => f.type === "image")
+      .map((f) => imageTarget(readProperties(splitNote(text).yaml)?.[f.key]) ?? "")
+      .filter((target) => target.includes("//")),
+  ];
+  const had = new Set(loaded(before ?? ""));
+  return loaded(after).some((one) => !had.has(one));
 }
 
 /** Properties only the person sets: the type's pin checkboxes. */

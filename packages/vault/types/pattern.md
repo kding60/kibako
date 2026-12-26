@@ -41,6 +41,9 @@ card:
 page:
   side: [Use it when, Watch out for, Review]
   side_top: true
+  ask:
+    - { label: Quiz me, say: "Quiz me on when to use this pattern and how it goes, one question at a time." }
+    - { label: What uses this?, say: "Which of my problems use this pattern?" }
 
 collection:
   style: index

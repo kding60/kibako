@@ -117,6 +117,30 @@ const showSchema = z.union([
   z.strictObject({ sum: z.array(keySchema).min(2).max(4), label: labelSchema, icon: iconSchema.optional() }),
 ]);
 
+/** What a press in Kibako AI says to the assistant, about the note or the collection that is open. */
+const askSchema = z
+  .array(
+    z.union([
+      labelSchema.transform((label): Starter => ({ label, say: label })),
+      z
+        .strictObject({
+          label: labelSchema,
+          say: z.string().trim().min(1).max(600),
+          /** Only puts the words in the box: the person writes the rest, such as what they did there. */
+          finish: z.boolean().optional(),
+        })
+        .transform((s): Starter => s),
+    ]),
+  )
+  .min(1)
+  .max(4);
+
+export interface Starter {
+  label: string;
+  say: string;
+  finish?: boolean;
+}
+
 export const typeFileSchema = z.strictObject({
   /** The collection, e.g. "Recipes". */
   name: labelSchema,
@@ -166,6 +190,8 @@ export const typeFileSchema = z.strictObject({
       side_top: z.boolean().optional(),
       /** Name of the big-text mode for pages with steps, e.g. "Cooking mode". */
       mode: z.string().trim().min(1).max(40).optional(),
+      /** What Kibako AI offers beside one of these notes. */
+      ask: askSchema.optional(),
     })
     .default({}),
   collection: z
@@ -185,6 +211,8 @@ export const typeFileSchema = z.strictObject({
       filter: z.array(keySchema).max(4).optional(),
       /** Fields to order it by, besides the title; it opens in the order of the first. */
       sort: z.array(keySchema).max(5).optional(),
+      /** What Kibako AI offers beside the collection. */
+      ask: askSchema.optional(),
     })
     .default({ style: "cards" }),
 });
@@ -209,6 +237,8 @@ export interface VaultType {
   schema: z.ZodObject;
   /** How its cards and pages look. */
   view: ViewConfig;
+  /** What Kibako AI offers beside a note of the type, and beside all of them. */
+  ask: { note: Starter[]; collection: Starter[] };
 }
 
 export type TypeResult = { type: VaultType | null; problems: Problem[] };
@@ -955,6 +985,7 @@ export function parseTypeFile(id: string, text: string): TypeResult {
       sections,
       schema: z.strictObject(shape),
       view: buildView(file, fields, sections),
+      ask: { note: file.page.ask ?? [], collection: file.collection.ask ?? [] },
     },
     problems: [],
   };

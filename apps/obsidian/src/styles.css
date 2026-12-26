@@ -778,3 +778,78 @@ body:not(.is-mobile) .kibako li:is(:hover, :has(> .kibako-turn :focus-visible)) 
   font-size: 0.8125rem;
   font-style: normal;
 }
+/* Kibako AI: the box to write in stays at the bottom while the chat scrolls behind it. */
+.workspace-leaf-content[data-type="kibako-ask"] .kibako {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+/* The chat goes out of sight softly under what stays: the paper's own colour, a little past its edge. */
+.kibako-ask-paper {
+  background: var(--background);
+  box-shadow: 0 -6px 6px var(--background);
+}
+.kibako-ask-top {
+  box-shadow: 0 6px 6px var(--background);
+}
+/* Obsidian lets nothing outside a note be selected. */
+.kibako-ask-chat {
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  user-select: text;
+}
+/* The last answer's button always shows; an older one's when that answer is pointed at. */
+body:not(.is-mobile) .kibako-ask-chat > li:not(:last-child, :hover, :focus-within) .kibako-ask-copy {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .kibako-ask-chat > li {
+    animation: kibako-ask-asked 180ms ease-out;
+  }
+  .kibako-ask-busy {
+    animation: kibako-ask-busy 1.6s ease-in-out infinite alternate;
+  }
+}
+@keyframes kibako-ask-asked {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes kibako-ask-busy {
+  to {
+    opacity: 0.55;
+  }
+}
+.kibako .kibako-ask-paper textarea {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  max-height: 14rem;
+  field-sizing: content;
+  padding: 0.75rem 0.875rem 0.125rem;
+  resize: none;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.kibako .kibako-ask-paper textarea::placeholder {
+  color: var(--muted-foreground);
+  opacity: 1;
+}
+.kibako-answer pre {
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  font-size: 0.8125rem;
+  overflow-x: auto;
+  white-space: pre;
+}
+.kibako-answer pre code {
+  font-size: inherit;
+}
