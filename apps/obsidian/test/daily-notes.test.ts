@@ -1,6 +1,14 @@
 import type { Part } from "@core/vault";
 import { describe, expect, it, vi } from "vitest";
-import { byMonth, commonHeadings, dayName, entriesOf, inFolder } from "../src/daily-notes.ts";
+import {
+  byMonth,
+  commonHeadings,
+  dayName,
+  entriesOf,
+  filledIn,
+  inFolder,
+  monthFrom,
+} from "../src/daily-notes.ts";
 
 it("a day's name is what the format reads: the path below the folder", () => {
   expect(dayName("daily/2026-12-22.md", "daily")).toBe("2026-12-22");
@@ -58,4 +66,15 @@ it("days stand under their month", () => {
     ["2026-11", 1],
     ["2025-11", 1],
   ]);
+});
+
+it("a template is filled in for the day it is about", () => {
+  const format = (as: string) => `<${as}>`;
+  expect(filledIn("# {{title}}\n{{date}} {{Date:dddd}} {{time}} {{other}}", "$& 22", format)).toBe(
+    "# $& 22\n<YYYY-MM-DD> <dddd> <HH:mm> {{other}}",
+  );
+});
+
+it("months go on over the year's end", () => {
+  expect([monthFrom("2026-12", 1), monthFrom("2027-01", -1)]).toEqual(["2027-01", "2026-12"]);
 });

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { NoteContext } from "./context.ts";
 import { byMonth, type Entry } from "./daily-notes.ts";
 import { Icon } from "./icon.tsx";
+import { JournalMonth, type MonthOfDays } from "./journal-month.tsx";
 import { Markdown } from "./markdown.tsx";
 import type { Day } from "./store.ts";
 import { fileHref, type Host, now } from "./ui.tsx";
@@ -19,7 +20,7 @@ const dayOf = dateIn({ month: "short", day: "numeric" });
 const days = (count: number) => (count === 1 ? "1 day" : `${count} days`);
 
 /** The person's own day, not the one in Greenwich. */
-const today = (): string => {
+export const today = (): string => {
   const d = now();
   const two = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
@@ -33,6 +34,8 @@ export function Journal({
   heading,
   choose,
   showMore,
+  month,
+  showMonth,
 }: {
   host: Host;
   entries: Entry<Day>[];
@@ -44,6 +47,9 @@ export function Journal({
   heading: string | null;
   choose: (heading: string | null) => void;
   showMore: () => void;
+  /** null while Obsidian's Daily notes is off: no day can be written then. */
+  month: MonthOfDays | null;
+  showMonth: (month: string) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const before = useRef<number | null>(null);
@@ -61,6 +67,7 @@ export function Journal({
           Write today’s note
         </button>
       </PageHeader>
+      {month ? <JournalMonth host={host} today={now} month={month} show={showMonth} /> : null}
       {headings.length > 0 ? (
         <div className="mb-8 -ml-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
           <Menu

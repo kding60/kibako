@@ -8,6 +8,8 @@ export interface DailyNotes {
   folder: string;
   /** A Moment.js format; with slashes in it, the days are in folders of their own. */
   format: string;
+  /** The note a new day starts from; "" for none. */
+  template: string;
 }
 
 export const DAY_FORMAT = "YYYY-MM-DD";
@@ -96,4 +98,36 @@ export function byMonth<T extends { day: { date: string } }>(
     else months.push({ month, entries: [entry] });
   }
   return months;
+}
+
+/** A day's date, "YYYY-MM-DD", from the parts of a local or a UTC one. */
+const dateOf = (year: number, month: number, day: number) =>
+  new Date(Date.UTC(year, month, day)).toISOString().slice(0, 10);
+
+/** "2026-12", 1 → "2027-01". */
+export function monthFrom(month: string, by: number): string {
+  const [year = 0, number = 1] = month.split("-").map(Number);
+  return dateOf(year, number - 1 + by, 1).slice(0, 7);
+}
+
+/** The weeks of a month, seven places each from `firstDay` (0 is Sunday); null where another month's days are. */
+export function weeksOf(month: string, firstDay: number): (string | null)[][] {
+  const [year = 0, number = 1] = month.split("-").map(Number);
+  const before = (new Date(Date.UTC(year, number - 1, 1)).getUTCDay() - firstDay + 7) % 7;
+  const length = new Date(Date.UTC(year, number, 0)).getUTCDate();
+  return Array.from({ length: Math.ceil((before + length) / 7) }, (_, week) =>
+    Array.from({ length: 7 }, (_, i) => {
+      const day = week * 7 + i - before + 1;
+      return day < 1 || day > length ? null : dateOf(year, number - 1, day);
+    }),
+  );
+}
+
+/** Obsidian's words in a template, for the day the note is about, which need not be today. */
+export function filledIn(template: string, title: string, format: (as: string) => string): string {
+  return template
+    .replace(/\{\{title\}\}/gi, () => title)
+    .replace(/\{\{(date|time)(?::(.*?))?\}\}/gi, (_, what: string, as?: string) =>
+      format(as || (what.toLowerCase() === "date" ? DAY_FORMAT : "HH:mm")),
+    );
 }

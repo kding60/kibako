@@ -249,6 +249,7 @@ export default class KibakoPlugin extends Plugin {
       openJournal: (pane = false) => void this.openJournal(pane),
       // Obsidian's own, so that the person's template, folder and format are used.
       openToday: () => this.command("daily-notes", "Turn on Daily notes"),
+      openDay: (date) => void this.openDay(date),
       write: (file, pane, line) =>
         void this.app.workspace.getLeaf(pane).openFile(file, {
           // Obsidian opens today's note this way too, also for someone whose notes open for reading.
@@ -847,6 +848,24 @@ export default class KibakoPlugin extends Plugin {
 
   private async openJournal(pane: PaneType | boolean): Promise<void> {
     await this.app.workspace.getLeaf(pane).setViewState({ type: JOURNAL_VIEW, active: true });
+  }
+
+  /** Obsidian makes only today's note when asked to, and its `{{date}}` is always today's. */
+  private openDay(date: string): Promise<void> {
+    return this.make(`day ${date}`, async () => {
+      const day = await this.store.newDay(date);
+      if (!day) {
+        new Notice("Turn on Daily notes in Obsidian’s settings, under Core plugins.");
+        return;
+      }
+      let file = this.app.vault.getFileByPath(day.path);
+      if (!file) {
+        const folder = day.path.slice(0, Math.max(0, day.path.lastIndexOf("/")));
+        if (folder) await this.ensureFolder(folder);
+        file = await this.createFresh(day.path, day.text);
+      }
+      this.host().write(file, false);
+    });
   }
 
   /** The person's own hotkey for a command, or Obsidian's. Its API doesn't have this, so it may go. */

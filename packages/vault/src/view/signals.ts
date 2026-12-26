@@ -324,3 +324,51 @@ export function collectHighlights<R extends SignalRecord>(
     .slice(0, limit)
     .map(({ record, signal }) => ({ record, signal }));
 }
+
+export interface DatedLine<R extends SignalRecord> extends Highlight<R> {
+  /** YYYY-MM-DD */
+  date: string;
+}
+
+/** What a rule says when its day is known already: "{value} · due {day}" → "{value}", "Birthday {day}" → "Birthday". */
+const withoutDay = ({ when, label }: SignalRule) =>
+  label.replace(when === "upcoming" ? /\s*\{(?:day|relative)\}/g : /\s*·[^·{]*\{(?:day|relative)\}/g, "");
+
+/**
+ * A calendar's lines: every open item due and every yearly date in a month (YYYY-MM), however far off, by day.
+ * Unlike a highlight, a line does not name its day.
+ */
+export function datedLines<R extends SignalRecord>(
+  sources: readonly { rules: readonly SignalRule[] | undefined; records: readonly R[] }[],
+  month: string,
+  clock: SignalClock,
+): DatedLine<R>[] {
+  const today = todayNumber(clock);
+  const [year = 0, number = 1] = month.split("-").map(Number);
+  const first = Date.UTC(year, number - 1, 1) / DAY_MS;
+  const last = Date.UTC(year, number, 0) / DAY_MS;
+  const found: (DatedLine<R> & { day: number })[] = [];
+  const add = (record: R, rule: SignalRule, day: number, value?: string) => {
+    const text = day >= first && day <= last ? fill(withoutDay(rule), { value }) : undefined;
+    if (text === undefined) return;
+    const signal = { text, tone: rule.tone ?? "neutral", ...(rule.icon ? { icon: rule.icon } : {}) };
+    found.push({ record, signal, day, date: new Date(day * DAY_MS).toISOString().slice(0, 10) });
+  };
+  for (const { rules = [], records } of sources)
+    for (const record of records)
+      for (const rule of rules) {
+        const value = getField(record.data, rule.field);
+        if (rule.when === "open_item" && rule.due !== "undated")
+          for (const { label, days } of openItems(value, rule, today))
+            if (days !== undefined && days < 0 === (rule.due === "overdue"))
+              add(record, rule, today + days, label);
+        if (rule.when === "upcoming") {
+          // The day it comes round on or after the first; a birthday is on no calendar before the birth.
+          const until = daysUntilNext(value, first);
+          const born = parseDay(value);
+          if (until !== undefined && !(born?.kind === "date" && born.day > first + until))
+            add(record, rule, first + until);
+        }
+      }
+  return found.sort((a, b) => a.day - b.day).map(({ day: _day, ...line }) => line);
+}

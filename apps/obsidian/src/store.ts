@@ -36,9 +36,16 @@ import {
 } from "@core/vault";
 import { getField } from "@core/vault/view";
 import type { ViewRecord, WriteResult as Written } from "@core/views";
-import { type App, moment, TFile, TFolder } from "obsidian";
+import { type App, moment, normalizePath, TFile, TFolder } from "obsidian";
 import { byCategory, type Category, placeOfNote, type WithNotes } from "./categories.ts";
-import { commonHeadings, DAY_FORMAT, type DailyNotes, dayName, sameHeading } from "./daily-notes.ts";
+import {
+  commonHeadings,
+  DAY_FORMAT,
+  type DailyNotes,
+  dayName,
+  filledIn,
+  sameHeading,
+} from "./daily-notes.ts";
 import { isInbox, isLeftOut, topFolder } from "./other-notes.ts";
 
 /** A title as a file's name, without what a phone or another computer would refuse. */
@@ -312,13 +319,13 @@ export class Store {
         internalPlugins?: {
           getPluginById?: (id: string) => {
             enabled?: boolean;
-            instance?: { options?: { folder?: unknown; format?: unknown } };
+            instance?: { options?: { folder?: unknown; format?: unknown; template?: unknown } };
           } | null;
         };
       }
     ).internalPlugins?.getPluginById?.("daily-notes");
     if (!plugin?.enabled) return null;
-    const { folder, format } = plugin.instance?.options ?? {};
+    const { folder, format, template } = plugin.instance?.options ?? {};
     return {
       // Without one, today's note goes where Obsidian puts every new note.
       folder:
@@ -326,6 +333,32 @@ export class Store {
           ? folder
           : this.app.fileManager.getNewFileParent("").path,
       format: typeof format === "string" && format !== "" ? format : DAY_FORMAT,
+      template: typeof template === "string" ? template.trim() : "",
+    };
+  }
+
+  /** The first day of a week where the person is, as Obsidian has it: 0 is Sunday. */
+  firstWeekday(): number {
+    return (moment as unknown as { localeData(): { firstDayOfWeek(): number } })
+      .localeData()
+      .firstDayOfWeek();
+  }
+
+  /** Where the daily note of any day goes and what it starts with, as Obsidian makes today's. */
+  async newDay(date: string): Promise<{ path: string; text: string } | null> {
+    const daily = this.dailyNotes();
+    if (!daily) return null;
+    const { vault } = this.app;
+    const at = moment as unknown as (text: string) => { format(as: string): string };
+    // The day that was asked for, at the time it is now.
+    const day = at(`${date}T${new Date().toTimeString().slice(0, 8)}`);
+    const name = day.format(daily.format).trim();
+    const from = daily.template && normalizePath(daily.template.replace(/(\.md)?$/i, ".md"));
+    const template = from ? vault.getFileByPath(from) : null;
+    if (from && !template) throw new Error(`the template of Daily notes, ${from}, isn’t there.`);
+    return {
+      path: normalizePath(`${daily.folder}/${name}.md`),
+      text: template ? filledIn(await vault.cachedRead(template), name, (as) => day.format(as)) : "",
     };
   }
 
