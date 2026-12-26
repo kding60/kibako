@@ -114,7 +114,7 @@ servings: 2
 1. Soak the noodles.
 ```
 
-Kibako notes open as pages; the pencil switches to markdown. Ticking a task or a bookmark, or setting a practice rating or a review day, changes that one line of the file. Everything else is edited as markdown. Ticking ingredients and cooking steps is only for the moment and is not saved.
+Kibako notes open as pages; the pencil switches to markdown. Some things can be set on the page itself, and each changes one line of the file: tick a task or a bookmark, click a star to rate, click a date or a choice such as a status to pick another. **Add detail**, under the title, has the ratings, dates and choices the note says nothing about yet (with one left it says which, such as **Add birthday**), and is gone when there are none. A birthday can be without its year. If the property has something else written in it, Kibako leaves it alone and says so. Everything else is edited as markdown. Ticking ingredients and cooking steps is only for the moment and is not saved.
 
 A long note with several headings lists them beside it, under **On this page**, when the pane is wide enough. Press one to go there; the one you are reading is marked.
 

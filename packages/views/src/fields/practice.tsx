@@ -7,14 +7,21 @@ import { usePress } from "../use-press.ts";
 import { toFiniteNumber } from "../utils/format.ts";
 import { Star } from "./rating.tsx";
 
+const SIZES = {
+  row: { room: "px-0.5 py-1.5", star: "size-4" },
+  strip: { room: "px-px py-1 first:pl-0", star: "size-[1.125rem]" },
+  page: { room: "p-1 first:pl-0", star: "size-6" },
+};
+
 /**
- * How well the person knows this, set in one press. The star that is already the last one takes the rating
- * away again. One stop for the keyboard: arrows and digits change it.
+ * A rating the person sets in one press: how well they know this, or how good it was. The star that is already
+ * the last one takes the rating away again. One stop for the keyboard: arrows and digits change it.
  */
 export function PracticeStars({
   spec,
   data,
   save,
+  required = false,
   size = "row",
   className,
 }: {
@@ -22,7 +29,9 @@ export function PracticeStars({
   data: Record<string, unknown>;
   /** null: no rating. Without it the stars can't be set. */
   save?: (value: number | null) => Promise<PatchResult>;
-  size?: "row" | "page";
+  /** There is always a rating. */
+  required?: boolean;
+  size?: keyof typeof SIZES;
   className?: string;
 }) {
   const { max, label } = spec;
@@ -32,7 +41,7 @@ export function PracticeStars({
   const starAt = (event: MouseEvent) =>
     Number((event.target as Element).closest?.("[data-star]")?.getAttribute("data-star") ?? 0);
   const set = (n: number) => {
-    const next = Math.max(0, Math.min(max, n));
+    const next = Math.max(required ? 1 : 0, Math.min(max, n));
     if (save && next !== value) press(next);
   };
   const onKeyDown = (event: KeyboardEvent) => {
@@ -74,8 +83,8 @@ export function PracticeStars({
       {Array.from({ length: max }, (_, i) => (
         // The room round a star is part of it, so there is no gap to miss it by.
         // biome-ignore lint/suspicious/noArrayIndexKey: fixed positional stars
-        <span key={i} data-star={i + 1} className={size === "page" ? "p-1 first:pl-0" : "px-0.5 py-1.5"}>
-          <Star filled={i < (over ?? value)} className={size === "page" ? "size-6" : "size-4"} />
+        <span key={i} data-star={i + 1} className={SIZES[size].room}>
+          <Star filled={i < (over ?? value)} className={SIZES[size].star} />
         </span>
       ))}
     </span>

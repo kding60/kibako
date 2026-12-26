@@ -265,8 +265,8 @@
     line-height: 1.45;
   }
   /* A value quoted inside a lead (an email address, a name) stays upright in the working sans, so it
-     reads as data, not as prose. */
-  .t-lead :is(span, strong, code) {
+     reads as data, not as prose. The parts of a page's own line are the prose. */
+  .t-lead :is(span, strong, code):not(.t-lead-part, .t-lead-part *) {
     @apply font-sans;
     font-style: normal;
     font-size: 0.9em;

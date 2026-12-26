@@ -13,6 +13,7 @@ import {
   type DetailBlock,
   type Fact,
   type FieldDisplay,
+  type FieldEdit,
   type Figure,
   parseDay,
   type SectionsSpec,
@@ -303,6 +304,15 @@ function display(f: FieldDef): FieldDisplay {
 const NOTE_FIELD = /\{([^{}]*)\}/g;
 const namesIn = (note: string | undefined) =>
   [...(note ?? "").matchAll(NOTE_FIELD)].map((m) => (m[1] ?? "").trim());
+
+/** How the person sets a field on the page; undefined when it is changed in the note itself. */
+function edit(f: FieldDef): FieldEdit | undefined {
+  const base = { field: ref(f.key), label: f.label, ...(f.required ? { required: true as const } : {}) };
+  if (f.type === "choice") return { ...base, kind: "choice", options: f.options ?? [] };
+  if (f.type === "rating" && !f.practice) return { ...base, kind: "rating", max: f.max ?? 5 };
+  if (f.type === "date") return { ...base, kind: "date", ...(f.yearly ? { yearly: true as const } : {}) };
+  return undefined;
+}
 
 function figure(f: FieldDef, byKey: ReadonlyMap<string, FieldDef>): Figure {
   const { from, to, mark } = f.range ?? {};
@@ -608,6 +618,7 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
   ];
 
   const twoColumn = side.length > 0 && main.length > 0;
+  const edits = fields.flatMap((f) => edit(f) ?? []);
   const pin = fields.find((f) => f.pin);
   const first = byKey.get(collection.first ?? "");
   const sectionsSpec: SectionsSpec | undefined = pin
@@ -709,6 +720,7 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
         ...(badges.length > 0 ? { badges: badges.map(ref) } : {}),
       },
       ...(strip.length > 0 ? { strip } : {}),
+      ...(edits.length > 0 ? { edits } : {}),
       main: twoColumn ? main : [...main, ...side],
       ...(twoColumn ? { sidebar: side } : {}),
       ...(twoColumn && page.side_first ? { sidebar_position: "start" as const } : {}),

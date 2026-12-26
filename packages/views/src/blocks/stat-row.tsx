@@ -1,6 +1,7 @@
 import type { Figure, StripBlock } from "@core/vault/view";
 import { getField } from "@core/vault/view";
 import { cn } from "cn";
+import { Editable } from "../fields/edit.tsx";
 import { RatingField } from "../fields/rating.tsx";
 import { None, RangeLine } from "../figure.tsx";
 import { noteText } from "../utils/figure.ts";
@@ -55,7 +56,11 @@ export function StatRowBlock({ block, data }: StatRowBlockProps) {
               {s.hint ? `, ${s.hint}` : null}
             </dt>
             <dd className="tabular font-heading font-medium text-[1.375rem]">
-              {s.renderer === "rating" ? <RatingField value={n} starClassName="size-[1.125rem]" /> : null}
+              {s.renderer === "rating" ? (
+                <Editable field={s.field}>
+                  {() => <RatingField value={n} display={s} starClassName="size-[1.125rem]" />}
+                </Editable>
+              ) : null}
               {s.renderer !== "rating" && n !== undefined ? (
                 <>
                   {formatNumber(n, s.decimals)}

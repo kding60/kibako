@@ -1,20 +1,21 @@
 import type { DetailBlock, DetailSpec } from "@core/vault/view";
 import { getField } from "@core/vault/view";
 import { cn } from "cn";
-import { useId, useRef } from "react";
+import { type ReactNode, useId, useRef } from "react";
 import { BlockRenderer, blockHasContent, stripHasContent } from "./blocks/index.tsx";
 import { SignalsBlock } from "./blocks/signals.tsx";
 import { areExplained, StatRowBlock } from "./blocks/stat-row.tsx";
 import { CoverBand } from "./cover-band.tsx";
 import { BadgeField } from "./fields/badge.tsx";
 import { DaysField } from "./fields/days.tsx";
+import { AddDetail, Editable, EditsContext, useEdits } from "./fields/edit.tsx";
 import { PracticeStars } from "./fields/practice.tsx";
 import { ReviewDay } from "./fields/review.tsx";
 import { FollowAlongScope, FollowAlongToggle } from "./follow-along.tsx";
 import { Outline } from "./outline.tsx";
 import type { PatchFieldFn, ViewRecord } from "./types.ts";
-import { type CoverFace, subtitleText } from "./utils/card.ts";
-import { scalarText, toFiniteNumber } from "./utils/format.ts";
+import { type CoverFace, subtitleFields } from "./utils/card.ts";
+import { isPresent, scalarText, toFiniteNumber } from "./utils/format.ts";
 
 export interface DetailPageRendererProps {
   data: ViewRecord;
@@ -89,9 +90,12 @@ export function DetailPageRenderer({
   const sidebarId = useId();
   const data = record.data;
   const title = scalarText(getField(data, config.header.title)) ?? record.title ?? "Untitled";
-  const subtitle = subtitleText(data, config.header.subtitle);
-  const badges = (config.header.badges ?? []).map((ref) => ({ ref, value: getField(data, ref) }));
-  const hasBadges = badges.some((b) => b.value !== undefined);
+  const { parts, separator } = subtitleFields(data, config.header.subtitle);
+  const subtitle = parts.map((p) => p.text).join(separator);
+  const { edits, page } = useEdits(config.edits, data, patchField);
+  const badges = (config.header.badges ?? [])
+    .map((ref) => ({ ref, value: getField(data, ref) }))
+    .filter((b) => isPresent(b.value));
   const strip = (config.strip ?? []).filter((b) => stripHasContent(b, data, { now, timeZone }));
   const { main, sidebar, prose: proseMain, outline, two: twoColumn } = pageColumns(config, data);
   const sections = useRef<HTMLDivElement>(null);
@@ -122,13 +126,31 @@ export function DetailPageRenderer({
       />
     ));
 
-  const chips = hasBadges ? (
-    <div className="mt-4 flex flex-wrap gap-1.5">
-      {badges.map((b) => (
-        <BadgeField key={b.ref} value={b.value} />
+  const chips =
+    badges.length > 0 || edits?.missing.length ? (
+      <div className="mt-4 flex flex-wrap items-center gap-1.5">
+        {badges.map((b) => (
+          <Editable key={b.ref} field={b.ref} chip>
+            {(now) => <BadgeField value={now ?? b.value} />}
+          </Editable>
+        ))}
+        <AddDetail />
+      </div>
+    ) : null;
+  const lead = (className: string): ReactNode => (
+    <p className={cn("t-lead first-letter:uppercase", className)}>
+      {parts.map(({ field, text }, i) => (
+        <span key={field} className="t-lead-part">
+          {i > 0 ? separator : null}
+          <Editable field={field}>
+            {(now) => (
+              <span className={cn(i === 0 && "inline-block first-letter:uppercase")}>{now ?? text}</span>
+            )}
+          </Editable>
+        </span>
       ))}
-    </div>
-  ) : null;
+    </p>
+  );
 
   const heading = (title: React.ReactNode) =>
     toolbar ? (
@@ -205,9 +227,9 @@ export function DetailPageRenderer({
     ) : null;
 
   const coverSubtitle =
-    cover && subtitle && (cover.tall || subtitle.toLowerCase() !== cover.label?.toLowerCase()) ? (
-      <p className="t-lead mt-2 first-letter:uppercase">{subtitle}</p>
-    ) : null;
+    cover && subtitle && (cover.tall || subtitle.toLowerCase() !== cover.label?.toLowerCase())
+      ? lead("mt-2")
+      : null;
   const face = cover ? (
     // From md the 3:2 photo sits beside the title and chips, like a cookbook spread. The numbers strip
     // spans both until lg, where the title column is wide enough to hold it at the photo's foot. On
@@ -264,7 +286,7 @@ export function DetailPageRenderer({
         {heading(
           <>
             <h1 className="t-page break-words">{title}</h1>
-            {subtitle ? <p className="t-lead mt-1.5 first-letter:uppercase">{subtitle}</p> : null}
+            {subtitle ? lead("mt-1.5") : null}
           </>,
         )}
         {chips}
@@ -349,7 +371,7 @@ export function DetailPageRenderer({
     ) : null;
 
   const body = (
-    <article className="min-w-0">
+    <article ref={page} className="min-w-0">
       {face}
       {pageStrip}
       {topBand}
@@ -387,5 +409,9 @@ export function DetailPageRenderer({
     </article>
   );
 
-  return followLabel ? <FollowAlongScope>{body}</FollowAlongScope> : body;
+  return (
+    <EditsContext value={edits}>
+      {followLabel ? <FollowAlongScope>{body}</FollowAlongScope> : body}
+    </EditsContext>
+  );
 }

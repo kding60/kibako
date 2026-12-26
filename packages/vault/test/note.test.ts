@@ -316,7 +316,7 @@ describe("setProperty", () => {
   const card = typeOf(
     "flash",
     typeFile(
-      "name: Cards\nfolder: cards\nfields:\n  known: { type: rating, practice: true }\n  score: rating",
+      "name: Cards\nfolder: cards\nfields:\n  known: { type: rating, practice: true }\n  score: rating\n  status: { type: choice, options: [to do, didn't work, 'no', 'a: b #1'] }\n  level: { type: choice, options: [easy, hard], required: true }\n  met: { type: date, yearly: true }\n  words: text",
     ),
   );
   const flash = (properties: string) => `---\nkibako: flash\n${properties}\n---\nWords\n`;
@@ -342,6 +342,25 @@ describe("setProperty", () => {
     expect(setProperty(card, flash(before), "known", value)).toEqual({ ok: true, text: flash(after) });
   });
 
+  it.each([
+    ["score", "score: 3.5 # good", 5, "score: 5 # good"],
+    ["status", "status: to do", "didn't work", "status: didn't work"],
+    ["status", "status:", "to do", "status: to do"],
+    ["status", "status: # not yet", "to do", "status: to do # not yet"],
+    ["status", 'status: "a: b #1" # mine', "to do", "status: to do # mine"],
+    ["status", "status: 'to do'", "no", 'status: "no"'],
+    ["status", "score: 3", "a: b #1", 'score: 3\nstatus: "a: b #1"'],
+    ["status", "status: to do", null, "status:"],
+    ["level", "level: easy", "hard", "level: hard"],
+    ["met", "met: 2026-01-05", "--02-29", "met: --02-29"],
+    ["met", "score: 3", "2026-12-25", "score: 3\nmet: 2026-12-25"],
+    ["met", "met: --01-05 # a guess", null, "met: # a guess"],
+  ])("sets %s on the page: %j to %j", (key, before, value, after) => {
+    const set = setProperty(card, flash(before), key, value);
+    expect(set).toEqual({ ok: true, text: flash(after) });
+    if (set.ok) expect(parseNote(card, set.text, { fileName: "" }).data[key]).toEqual(value ?? undefined);
+  });
+
   it("keeps Windows line endings", () => {
     const text = flash("score: 3").replaceAll("\n", "\r\n");
     expect(setProperty(card, text, "known", 2)).toEqual({
@@ -351,7 +370,13 @@ describe("setProperty", () => {
   });
 
   it.each([
-    ["a rating that is not for practice", "score: 3", "score", 4],
+    ["words", "words: a", "words", "b"],
+    ["a choice that is not offered", "status: to do", "status", "done"],
+    ["taking away what is required", "level: easy", "level", null],
+    ["a day that does not exist", "met: 2026-01-05", "met", "2026-02-30"],
+    ["what is not a date", "met: 2026-01-05", "met", "soon"],
+    ["writing over words that can't be read", "score: loved it", "score", 4],
+    ["writing over an option that is gone", "status: someday", "status", "to do"],
     ["more than the highest", "known: 3", "known", 6],
     ["part of a star", "known: 3", "known", 2.5],
     ["a value over two lines", "known:\n  3", "known", 4],

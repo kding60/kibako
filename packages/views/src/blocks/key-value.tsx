@@ -1,5 +1,6 @@
 import type { FieldDisplay } from "@core/vault/view";
 import { getField } from "@core/vault/view";
+import { Editable } from "../fields/edit.tsx";
 import { FieldRenderer } from "../fields/field-renderer.tsx";
 import { isPresent } from "../utils/format.ts";
 import { BlockFrame } from "./block-frame.tsx";
@@ -28,7 +29,9 @@ export function KeyValueBlock({ block, data, level }: KeyValueBlockProps) {
           <div key={f.field} className="contents">
             <dt className="text-muted-foreground">{f.label}</dt>
             <dd className="min-w-0">
-              <FieldRenderer value={value} renderer={f.renderer} display={f} />
+              <Editable field={f.field}>
+                {(now) => <FieldRenderer value={now ?? value} renderer={f.renderer} display={f} />}
+              </Editable>
             </dd>
           </div>
         ))}
