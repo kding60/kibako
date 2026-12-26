@@ -1,12 +1,23 @@
-import type { Arranged, CardSpec } from "@core/vault/view";
-import { cn } from "cn";
-import { useId } from "react";
+import type { Arranged, CardSpec, Look } from "@core/vault/view";
+import { type CSSProperties, useId } from "react";
 import { CardRenderer } from "./card-renderer.tsx";
 import type { CollectionProps, ViewRecord } from "./types.ts";
 import { humanize } from "./utils/format.ts";
 
+/** As many beside each other as there is room for. The width is the collection's to set (`cardWidth`). */
+const GRID = "grid grid-cols-[repeat(auto-fill,minmax(min(var(--card-width,17rem),100%),1fr))] gap-4";
 /** Cards with tall covers: narrow, so two stand beside each other on a phone. */
-export const TALL_GRID = "grid-cols-[repeat(auto-fill,minmax(min(9.5rem,45%),1fr))] gap-x-4 gap-y-5";
+const TALL_GRID =
+  "grid grid-cols-[repeat(auto-fill,minmax(var(--tall-width,min(9.5rem,45%)),1fr))] gap-x-4 gap-y-5";
+export const gridOf = ({ cover }: CardSpec) => (cover?.tall ? TALL_GRID : GRID);
+
+/** The least room a card takes in each size the person can choose. On a phone a tall small one is a third of it. */
+export const cardWidth = (size: Look["size"]) =>
+  (size === "small"
+    ? { "--card-width": "min(12rem,45%)", "--tall-width": "min(8rem,30%)" }
+    : size === "large"
+      ? { "--card-width": "24rem", "--tall-width": "min(14rem,45%)" }
+      : undefined) as CSSProperties | undefined;
 
 export function CardsView({
   records,
@@ -52,16 +63,7 @@ function Grid({
   titleAs?: "h3";
 }) {
   return (
-    <div
-      className={cn(
-        "grid",
-        config.cover?.tall
-          ? TALL_GRID
-          : config.cover
-            ? "grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
-            : "grid-cols-[repeat(auto-fill,minmax(17rem,1fr))] gap-4",
-      )}
-    >
+    <div className={gridOf(config)}>
       {records.map((r, i) => (
         <CardRenderer
           key={r.id}

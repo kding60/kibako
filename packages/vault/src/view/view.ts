@@ -12,6 +12,8 @@ export type Renderer =
   | "duration"
   | "rating"
   | "date"
+  /** How many entries a log has: "4×". */
+  | "times"
   | "link";
 
 export interface FieldDisplay {
@@ -195,6 +197,12 @@ export type StripBlock =
    */
   | { type: "signals"; rules: SignalRule[] }
   /** `review`: the tasks where a day to practise it again is kept, set beside the rating. */
+  /** Buttons for the days of it: `plan` sets one ahead, a task that says `what`; `log` says it was done today. */
+  | {
+      type: "days";
+      plan?: { field: FieldRef; label: string; what: string };
+      log?: { field: FieldRef; label: string };
+    }
   | ({ type: "practice"; review?: { field: FieldRef; label: string } } & PracticeField);
 
 export interface DetailSpec {
@@ -229,6 +237,8 @@ export interface SectionsSpec {
     title: string;
     /** Every record, A to Z, under letter dividers. */
     letters?: boolean;
+    /** Every record in the order it was given in, instead of A to Z. */
+    as_given?: true;
     /** "cards": the records no group holds, as full cards. The default is a compact A to Z index. */
     layout?: "cards";
   };
@@ -245,11 +255,13 @@ export interface BrowseSpec {
   filters: { field: FieldRef; label: string; order?: string[]; ticked?: true; tabs?: true }[];
   /** It opens by name, whatever the orders. */
   by_name?: true;
-  /** The first is how the collection opens. By "value", notes stand under the value they share. */
+  /** It opens in the order it was given in, which stays one of the orders. */
+  as_given?: true;
+  /** The first is how the collection opens. By "value", notes stand under the value they share; by "last", the log whose last entry is the oldest comes first. */
   sorts: {
     field: FieldRef;
     label: string;
-    by: "number" | "value";
+    by: "number" | "value" | "last";
     order?: string[];
     high_first?: true;
   }[];

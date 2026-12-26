@@ -239,7 +239,7 @@ const FORMAT = `## The note format
 Properties go between two --- lines and start with the type: \`kibako: <type>\`. Then one \`## Heading\` per section. \`title\` is optional; without it the file name is the title. Leave out what you don't know.
 
 - list: \`tags: [weeknight, air-fryer]\` (no spaces inside a tag); minutes: \`25\`; date: \`2026-12-23\`, or \`--04-12\` without a year; choice: one of its options; link: a full https:// address; image: leave it out.
-- checklist: \`- 200 g rice noodles (soaked)\`; tasks: \`- [ ] Send the plan (due 2026-12-28)\`; steps: \`1. Soak the noodles.\`; list: \`- One thing\`; log: \`- 2026-12-01: Lunch in town (in person)\`, ending optionally in: in person, call, video, message, email or event; text: any markdown.
+- checklist: \`- 200 g rice noodles (soaked)\`; tasks: \`- [ ] Send the plan (due 2026-12-28)\`; steps: \`1. Soak the noodles.\`; list: \`- One thing\`; log: \`- 2026-12-01: Lunch in town (in person)\`, ending optionally in: in person, call, video, message, email or event (with \`count: true\` the date alone will do); text: any markdown.
 - Link a person or thing that has a note of its own, and say why: \`- [[Priya Raman]]: it's for her\`. It shows on that note's page too, with those words.
 - \`archived: true\` in any type puts a note away: its collection no longer shows it. Only when the user asks.
 - Every section except text is one flat list. Never set a field marked \`pin\`: it is the user's own.`;

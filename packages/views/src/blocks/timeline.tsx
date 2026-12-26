@@ -26,13 +26,14 @@ export interface TimelineEntry {
   body?: string;
 }
 
-/** Entries sorted newest first by date_key; undated entries go last, items without a title are skipped. */
+/** Entries sorted newest first by date_key; undated entries go last, items with neither a date nor a title are skipped. */
 export function timelineEntries(value: unknown, keys: TimelineBlockProps["block"]): TimelineEntry[] {
   if (!Array.isArray(value)) return [];
   const entries = value.flatMap((item) => {
     if (!isPlainObject(item)) return [];
-    const title = item[keys.title_key];
-    if (typeof title !== "string" || title.trim() === "") return [];
+    const given = item[keys.title_key];
+    const title = typeof given === "string" ? given.trim() : "";
+    if (title === "" && dateSortKey(item[keys.date_key]) === undefined) return [];
     const body = item[keys.body_key];
     return [
       {
@@ -67,7 +68,10 @@ export function TimelineBlock({ block, data, level }: TimelineBlockProps) {
             <li
               // biome-ignore lint/suspicious/noArrayIndexKey: the same thing can happen twice in a day
               key={`${i}-${entry.title}`}
-              className={cn("relative grid grid-cols-[2.25rem_minmax(0,1fr)] gap-x-4", !last && "pb-6")}
+              className={cn(
+                "relative grid grid-cols-[2.25rem_minmax(0,1fr)] gap-x-4",
+                !last && (entry.title ? "pb-6" : "pb-3"),
+              )}
             >
               {last ? null : (
                 <span
@@ -85,7 +89,7 @@ export function TimelineBlock({ block, data, level }: TimelineBlockProps) {
                   <span className="size-2 rounded-full bg-primary" />
                 )}
               </span>
-              <div className="min-w-0 pt-1">
+              <div className={cn("min-w-0", entry.title ? "pt-1" : "pt-2")}>
                 <p className="flex flex-wrap items-baseline gap-x-2.5 text-sm">
                   <DateField value={entry.date} className="font-semibold" />
                   {entry.body ? (
@@ -94,7 +98,7 @@ export function TimelineBlock({ block, data, level }: TimelineBlockProps) {
                     </span>
                   ) : null}
                 </p>
-                <p className="mt-1 max-w-[60ch] text-base">{entry.title}</p>
+                {entry.title ? <p className="mt-1 max-w-[60ch] text-base">{entry.title}</p> : null}
               </div>
             </li>
           );

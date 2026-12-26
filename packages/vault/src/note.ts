@@ -306,11 +306,11 @@ function parseItems(
       });
     case "log": {
       const entries = items.map((i) => {
-        const entry = parseLogItem(i.text);
+        const entry = parseLogItem(i.text, section.count);
         if (!entry)
           report(
             i.line + 1,
-            `${section.heading}: start each entry with a date, e.g. "- 2026-12-01: Lunch in town"`,
+            `${section.heading}: start each entry with a date, e.g. "- 2026-12-01: ${section.count ? "Better with less salt" : "Lunch in town"}"`,
           );
         return entry;
       });
@@ -396,6 +396,51 @@ export function setTaskDone(
   });
 }
 
+/** A section of the type in a note's text, and what its items say. */
+function sectionIn(type: VaultType, text: string, key: string) {
+  const { lines, bodyStart } = splitNote(text);
+  const sections = bodySections(lines, bodyStart);
+  const keyOf = (s: BodySection) => (s.heading === null ? undefined : sectionFor(type, s.heading)?.key);
+  const section = sections.find((s) => keyOf(s) === key);
+  const list = section ? listItems(lines, section.from, section.to) : { items: [], stray: null };
+  const raw = text.split(/\r?\n/);
+  const start = (line: number) => raw.slice(0, line).reduce((sum, l) => sum + l.length + 1, 0);
+  return { ...list, section, sections, keyOf, lines, bodyStart, raw, start };
+}
+
+/** One more line at the end of a section, whose heading is put where the type has it when the note has none. */
+function withItem(type: VaultType, text: string, def: SectionDef, item: string): string {
+  const { section, sections, keyOf, lines, bodyStart, raw, start } = sectionIn(type, text, def.key);
+  const order = type.sections.indexOf(def);
+  /** Puts whole lines before the line at `at`, or after the last one. */
+  const insert = (at: number, added: string[]) =>
+    at < raw.length
+      ? splice(text, start(at), 0, `${added.join("\n")}\n`)
+      : splice(text, start(at) - 1, 0, `\n${added.join("\n")}`);
+  if (section) {
+    let at = section.to;
+    while (at > section.from && (lines[at - 1] ?? "").trim() === "") at -= 1;
+    // The empty item a new note has is the one to fill.
+    const blank = at > section.from && /^[-*+](?:\s+\[ \])?\s*$/.test(lines[at - 1] ?? "");
+    return blank ? splice(text, start(at - 1), (raw[at - 1] ?? "").length, item) : insert(at, [item]);
+  }
+  const after = sections.find((s) => type.sections.findIndex(({ key }) => key === keyOf(s)) > order);
+  const at = after?.line ?? (lines.at(-1) === "" ? lines.length - 1 : lines.length);
+  const apart = at > bodyStart && (lines[at - 1] ?? "").trim() !== "";
+  return insert(at, [...(apart ? [""] : []), `## ${def.heading}`, item, ...(after ? [""] : [])]);
+}
+
+function withoutLine(text: string, raw: readonly string[], line: number, start: number): string {
+  const last = line === raw.length - 1;
+  return splice(text, start - (last ? 1 : 0), (raw[line] ?? "").length + 1, "");
+}
+
+const UNUSUAL = (heading: string): EditResult => ({
+  ok: false,
+  message: `Change “${heading}” in the note itself: it is written in an unusual way.`,
+});
+const NOT_HERE: EditResult = { ok: false, message: "That can only be changed in the note itself." };
+
 /**
  * Give the task at `index` another date, or with null take its line away. Without an index, add one: under
  * the section's heading, which is put where the type has it when the note has none yet.
@@ -408,18 +453,10 @@ export function setTaskDue(
   due: string | null,
   index?: number,
 ): EditResult {
-  const order = type.sections.findIndex((s) => s.key === sectionKey && s.type === "tasks");
-  const def = type.sections[order];
-  if (!def || (due === null ? index === undefined : !isIsoDate(due)))
-    return { ok: false, message: "That can only be changed in the note itself." };
-  const { lines, bodyStart } = splitNote(text);
-  const sections = bodySections(lines, bodyStart);
-  const keyOf = (s: BodySection) => (s.heading === null ? undefined : sectionFor(type, s.heading)?.key);
-  const section = sections.find((s) => keyOf(s) === sectionKey);
-  const { items, stray } = section ? listItems(lines, section.from, section.to) : { items: [], stray: null };
+  const def = type.sections.find((s) => s.key === sectionKey && s.type === "tasks");
+  if (!def || (due === null ? index === undefined : !isIsoDate(due))) return NOT_HERE;
+  const { items, stray, raw, start } = sectionIn(type, text, sectionKey);
   const before = items.map((i) => parseTaskItem(i.text).item);
-  const raw = text.split(/\r?\n/);
-  const start = (line: number) => raw.slice(0, line).reduce((sum, l) => sum + l.length + 1, 0);
 
   let next: string;
   let wanted: TaskItem[];
@@ -428,47 +465,56 @@ export function setTaskDue(
     if (!item || before[index]?.what !== what) return { ok: false, message: CHANGED };
     const line = raw[item.line] ?? "";
     if (due === null) {
-      const last = item.line === raw.length - 1;
-      next = splice(text, start(item.line) - (last ? 1 : 0), line.length + 1, "");
+      next = withoutLine(text, raw, item.line, start(item.line));
       wanted = before.filter((_, i) => i !== index);
     } else {
       next = splice(text, start(item.line), line.length, dueTask(line, due));
       wanted = before.map((task, i) => (i === index ? { ...task, due } : task));
     }
   } else {
-    const task = `- [ ] ${what} (due ${due})`;
-    /** Puts whole lines before the line at `at`, or after the last one. */
-    const insert = (at: number, added: string[]) =>
-      at < raw.length
-        ? splice(text, start(at), 0, `${added.join("\n")}\n`)
-        : splice(text, start(at) - 1, 0, `\n${added.join("\n")}`);
+    next = withItem(type, text, def, `- [ ] ${what} (due ${due})`);
     wanted = [...before, { what, done: false, ...(due === null ? {} : { due }) }];
-    if (section) {
-      let at = section.to;
-      while (at > section.from && (lines[at - 1] ?? "").trim() === "") at -= 1;
-      // The box a new note has, still empty, is the one to fill.
-      const blank = /^[-*+]\s+\[ \]\s*$/.test(lines[at - 1] ?? "");
-      next = blank ? splice(text, start(at - 1), (raw[at - 1] ?? "").length, task) : insert(at, [task]);
-    } else {
-      const after = sections.find((s) => type.sections.findIndex(({ key }) => key === keyOf(s)) > order);
-      const at = after?.line ?? (lines.at(-1) === "" ? lines.length - 1 : lines.length);
-      const apart = at > bodyStart && (lines[at - 1] ?? "").trim() !== "";
-      next = insert(at, [...(apart ? [""] : []), `## ${def.heading}`, task, ...(after ? [""] : [])]);
-    }
   }
   // A section that is not one plain list, or a block nobody closed: the line would not be read as a task.
-  const read = splitNote(next);
-  const now = bodySections(read.lines, read.bodyStart).find((s) => keyOf(s) === sectionKey);
-  const { items: after, stray: left } = now
-    ? listItems(read.lines, now.from, now.to)
-    : { items: [], stray: null };
+  const read = sectionIn(type, next, sectionKey);
   const same = sameValue(
-    after.map((i) => parseTaskItem(i.text).item),
+    read.items.map((i) => parseTaskItem(i.text).item),
     wanted,
   );
-  return stray === null && left === null && same
+  return stray === null && read.stray === null && same ? { ok: true, text: next } : UNUSUAL(def.heading);
+}
+
+/**
+ * Say in a log whose days are counted that it was done on `date`, or take that back. Only a line that says
+ * nothing but the date is taken back: words are the person's own.
+ */
+export function setLogDay(
+  type: VaultType,
+  text: string,
+  sectionKey: string,
+  date: string,
+  on: boolean,
+): EditResult {
+  const def = type.sections.find((s) => s.key === sectionKey && s.type === "log" && s.count);
+  if (!def || !isIsoDate(date)) return NOT_HERE;
+  const { items, stray, raw, start } = sectionIn(type, text, sectionKey);
+  const before = items.map((i) => parseLogItem(i.text, true));
+  const bare = before.findLastIndex((entry) => entry?.date === date && entry.what === "");
+  const there = items[bare];
+  if (!on && !there) return { ok: false, message: CHANGED };
+  const next =
+    on || !there
+      ? withItem(type, text, def, `- ${date}`)
+      : withoutLine(text, raw, there.line, start(there.line));
+  const wanted = on ? [...before, { date, what: "" }] : before.filter((_, i) => i !== bare);
+  const read = sectionIn(type, next, sectionKey);
+  const same = sameValue(
+    read.items.map((i) => parseLogItem(i.text, true)),
+    wanted,
+  );
+  return stray === null && read.stray === null && !before.includes(null) && same
     ? { ok: true, text: next }
-    : { ok: false, message: `Change “${def.heading}” in the note itself: it is written in an unusual way.` };
+    : UNUSUAL(def.heading);
 }
 
 /** What the views may set in one press: a checkbox, or the rating the person practises with (null: none yet). */

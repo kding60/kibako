@@ -12,7 +12,8 @@ export type PatchResult = { ok: true } | { ok: false; message: string };
 
 /**
  * Saves one field of the note whose page is open; with `index`, only that item of a list. A task with a `due`
- * and no `done` is given that day (null: taken away), or added when there is no `index`.
+ * and no `done` is given that day (null: taken away), or added when there is no `index`. `{ day, done }` puts a day in a log, or
+ * takes it back.
  */
 export type PatchFieldFn = (fieldRef: string, value: unknown, index?: number) => Promise<PatchResult>;
 

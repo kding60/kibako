@@ -56,7 +56,10 @@ export class SidebarView extends ReactView {
 /** Loose notes listed by name; the rest are a click away on the page. */
 const LOOSE = 12;
 const ITEM =
-  "kibako-rail-item flex h-9 w-full items-center gap-3 rounded-md px-2.5 text-left text-sidebar-foreground/85 text-sm outline-none transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-ring";
+  "kibako-rail-item flex h-8 w-full items-center gap-3 rounded-md px-2.5 text-left text-sidebar-foreground/85 text-sm outline-none transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-ring";
+
+const DO =
+  "kibako-rail-item flex h-8 items-center justify-center gap-2 rounded-md border border-foreground/20 text-sidebar-foreground/85 text-sm outline-none transition-colors hover:border-foreground/35 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-ring";
 
 function Item({
   href,
@@ -159,7 +162,7 @@ function TypeRow({ host, type, files }: TypeCollection & { host: Host }) {
         type="button"
         aria-label={`New ${type.noun}`}
         onClick={() => host.newNoteOf(type)}
-        className="kibako-rail-add absolute top-1 right-1 flex size-7 items-center justify-center rounded-md text-rail-muted opacity-0 outline-none hover:bg-foreground/8 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-hover/type:opacity-100"
+        className="kibako-rail-add absolute top-0.5 right-1 flex size-7 items-center justify-center rounded-md text-rail-muted opacity-0 outline-none hover:bg-foreground/8 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-hover/type:opacity-100"
       >
         <Icon name="plus" />
       </button>
@@ -329,7 +332,7 @@ function Sections({ host }: { host: Host }) {
           const { key, name, href, count, rows, below } = section;
           const open = !now.closed.includes(key);
           return (
-            <section key={key} data-move={key} aria-label={name} className="mt-5 rounded-md">
+            <section key={key} data-move={key} aria-label={name} className="mt-4 rounded-md">
               <Heading
                 name={name}
                 href={href}
@@ -365,11 +368,17 @@ export function Sidebar({ host }: { host: Host }) {
   const waiting = store.suggestions.length;
   return (
     <nav aria-label="Kibako" className="flex min-h-full flex-col px-3 pt-2 pb-3 text-sidebar-foreground">
-      <div className="flex flex-col gap-px">
-        <button type="button" onClick={host.newNote} className={ITEM}>
+      {/* Things to do, in a frame each; the lists below are places to go. */}
+      <div className="mb-2 flex gap-1.5">
+        <button type="button" onClick={host.newNote} className={cn(DO, "flex-1")}>
           <Icon name="square-pen" className="opacity-80" />
           New note
         </button>
+        <button type="button" aria-label="Find a note" onClick={host.findNote} className={cn(DO, "w-9")}>
+          <Icon name="search" className="opacity-80" />
+        </button>
+      </div>
+      <div className="flex flex-col gap-px">
         <Item href={HOME_HREF} icon="house" current={current === "home"}>
           Home
         </Item>

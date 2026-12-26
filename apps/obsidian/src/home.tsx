@@ -23,10 +23,12 @@ import {
   JOURNAL_HREF,
   noteHref,
   notesHref,
+  now,
   OTHER_HREF,
   SUGGESTIONS_HREF,
 } from "./ui.tsx";
 
+const TODAY = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric" });
 const WAITING_SHOWN = 4;
 const TWO_ACROSS = "grid sm:grid-cols-2 sm:gap-x-10";
 export const ROW =
@@ -63,9 +65,15 @@ export function Home({
         description={
           empty
             ? "Nothing filed yet. Tell your assistant what to remember, or write the first note yourself."
-            : "What is waiting on you, what is coming up, and what changed lately."
+            : TODAY.format(now())
         }
-      />
+      >
+        {empty ? null : (
+          <button type="button" onClick={host.newNote} className={buttonClass.outline}>
+            New note
+          </button>
+        )}
+      </PageHeader>
       <div
         className={cn(
           "grid grid-cols-[minmax(0,1fr)] gap-x-14 gap-y-11",
@@ -259,7 +267,7 @@ export function Section({
           )}
         </h2>
       )}
-      <ul className={cn(bare ? "-mt-8" : "border-rule border-t", listClassName)}>{children}</ul>
+      <ul className={cn(bare ? "-mt-6" : "border-rule border-t", listClassName)}>{children}</ul>
     </section>
   );
 }
@@ -289,24 +297,24 @@ function Waiting({ host }: { host: Host }) {
   return (
     <section
       aria-labelledby={id}
-      className="min-w-0 self-start rounded-lg border border-pending/35 bg-pending-surface text-pending-foreground lg:col-start-1"
+      className="min-w-0 self-start overflow-hidden rounded-lg border border-pending/35 bg-card lg:col-start-1"
     >
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 pt-4 pb-3">
-        <h2 id={id} className="t-section">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-pending-surface px-4 py-3 text-pending-foreground">
+        <h2 id={id} className="font-semibold text-base">
           {count} {count === 1 ? "change is" : "changes are"} waiting for your review
         </h2>
         <a href={SUGGESTIONS_HREF} className={buttonClass.outline}>
           Review suggestions
         </a>
       </div>
-      <ul className="border-pending/25 border-t">
+      <ul>
         {items.slice(0, WAITING_SHOWN).map((item) => {
           const type = host.store.typeAt(item.note);
           return (
-            <li key={item.file} className="border-pending/20 border-b last:border-b-0">
+            <li key={item.file} className="border-rule border-b last:border-b-0">
               <a
                 href={SUGGESTIONS_HREF}
-                className="flex items-baseline gap-3 px-5 py-2.5 outline-none transition-colors hover:bg-pending/8 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                className="flex items-baseline gap-3 px-4 py-2.5 text-muted-foreground outline-none transition-colors hover:bg-foreground/4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
               >
                 <span className="min-w-0 flex-1">
                   <span className="mr-2.5 font-semibold text-foreground">{titleOf(item.note)}</span>
@@ -320,7 +328,7 @@ function Waiting({ host }: { host: Host }) {
         })}
       </ul>
       {count > WAITING_SHOWN ? (
-        <p className="border-pending/20 border-t px-5 py-2.5 text-xs">
+        <p className="border-rule border-t px-4 py-2.5 text-muted-foreground text-xs">
           and {count - WAITING_SHOWN} more in Suggestions
         </p>
       ) : null}

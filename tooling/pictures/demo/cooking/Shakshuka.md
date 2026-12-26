@@ -29,3 +29,6 @@ photo: "[[Shakshuka.webp]]"
 3. Add the tomatoes and simmer until thick, about 10 minutes.
 4. Make four wells, crack in the eggs, cover and cook until the whites set.
 5. Scatter over the feta and serve with bread.
+
+## Cooked
+- 2026-12-13

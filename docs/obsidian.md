@@ -25,14 +25,14 @@ Then turn on Kibako in Settings → Community plugins. Run the same command agai
 
 ## Home and the sidebar
 
-**Home** shows suggestions waiting for you, promises, reviews and birthdays coming up, and the notes that changed last. Open it from the box icon in the ribbon. It opens by itself when no other tab is open, or every time with "Start at Home" in Kibako's settings.
+**Home** has the day's date, a **New note** button, suggestions waiting for you, promises, reviews and birthdays coming up, and the notes that changed last. Open it from the box icon in the ribbon. It opens by itself when no other tab is open, or every time with "Start at Home" in Kibako's settings.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/home-dark.webp">
   <img src="images/home.webp" alt="Home: two changes waiting for review, the collections with those for Study under their own heading, recently changed notes, and promises, reviews and birthdays coming up.">
 </picture>
 
-The left sidebar has a **Kibako | Folders** switch at the top. Kibako has New note, Home, Suggestions, Journal and every type with its count; the plus beside a type starts a note of that type. Folders is Obsidian's own file list. "Kibako: Switch sidebar between Kibako and folders" does the same from the command palette, and can have a hotkey. Turning the plugin on in Obsidian's settings opens both the sidebar and Home, so turning it off and on brings them back if you have closed them.
+The left sidebar has a **Kibako | Folders** switch at the top. Kibako has **New note** with a button beside it to find a note by name, then Home, Suggestions, Journal and every type with its count; the plus beside a type starts a note of that type. Folders is Obsidian's own file list. "Kibako: Switch sidebar between Kibako and folders" does the same from the command palette, and can have a hotkey. Turning the plugin on in Obsidian's settings opens both the sidebar and Home, so turning it off and on brings them back if you have closed them.
 
 Collections that belong together can share a category: put `category: Study` in each of their type files, and the sidebar lists them under **Study** instead of under Collections. The heading opens a page with those collections, what is coming up in them and what changed last. Only the listing changes; the notes stay in their folders.
 
@@ -44,12 +44,14 @@ Home and the sidebar are built from your types, so a new file in `_types/` appea
 
 The path in the bar above a note or a collection stays in Kibako too: in `study / problems`, **problems** opens Problems and **study** opens the Study page. A folder Kibako has no page for is shown in Obsidian's file list, and so is every folder while the sidebar is on Folders.
 
-A collection opens as cards, as a list where the names matter most, or as a table where the figures are what you compare, such as Stocks. In that table a figure can stand on a line that shows how far it has been, with a tick for what it is measured against; a click on a heading orders by it, and a second click turns the order round (in a narrow pane, the menu and the button beside it). A column no note has anything for is left out. In the list, notes with something to do, such as a review or a promise, stand above the list with the reason. The menu at its top left ("Cards", or "Overview" for such a table) switches to **Table**, Obsidian's own table, where you can sort, group and edit values in place. Its headings and columns are set when the collection is first opened and are yours to change after that; delete the `.base` file to get the starting table back. A type can also stand its covers upright, for books and posters, as the Shelf does once one of its notes has a `cover`; until then they are plain cards. Above the cards, Obsidian's bar has only the buttons that do something there.
+A collection opens as cards, as a list where the names matter most, or as a table where the figures are what you compare, such as Stocks. In that table a figure can stand on a line that shows how far it has been, with a tick for what it is measured against (a line under the table says so); a click on a heading orders by it, and a second click turns the order round (in a narrow pane, the menu and the button beside it). A column no note has anything for is left out. In the list, notes with something to do, such as a review or a promise, stand above the list with the reason. The menu at its top left ("Cards", or "Overview" for such a table) switches to **Table**, Obsidian's own table, where you can sort, group and edit values in place. Its headings and columns are set when the collection is first opened and are yours to change after that; delete the `.base` file to get the starting table back. A type can also stand its covers upright, for books and posters, as the Shelf does once one of its notes has a `cover`; until then they are plain cards. Above the cards, Obsidian's bar has only the buttons that do something there.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/table-dark.webp">
   <img src="images/table.webp" alt="The recipes as an Obsidian table with small photos, cuisine, servings, times, calories and tags.">
 </picture>
+
+**Display**, at the top of a collection, changes how you see it: as cards, a list or, when the type has columns, a table; small, medium or large cards; roomy rows, or compact ones, where a list has one line for each note and a table only the figures; and what each note shows, such as pictures, times or tags. The change is made while the menu is open, and **Back to how it was** undoes all of it. Each collection keeps its own, in the view in its `.base` file, so it goes where the vault goes. The notes and the type file stay as they are. For a base shown inside another note, layout, size, rows and pictures are in Obsidian's own menu for the view.
 
 A type can put a line above its cards: menus to show only some of the notes, and one for the order. A menu says what you chose in it, and **Show all** clears them. Before those, a type can have a button for each kind of note, as the Shelf does: one press shows only that kind, and **All** shows the rest again. In the order of something with set options, such as a status, cards stand under a heading for each. What you choose stays until you close Obsidian.
 
@@ -60,6 +62,8 @@ A type with a bookmark, such as "bookmarked" for recipes or "important" for thin
 For something you practise, such as problems or flash cards, a type can have a rating of how well you know it. The stars are on every row and at the top of the page: click one to set it, click it again to take it away. The first menu has **Not seen yet** for the notes without a rating and **Seen before** for the rest, and **Pick one at random** opens one of those shown. **Pick another** on its page goes on from there.
 
 **Review**, beside the stars on the page, sets a day to do it again: tomorrow, in 3 days, a week or a month, or any date. It suggests one from the stars: the less you know it, the sooner. It writes a task with that date under the note's Review heading, so the note stands under Review in its collection until you tick it, and on Home when the day is late or within a week. Press it again to move the day. A type has the button when it has both a practice rating and tasks with `remind: true`.
+
+**Plan a day** and **Cooked today** are on a recipe's page. The first puts it on a day of the coming week, or any date: it is on the recipe's card, and on Home when the day is late or within a week. The second writes today's date under **Cooked** and ticks the plan that was for today or before; press it again to take the date back. Write beside the date what to do differently next time: `- 2026-12-20: less tamarind, better`. The card says how often you have cooked it, and once you have cooked something, **Sort by** above the recipes has **Cooked longest ago**, for dishes you have forgotten about. Any type can have both: `plan: Cook it` on tasks with `remind: true`, and `count: true` on a log.
 
 The sidebars, the row of tabs and the status bar share one colour, and tables and notes in the editor have the same paper, ink and type as the pages. "Use my theme's colours" in Kibako's settings turns all of it off and keeps your Obsidian theme.
 

@@ -14,12 +14,12 @@ export function PageHeader({
   children?: React.ReactNode;
 }) {
   return (
-    <header className="mb-8 border-rule border-b pb-5">
+    <header className="mb-6 border-rule border-b pb-4">
       {back ? <div className="mb-3 text-muted-foreground text-sm">{back}</div> : null}
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
         <div className="min-w-0">
           <h1 className="t-page">{title}</h1>
-          {description ? <p className="t-lead mt-2 max-w-[46rem]">{description}</p> : null}
+          {description ? <p className="t-lead mt-1 max-w-[46rem]">{description}</p> : null}
         </div>
         {children ? <div className="flex flex-wrap items-center gap-2">{children}</div> : null}
       </div>

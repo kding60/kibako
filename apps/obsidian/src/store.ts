@@ -17,6 +17,7 @@ import {
   SUGGESTIONS_FOLDER,
   type Suggestion,
   setArchived,
+  setLogDay,
   setNoteType,
   setProperty,
   setTaskDone,
@@ -457,12 +458,17 @@ export class Store {
 
   /**
    * The views' writes: one property, or one task of a list. A task with `done` is ticked or unticked; one with
-   * only a date gets that date (null takes it away), and without `index` is a new one.
+   * only a date gets that date (null takes it away), and without `index` is a new one. A `day` is one of a log,
+   * put there or taken back.
    */
   async patch(record: ViewRecord, fieldRef: string, value: unknown, index?: number): Promise<EditResult> {
     const key = fieldRef.slice("data.".length);
     const type = this.types.get(record.type);
-    const { what, done, due } = (value ?? {}) as { what?: unknown; done?: unknown; due?: unknown };
+    const { what, done, due, day } = (value ?? {}) as Partial<
+      Record<"what" | "done" | "due" | "day", unknown>
+    >;
+    if (type && typeof day === "string" && typeof done === "boolean")
+      return this.edit(record.id, (text) => setLogDay(type, text, key, day, done));
     if (type && typeof what === "string") {
       if (typeof done === "boolean" && index !== undefined)
         return this.edit(record.id, (text) => setTaskDone(type, text, key, index, what, done));

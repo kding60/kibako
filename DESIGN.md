@@ -17,6 +17,7 @@ Judgment calls only. Tokens live in `packages/views/css/views.css`; mechanical r
 
 - Lists are ruled, not boxed. Boxes are only for collection cards, waiting notices, the current step ("card pulled forward"), and the person's own notes. Never nest cards.
 - One primary action per view. Others are outline or plain links. A segmented control's active item is an ink fill, never primary.
+- The type says how a collection looks; **Display** is where the person changes it. A new choice must make sense for every type, and nothing in it changes a note. A compact row leaves out whole facts, never half of one; a reason may be cut short, but not its day.
 - Panes are narrow and wide on the same screen: lay out by container width, never by window width.
 
 ## Cards

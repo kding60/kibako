@@ -1,7 +1,8 @@
 import { dayPhrase, getField, relativeDays, todayNumber } from "@core/vault/view";
 import { cn } from "cn";
-import { CheckIcon } from "lucide-react";
 import { useContext, useId, useState, useTransition } from "react";
+import { CheckBox } from "../chrome/check-box.tsx";
+import { Segmented } from "../chrome/segmented.tsx";
 import { ViewHostContext } from "../host.ts";
 import type { PatchFieldFn } from "../types.ts";
 import {
@@ -97,31 +98,17 @@ export function ChecklistBlock({ block, data, level, patchField, now, timeZone }
           Serves
         </span>
       ) : null}
-      {/* biome-ignore lint/a11y/useSemanticElements: segmented control of toggle buttons */}
-      <div
-        role="group"
+      <Segmented
         {...(base !== undefined
           ? { "aria-labelledby": `${groupId}-label` }
           : { "aria-label": "Scale quantities" })}
-        className="flex rounded-md border border-input bg-card p-[3px]"
-      >
-        {SCALE_FACTORS.map((f) => (
-          <button
-            key={f}
-            type="button"
-            aria-pressed={factor === f}
-            onClick={() => setFactor(f)}
-            className={cn(
-              "tabular h-9 min-w-10 rounded-sm px-2 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring sm:h-7 sm:min-w-9",
-              factor === f
-                ? "bg-foreground font-semibold text-background"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {base !== undefined ? formatQuantity(base * f) : factorLabel(f)}
-          </button>
-        ))}
-      </div>
+        value={factor}
+        onChange={setFactor}
+        options={SCALE_FACTORS.map((f) => ({
+          value: f,
+          name: base !== undefined ? formatQuantity(base * f) : factorLabel(f),
+        }))}
+      />
     </div>
   ) : null;
 
@@ -161,15 +148,7 @@ export function ChecklistBlock({ block, data, level, patchField, now, timeZone }
                   disabled={disabled}
                   onChange={() => toggle(item.index)}
                 />
-                <span
-                  aria-hidden
-                  className={cn(
-                    "mt-[0.1875rem] flex size-4 group-data-[follow=on]/follow:mt-1.5 shrink-0 items-center justify-center rounded-sm border border-input bg-card peer-focus-visible:ring-2 peer-focus-visible:ring-ring",
-                    checked && "border-primary bg-primary text-primary-foreground",
-                  )}
-                >
-                  {checked ? <CheckIcon className="size-3" strokeWidth={3} /> : null}
-                </span>
+                <CheckBox checked={checked} className="mt-[0.1875rem] group-data-[follow=on]/follow:mt-1.5" />
                 <span className={cn("min-w-0 flex-1", checked && "text-muted-foreground line-through")}>
                   {qty !== undefined ? (
                     <span className="tabular mr-1 font-semibold" data-testid="checklist-quantity">

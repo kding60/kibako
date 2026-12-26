@@ -5,6 +5,7 @@ import { LinkField } from "./link.tsx";
 import { NumberField } from "./number.tsx";
 import { RatingField } from "./rating.tsx";
 import { TextField } from "./text.tsx";
+import { TimesField } from "./times.tsx";
 import type { FieldProps } from "./types.ts";
 
 /** Renderer used when the view does not name one: inferred from the value's type. */
@@ -24,6 +25,8 @@ export function FieldRenderer({ renderer, ...props }: FieldProps & { renderer?: 
       return <DurationField {...props} />;
     case "date":
       return <DateField {...props} />;
+    case "times":
+      return <TimesField {...props} />;
     case "link":
       return <LinkField {...props} />;
   }

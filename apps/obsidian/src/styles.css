@@ -26,7 +26,7 @@
    Obsidian's own New does not, a card's facts are its type's, and an ordered list has its own "Sort by". */
 .workspace-leaf-content[data-type="bases"]:has(.kibako [data-own])
   .bases-toolbar-item:is(.bases-toolbar-new-item-menu, .bases-toolbar-properties-menu),
-.workspace-leaf-content[data-type="bases"]:has(.kibako [data-ordered])
+.workspace-leaf-content[data-type="bases"]:has(.kibako :is([data-ordered], [data-sorted]))
   .bases-toolbar-item:is(.bases-toolbar-sort-menu, .bases-toolbar-group-menu) {
   display: none;
 }

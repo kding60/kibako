@@ -35,7 +35,7 @@ describe("starter types", () => {
     const rules = typeOf("person").view.collection.highlights?.rules ?? [];
     expect(rules.map((r) => ("due" in r ? r.due : r.when))).toEqual(["overdue", "upcoming", "upcoming"]);
     expect(rules[1]).toMatchObject({ within_days: 7 });
-    expect(typeOf("recipe").view.collection.highlights).toBeUndefined();
+    expect(typeOf("article").view.collection.highlights).toBeUndefined();
   });
 
   it("says what its notes are in one sentence", () => {
@@ -203,7 +203,24 @@ collection: { filter: [level, star], sort: [number, level] }
       ],
     });
     expect(view.detail.sidebar_position).toBe("top");
-    expect(typeOf("recipe").view.collection.browse).toBeUndefined();
+  });
+
+  it("a log that is counted is on the card, orders the collection when it has entries, and has its buttons", () => {
+    const { collection, detail } = typeOf("recipe").view;
+    expect(collection.cards.body[0]).toMatchObject({
+      items: expect.arrayContaining([expect.objectContaining({ label: "Cooked", renderer: "times" })]),
+    });
+    // The order a person gave the collection's own view stays until they choose this one.
+    expect(collection.browse).toEqual({
+      filters: [],
+      as_given: true,
+      sorts: [{ field: "data.cooked", label: "Cooked longest ago", by: "last" }],
+    });
+    expect(detail.strip).toContainEqual({
+      type: "days",
+      plan: { field: "data.planned", label: "Planned", what: "Cook it" },
+      log: { field: "data.cooked", label: "Cooked" },
+    });
   });
 
   it("puts the options of one choice above, once, and stands covers upright when asked", () => {
@@ -228,6 +245,13 @@ collection: { tabs: kind, filter: [star, kind] }
 
   it.each([
     ["fields:\n  a: { type: number, practice: true }", "practice is for ratings"],
+    ["sections:\n  A: { type: list, count: true }", "count is for logs"],
+    ["sections:\n  A: { type: tasks, plan: Do it }", "plan is for tasks with remind: true"],
+    ["sections:\n  A: { type: tasks, remind: true, plan: '**Do** it' }", "plan is plain words"],
+    [
+      "sections:\n  A: { type: log, count: true }\n  B: { type: log, count: true }",
+      "Only one section can have count",
+    ],
     ["fields:\n  a: text\ncollection: { tabs: a }", '"a" is a text field; this needs choice'],
     [
       "fields:\n  a: { type: rating, practice: true }\n  b: { type: rating, practice: true }",

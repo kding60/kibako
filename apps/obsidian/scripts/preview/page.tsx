@@ -9,7 +9,8 @@ import {
   typeIdAt,
   type VaultType,
 } from "@core/vault";
-import { type ReactNode, useState } from "react";
+import { type Look, readLook } from "@core/vault/view";
+import { type ReactNode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { UNARRANGED } from "../../src/arrangement.ts";
 import { byCategory } from "../../src/categories.ts";
@@ -28,7 +29,7 @@ export interface Vault {
 
 declare global {
   interface Window {
-    /** `what`: a type ("recipe"), a note's path, "sidebar", "journal" or "journal:" and a heading. */
+    /** `what`: a type ("recipe") and how to see it ("recipe:list+compact"), a note's path, "sidebar", "journal" or "journal:" and a heading. */
     draw: (vault: Vault, what: string) => Promise<void>;
   }
 }
@@ -90,6 +91,36 @@ function SidebarPreview({ host, vault, types }: { host: Host; vault: Vault; type
   );
 }
 
+/** A collection with what was chosen under Display; "display" opens that menu. */
+function CollectionPreview(props: { host: Host; own: VaultType; notes: LoadedNote[]; words: string[] }) {
+  const { host, own, notes, words } = props;
+  const said = (...some: string[]) => some.find((word) => words.includes(word));
+  const [look, onLook] = useState<Look>(() =>
+    readLook(
+      (key) =>
+        ({
+          layout: said("cards", "list", "table"),
+          cardSize: said("small", "large"),
+          rowSpacing: said("compact"),
+          pictures: !words.includes("bare"),
+        })[key],
+    ),
+  );
+  useEffect(() => {
+    if (words.includes("display")) document.querySelector<HTMLElement>("[aria-haspopup=dialog]")?.click();
+  }, [words]);
+  return (
+    <Collection
+      host={host}
+      groups={[{ heading: null, notes }]}
+      skipped={0}
+      own={own}
+      look={look}
+      onLook={onLook}
+    />
+  );
+}
+
 window.draw = async (vault, what) => {
   const types = vault.texts.flatMap(([path, text]) => {
     const id = typeIdAt(path);
@@ -110,9 +141,9 @@ window.draw = async (vault, what) => {
     const record = { id: path, type: type.id, title: parsed.title, data: parsed.data };
     return [{ ...parsed, type, record }];
   });
-  const own = types.find((t) => t.id === what);
-  const note = notes.find((n) => n.record.id === what);
   const [page, chosen = null] = what.split(":");
+  const own = types.find((t) => t.id === page);
+  const note = notes.find((n) => n.record.id === what);
   if (!own && !note && page !== "journal" && page !== "sidebar")
     throw new Error(`"${what}" is not a type, nor the path of a note that has one`);
 
@@ -131,11 +162,11 @@ window.draw = async (vault, what) => {
   root.render(
     <Root host={host} path={what}>
       {own ? (
-        <Collection
+        <CollectionPreview
           host={host}
-          groups={[{ heading: null, notes: notes.filter((n) => n.type === own) }]}
-          skipped={0}
           own={own}
+          notes={notes.filter((n) => n.type === own)}
+          words={chosen?.split("+") ?? []}
         />
       ) : note ? (
         <NotePage host={host} note={note} edit={nothing} />

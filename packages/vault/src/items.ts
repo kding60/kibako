@@ -106,10 +106,15 @@ export interface LogItem {
   how?: string;
 }
 
-/** "2026-12-01: Lunch in town (in person)"; null when it does not start with a date and some text. */
-export function parseLogItem(source: string): LogItem | null {
-  const m = /^(\d{4}-\d{2}-\d{2})\s*(?::|–|—|-)?\s*(.+)$/.exec(plain(source));
-  if (!m?.[1] || !m[2] || !isIsoDate(m[1])) return null;
+/**
+ * "2026-12-01: Lunch in town (in person)"; null when it does not start with a date and some text. Where only
+ * the days are counted (`bare`), the date says enough.
+ */
+export function parseLogItem(source: string, bare = false): LogItem | null {
+  const m = /^(\d{4}-\d{2}-\d{2})\s*(?::|–|—|-)?\s*(.*)$/.exec(plain(source));
+  if (!m?.[1] || !isIsoDate(m[1])) return null;
+  // Nothing else may be there: a picture or a link is not words, but it is the person's.
+  if (!m[2]) return bare && /^[\d-]{10}\s*[:–—-]?$/.test(source.trim()) ? { date: m[1], what: "" } : null;
   const how = /^(.*\S)\s+\(([^()]+)\)$/.exec(m[2]);
   const kind = how?.[2]?.trim().toLowerCase().replace(/_/g, " ");
   if (how?.[1] && kind && (LOG_KINDS as readonly string[]).includes(kind)) {

@@ -42,8 +42,8 @@ export function stripHasContent(
   data: Record<string, unknown>,
   clock: SignalClock,
 ): boolean {
-  // Always: a note without a rating is one to rate.
-  if (block.type === "practice") return true;
+  // Always: a note without a rating is one to rate, and one without a day is one to plan.
+  if (block.type === "practice" || block.type === "days") return true;
   return block.type === "stat_row"
     ? statsOf(block.stats, data).length > 0
     : evaluateSignalStrip(block.rules, { data }, clock).length > 0;

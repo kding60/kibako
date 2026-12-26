@@ -10,6 +10,7 @@ export { DetailPageRenderer, pageColumns } from "./detail-page-renderer.tsx";
 export { ElementList } from "./elements.tsx";
 export { type ViewHost, ViewHostContext } from "./host.ts";
 export { LineIcon } from "./icons.tsx";
+export { LookMenu } from "./look-menu.tsx";
 export { RecordMark } from "./record-mark.tsx";
 export type { PatchFieldFn, PatchResult, ViewActions, ViewRecord } from "./types.ts";
 export { coverFace } from "./utils/card.ts";

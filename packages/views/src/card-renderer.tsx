@@ -40,7 +40,7 @@ export const CardRenderer = memo(function CardRenderer({
   const cover = config.cover;
   const href = actions.detailHref(record);
   // A card with a tall cover is a narrow one.
-  const side = cover?.tall ? "px-3" : "px-4";
+  const side = cover?.tall ? "px-3 group-data-[size=small]/shown:px-2" : "px-4";
   const shared = { record, actions, now, timeZone };
 
   return (
@@ -77,7 +77,15 @@ export const CardRenderer = memo(function CardRenderer({
           </div>
         </CoverBand>
       ) : null}
-      <header className={cn("flex items-center gap-3", side, cover ? "pt-3" : "pt-3.5")}>
+      <header
+        className={cn(
+          "flex gap-3",
+          // Initials stand beside the middle of the words; a bookmark beside the first line of them.
+          config.header.left?.length ? "items-center" : "items-start",
+          side,
+          cover ? "pt-3" : "pt-3.5",
+        )}
+      >
         <ElementList
           elements={config.header.left}
           record={record}
@@ -86,7 +94,12 @@ export const CardRenderer = memo(function CardRenderer({
           timeZone={timeZone}
         />
         <div className="min-w-0 flex-1">
-          <Title className={cn("t-title text-balance break-words", cover?.tall && "text-base leading-snug")}>
+          <Title
+            className={cn(
+              "t-title text-balance break-words",
+              cover?.tall && "text-base leading-snug group-data-[size=small]/shown:text-sm",
+            )}
+          >
             {/* Stretched link: the whole card opens the record; buttons sit above it (z-10). */}
             <a
               href={href}

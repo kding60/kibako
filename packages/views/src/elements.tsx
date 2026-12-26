@@ -93,6 +93,7 @@ function Facts({
   const items = element.items.flatMap((item) => {
     const value = factValue(record.data, item.field);
     if (value === undefined || value === null || value === "") return [];
+    if (item.renderer === "times" && !(Array.isArray(value) && value.length > 0)) return [];
     return [{ item, value }];
   });
   if (items.length === 0) return null;
@@ -107,8 +108,8 @@ function Facts({
           // biome-ignore lint/suspicious/noArrayIndexKey: positional config
           <li key={i} className="inline-flex min-w-0 items-start gap-1.5" title={item.label}>
             <LineIcon name={item.icon} className="size-3.5 text-muted-foreground" />
-            {/* A date alone doesn't say what happened then. */}
-            {item.renderer === "date" ? (
+            {/* A date alone doesn't say what happened then, nor a number of times what was done. */}
+            {item.renderer === "date" || item.renderer === "times" ? (
               <span className="text-muted-foreground">{item.label}</span>
             ) : (
               <span className="sr-only">{item.label}: </span>
@@ -135,6 +136,13 @@ const SIGNAL_TONE = {
   neutral: "text-muted-foreground",
 } as const;
 
+/** In a compact list it is one line: the words are cut short, never the day. */
+const COMPACT_REASON = {
+  all: "group-data-compact/shown:in-[li[data-record-id]]:flex group-data-compact/shown:in-[li[data-record-id]]:min-w-0",
+  what: "group-data-compact/shown:in-[li[data-record-id]]:truncate group-data-compact/shown:in-[li[data-record-id]]:first-letter:uppercase",
+  when: "group-data-compact/shown:in-[li[data-record-id]]:shrink-0 group-data-compact/shown:in-[li[data-record-id]]:whitespace-pre",
+};
+
 /** "Why this matters now": the first matching rule, pinned to the bottom of the card body. */
 function SignalLine({
   element,
@@ -149,12 +157,16 @@ function SignalLine({
 }) {
   const signal = firstSignal(element.rules, record, { now, timeZone });
   if (!signal) return null;
+  const [, what = signal.text, when] = /^(.*)( · [^·]*)$/.exec(signal.text) ?? [];
   return (
-    <ul className="-mx-4 mt-auto flex flex-col gap-0.5 border-border border-t border-dashed px-4 pt-3 text-sm">
+    <ul className="-mx-4 mt-auto flex flex-col gap-0.5 border-rule border-t px-4 pt-3 text-sm">
       <li className={cn("flex items-start gap-1.5 font-medium", SIGNAL_TONE[signal.tone])}>
         <LineIcon name={signal.icon} />
         {/* Two lines at most: a task's due date comes last and must not be cut off. */}
-        <span className="line-clamp-2 first-letter:uppercase">{signal.text}</span>
+        <span className={cn("line-clamp-2 first-letter:uppercase", COMPACT_REASON.all)}>
+          <span className={COMPACT_REASON.what}>{what}</span>
+          {when ? <span className={COMPACT_REASON.when}>{when}</span> : null}
+        </span>
       </li>
     </ul>
   );

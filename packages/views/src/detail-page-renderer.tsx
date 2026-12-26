@@ -7,6 +7,7 @@ import { SignalsBlock } from "./blocks/signals.tsx";
 import { areExplained, StatRowBlock } from "./blocks/stat-row.tsx";
 import { CoverBand } from "./cover-band.tsx";
 import { BadgeField } from "./fields/badge.tsx";
+import { DaysField } from "./fields/days.tsx";
 import { PracticeStars } from "./fields/practice.tsx";
 import { ReviewDay } from "./fields/review.tsx";
 import { FollowAlongScope, FollowAlongToggle } from "./follow-along.tsx";
@@ -102,6 +103,10 @@ export function DetailPageRenderer({
       : undefined;
   const mainNotes = main.filter(isNote);
   const mainRest = main.filter((b) => !isNote(b));
+  // Where there is no margin the notes keep their place among the rest.
+  const mainFirst = main.slice(0, main.findIndex(isNote));
+  const mainAfter = mainRest.slice(mainFirst.length);
+  const aroundNotes = mainFirst.length > 0 && mainAfter.length > 0;
   const notesInMargin = twoColumn && leads && mainNotes.length > 0 && mainRest.length > 0;
   const blocks = (list: readonly DetailBlock[], level?: 2 | 3) =>
     list.map((block, i) => (
@@ -143,8 +148,8 @@ export function DetailPageRenderer({
         className={cn(
           // A container: the divider between the stat groups and the toggle's push to the end only
           // apply when the strip has room for one line (not in the title column beside a photo).
-          "@container flex flex-wrap items-center gap-x-10 gap-y-5 border-rule border-b py-5",
-          inHeader ? "mt-0 border-t md:mt-1" : !cover ? "mt-7 border-t" : "mt-0 border-x-0",
+          "@container flex flex-wrap items-center gap-x-10 gap-y-5 border-rule border-b pb-5",
+          inHeader ? "border-t pt-5 md:mt-1" : "mt-6",
         )}
       >
         {strip.map((block, i) => (
@@ -184,6 +189,8 @@ export function DetailPageRenderer({
                   />
                 ) : null}
               </div>
+            ) : block.type === "days" ? (
+              <DaysField spec={block} data={data} patchField={patchField} now={now} timeZone={timeZone} />
             ) : (
               <SignalsBlock block={block} data={data} now={now} timeZone={timeZone} />
             )}
@@ -269,9 +276,26 @@ export function DetailPageRenderer({
   const mainColumn =
     main.length > 0 ? (
       notesInMargin ? (
-        <div className="grid min-w-0 gap-x-10 gap-y-10 xl:grid-cols-[minmax(0,1fr)_minmax(13rem,15rem)]">
-          <div className="flex min-w-0 flex-col gap-10">{blocks(mainRest)}</div>
-          <div className="flex min-w-0 flex-col gap-6 xl:pt-12">{blocks(mainNotes)}</div>
+        <div
+          className={cn(
+            "grid min-w-0 gap-x-10 gap-y-10 xl:grid-cols-[minmax(0,1fr)_minmax(13rem,15rem)]",
+            aroundNotes && "xl:grid-rows-[auto_1fr]",
+          )}
+        >
+          {mainFirst.length > 0 ? (
+            <div className="flex min-w-0 flex-col gap-10">{blocks(mainFirst)}</div>
+          ) : null}
+          <div
+            className={cn(
+              "flex min-w-0 flex-col gap-6 xl:col-start-2 xl:row-start-1 xl:pt-12",
+              aroundNotes && "xl:row-span-2",
+            )}
+          >
+            {blocks(mainNotes)}
+          </div>
+          {mainAfter.length > 0 ? (
+            <div className="flex min-w-0 flex-col gap-10 xl:col-start-1">{blocks(mainAfter)}</div>
+          ) : null}
         </div>
       ) : (
         <div

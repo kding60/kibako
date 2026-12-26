@@ -171,8 +171,9 @@ describe("cards", () => {
     const { container } = card(person, priya);
     expect(container).toHaveTextContent("PR");
     expect(screen.getByText("Designer").closest("p")).toHaveTextContent(/^Designer · Northwind$/);
-    const due = screen.getByText("Introduce her to Dev · was due 2 days ago");
-    expect(due.closest("li")?.className).toContain("text-pending-foreground");
+    const due = screen.getByText("Introduce her to Dev").closest("li");
+    expect(due).toHaveTextContent(/^Introduce her to Dev · was due 2 days ago$/);
+    expect(due?.className).toContain("text-pending-foreground");
   });
 
   it("nothing on record: no signal line, and no invented nudge", () => {
@@ -253,6 +254,12 @@ describe("pages", () => {
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
     expect(screen.getByRole("region", { name: "My tweaks" })).toHaveTextContent("More tamarind.");
+  });
+
+  it("the person's own notes stay right after the method, before what comes later in the file", () => {
+    page(recipe, note(recipe, "Pad Thai", `${PAD_THAI}\n## Cooked\n- 2026-11-14: too sweet\n`));
+    const names = screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"));
+    expect(names.slice(-3)).toEqual(["Method", "My tweaks", "Cooked"]);
   });
 
   it("cooking mode: steps to tick one by one, Escape leaves", () => {

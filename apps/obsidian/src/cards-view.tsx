@@ -1,5 +1,6 @@
 import type { VaultType } from "@core/vault";
-import { BasesView, type QueryController } from "obsidian";
+import { isPlain, LOOK_KEYS, type Look, PLAIN_LOOK, readLook, savedLook } from "@core/vault/view";
+import { type BasesAllOptions, BasesView, type BasesViewConfig, type QueryController } from "obsidian";
 import { createRoot, type Root as ReactRoot } from "react-dom/client";
 import { Redraw } from "./redraw.ts";
 import type { LoadedNote } from "./store.ts";
@@ -7,11 +8,43 @@ import { type CardGroup, Collection, type Host, Root } from "./ui.tsx";
 
 export const CARDS_VIEW = "kibako-cards";
 
+/**
+ * The same choices as "Display" on a collection's page, in Obsidian's own menu for a view: there they are also at
+ * hand for a base inside a note, which has no page of ours around it.
+ */
+export const cardsOptions = (config: BasesViewConfig): BasesAllOptions[] => [
+  {
+    type: "dropdown",
+    key: LOOK_KEYS.layout,
+    displayName: "Layout",
+    default: "usual",
+    options: { usual: "The type’s own", cards: "Cards", list: "List", table: "Table, if the type has one" },
+  },
+  {
+    type: "dropdown",
+    key: LOOK_KEYS.size,
+    displayName: "Card size",
+    default: "medium",
+    options: { small: "Small", medium: "Medium", large: "Large" },
+    shouldHide: () => ["list", "table"].includes(String(config.get(LOOK_KEYS.layout))),
+  },
+  {
+    type: "dropdown",
+    key: LOOK_KEYS.compact,
+    displayName: "Rows of a list or table",
+    default: "roomy",
+    options: { roomy: "Roomy", compact: "Compact" },
+    shouldHide: () => config.get(LOOK_KEYS.layout) === "cards",
+  },
+  { type: "toggle", key: LOOK_KEYS.pictures, displayName: "Pictures", default: true },
+];
+
 /** The card grid as a view of an Obsidian base: the base filters, sorts and groups; this draws. */
 export class KibakoCardsView extends BasesView {
   readonly type = CARDS_VIEW;
   private root: ReactRoot;
   readonly redraw = new Redraw();
+  private look: Look = PLAIN_LOOK;
 
   constructor(
     controller: QueryController,
@@ -35,6 +68,20 @@ export class KibakoCardsView extends BasesView {
     void this.refresh();
   }
 
+  /** The same object while nothing in it changed, so that no card is drawn again for it. */
+  private readLook(): Look {
+    const next = readLook((key) => this.config.get(key));
+    if (isPlain(next)) this.look = PLAIN_LOOK;
+    else if (JSON.stringify(next) !== JSON.stringify(this.look)) this.look = next;
+    return this.look;
+  }
+
+  private saveLook(look: Look): void {
+    for (const [key, value] of Object.entries(savedLook(look)))
+      if ((this.config.get(key) ?? null) !== value) this.config.set(key, value);
+    void this.refresh();
+  }
+
   async refresh(): Promise<void> {
     const host = this.host();
     const newest = host.store.ready ? this.redraw.start(this.parent) : null;
@@ -50,7 +97,14 @@ export class KibakoCardsView extends BasesView {
     if (!newest()) return;
     this.root.render(
       <Root host={host} path="">
-        <Collection host={host} groups={groups} skipped={skipped} own={this.ownType(this.parent)} />
+        <Collection
+          host={host}
+          groups={groups}
+          skipped={skipped}
+          own={this.ownType(this.parent)}
+          look={this.readLook()}
+          onLook={(look) => this.saveLook(look)}
+        />
       </Root>,
     );
   }

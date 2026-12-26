@@ -26,3 +26,7 @@ photo: "[[Chana Masala.webp]]"
 2. Add the ginger, garlic and spices for a minute, then the tomatoes.
 3. Simmer with the chickpeas and a splash of water for 15 minutes, crushing a few.
 4. Finish with amchur and coriander.
+
+## Cooked
+- 2026-09-20: Too much amchur
+- 2026-11-28: Half the amchur. This is the one.

@@ -47,21 +47,17 @@ export function TableView({
   );
   return (
     <div>
-      <div className="mb-6 space-y-1 empty:hidden text-muted-foreground text-xs">
+      <div className="mb-4 space-y-1 empty:hidden text-muted-foreground text-xs">
         {day ? (
           <p>
             {table.date?.label} {day}
           </p>
         ) : null}
-        {lines ? (
-          <p>
-            On a line the dot is the figure, hollow when it is beyond the end, and a tick is what it is
-            measured against.
-          </p>
-        ) : null}
         {/* In a wide pane these stand under the headings. */}
         {hints.length > 0 ? (
-          <p className="md:hidden">{hints.map((c) => `${c.label}: ${c.hint}.`).join(" ")}</p>
+          <p className="group-data-compact/shown:hidden md:hidden">
+            {hints.map((c) => `${c.label}: ${c.hint}.`).join(" ")}
+          </p>
         ) : null}
       </div>
       <table
@@ -102,6 +98,12 @@ export function TableView({
           ])}
         </tbody>
       </table>
+      {lines ? (
+        <p className="mt-4 text-muted-foreground text-xs group-data-compact/shown:hidden">
+          On a line the dot is the figure, hollow when it is beyond the end, and a tick is what it is measured
+          against.
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -146,7 +148,7 @@ function Heading({
       ) : (
         label
       )}
-      {hint ? <span className="block text-xs">{hint}</span> : null}
+      {hint ? <span className="block text-xs group-data-compact/shown:hidden">{hint}</span> : null}
     </th>
   );
 }
@@ -175,7 +177,7 @@ const Row = memo(function Row({
       data-record-id={record.id}
       className={cn(
         ROW,
-        "kibako-row relative grid-cols-2 gap-y-3 border-rule border-b py-3.5 transition-colors hover:bg-foreground/[0.035] sm:grid-cols-3",
+        "kibako-row relative grid-cols-2 gap-y-3 border-rule border-b py-3 transition-colors group-data-compact/shown:py-1.5 hover:bg-foreground/[0.035] sm:grid-cols-3 max-md:group-data-compact/shown:grid-cols-3 group-data-compact/shown:gap-y-1",
       )}
     >
       <th scope="row" className="block min-w-0 font-normal max-md:col-span-full">
@@ -196,16 +198,21 @@ const Row = memo(function Row({
           />
         </div>
 
-        {subtitle ? <p className="text-muted-foreground text-sm first-letter:uppercase">{subtitle}</p> : null}
+        {subtitle ? (
+          <p className="text-muted-foreground text-sm first-letter:uppercase group-data-compact/shown:truncate group-data-compact/shown:text-xs">
+            {subtitle}
+          </p>
+        ) : null}
         <ArchivedMark record={record} />
         {day ? (
+          // Only there when the notes differ in it, which close together is as good to know.
           <p className="text-muted-foreground text-xs">
             {date.label} {day}
           </p>
         ) : null}
         {signal ? (
           // The card's line of what waits, without the card's footer round it.
-          <div className="mt-1 [&_li]:font-normal [&_ul]:mx-0 [&_ul]:mt-0 [&_ul]:border-0 [&_ul]:px-0 [&_ul]:pt-0 [&_ul]:text-xs">
+          <div className="mt-1 group-data-compact/shown:hidden [&_li]:font-normal [&_ul]:mx-0 [&_ul]:mt-0 [&_ul]:border-0 [&_ul]:px-0 [&_ul]:pt-0 [&_ul]:text-xs">
             <ElementRenderer
               element={signal}
               record={record}
@@ -240,7 +247,7 @@ function Cell({ figure, data }: { figure: Figure; data: Record<string, unknown> 
       className={cn(
         "block min-w-0",
         value === undefined && note === undefined && "max-md:hidden",
-        Array.isArray(list) && "max-sm:col-span-full",
+        Array.isArray(list) && "max-sm:not-group-data-compact/shown:col-span-full",
       )}
     >
       <span className="block text-muted-foreground text-xs md:hidden">{figure.label}</span>
@@ -256,9 +263,11 @@ function Cell({ figure, data }: { figure: Figure; data: Record<string, unknown> 
           </>
         )}
       </span>
-      <RangeLine figure={figure} data={data} className="my-1 max-w-44" />
+      <RangeLine figure={figure} data={data} className="my-1 max-w-44 group-data-compact/shown:hidden" />
       {note ? (
-        <span className="tabular block text-muted-foreground text-xs first-letter:uppercase">{note}</span>
+        <span className="tabular block text-muted-foreground text-xs first-letter:uppercase group-data-compact/shown:hidden">
+          {note}
+        </span>
       ) : null}
     </td>
   );

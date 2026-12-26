@@ -1,14 +1,14 @@
 import type { Arranged, CardSpec, SectionsSpec } from "@core/vault/view";
-import { getField, groupBySignals, isArchived } from "@core/vault/view";
+import { firstSignal, getField, groupBySignals, isArchived } from "@core/vault/view";
 import { cn } from "cn";
 import { memo, useId } from "react";
 import { ArchivedMark } from "./archived-mark.tsx";
 import { CardRenderer } from "./card-renderer.tsx";
-import { TALL_GRID } from "./cards-view.tsx";
+import { gridOf } from "./cards-view.tsx";
 import { ElementList, ElementRenderer } from "./elements.tsx";
 import { RecordMark } from "./record-mark.tsx";
 import type { CollectionProps, ViewRecord } from "./types.ts";
-import { subtitleText } from "./utils/card.ts";
+import { subtitleParts } from "./utils/card.ts";
 import { humanize, scalarText } from "./utils/format.ts";
 
 function titleOf(record: ViewRecord, config: CardSpec): string {
@@ -42,7 +42,7 @@ export function byLetter<T>(
 /**
  * Notes grouped by attention: each group (people: "Things I said I'd do") lists its records most urgent
  * first, a line each with the reason; then the rest section lists everyone A–Z as a compact index, with
- * kraft letter tabs (the rail's divider) when `letters` is set. With `rest.layout: "cards"` both are cards.
+ * the letters in its margin when `letters` is set. With `rest.layout: "cards"` both are cards.
  */
 export function SectionedCardsView({
   records,
@@ -64,14 +64,15 @@ export function SectionedCardsView({
   // `rest.layout: "cards"`: only what no group holds, in the collection's own order.
   const grouped = new Set(groups.flatMap((g) => g.items.map((i) => i.record)));
   const restCards = sections.rest.layout === "cards" ? records.filter((r) => !grouped.has(r)) : undefined;
-  const letters = sections.rest.letters
-    ? byLetter(records, (r) => titleOf(r, config))
-    : [
-        {
-          letter: "",
-          items: [...records].sort((a, b) => titleOf(a, config).localeCompare(titleOf(b, config), "en")),
-        },
-      ];
+  const byName = (a: ViewRecord, b: ViewRecord) => titleOf(a, config).localeCompare(titleOf(b, config), "en");
+  // Without letters it is one list, across and then down like those under headings.
+  const lists =
+    given ??
+    (sections.rest.letters
+      ? undefined
+      : [{ heading: null, records: sections.rest.as_given ? [...records] : [...records].sort(byName) }]);
+  // Under the heading of the rest, when it has one.
+  const Under = groups.length > 0 ? "h3" : "h2";
 
   return (
     <div className="flex flex-col gap-12">
@@ -89,14 +90,7 @@ export function SectionedCardsView({
                 </span>
               </h2>
               {restCards ? (
-                <div
-                  className={cn(
-                    "grid",
-                    config.cover?.tall
-                      ? TALL_GRID
-                      : "grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-4",
-                  )}
-                >
+                <div className={gridOf(config)}>
                   {group.items.map(({ record }) => (
                     <CardRenderer
                       key={record.id}
@@ -110,7 +104,7 @@ export function SectionedCardsView({
                   ))}
                 </div>
               ) : (
-                <ul className="grid gap-x-10 md:grid-cols-2 xl:grid-cols-3">
+                <ul className="grid grid-cols-1 gap-x-10 md:grid-cols-2 xl:grid-cols-3">
                   {group.items.map(({ record }) => (
                     <IndexRow
                       key={record.id}
@@ -130,22 +124,18 @@ export function SectionedCardsView({
       ) : null}
 
       {restCards?.length === 0 ? null : (
-        <section aria-labelledby={`${id}-rest`} className="min-w-0">
-          <h2 id={`${id}-rest`} className="t-section mb-5 flex items-baseline gap-2.5">
-            {sections.rest.title}
-            <span className="tabular font-normal font-sans text-muted-foreground text-sm">
-              {(restCards ?? records).length}
-            </span>
-          </h2>
+        <section aria-label={sections.rest.title} className="min-w-0">
+          {/* With nothing above them these are all there is, which the page's own title says. */}
+          {groups.length > 0 ? (
+            <h2 className="t-section mb-3 flex items-baseline gap-2.5">
+              {sections.rest.title}
+              <span className="tabular font-normal font-sans text-muted-foreground text-sm">
+                {(restCards ?? records).length}
+              </span>
+            </h2>
+          ) : null}
           {restCards ? (
-            <div
-              className={cn(
-                "grid",
-                config.cover?.tall
-                  ? TALL_GRID
-                  : "grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-4",
-              )}
-            >
+            <div className={gridOf(config)}>
               {restCards.map((record) => (
                 <CardRenderer
                   key={record.id}
@@ -158,10 +148,10 @@ export function SectionedCardsView({
                 />
               ))}
             </div>
-          ) : given ? (
+          ) : lists ? (
             // A group is as wide as its notes need, so those with one or two share a line.
-            <div className="grid gap-x-10 gap-y-8 md:grid-cols-2 xl:grid-cols-3">
-              {given.map(({ heading, records: under }) => (
+            <div className="grid grid-cols-1 gap-x-10 gap-y-8 md:grid-cols-2 xl:grid-cols-3">
+              {lists.map(({ heading, records: under }) => (
                 <section
                   key={heading ?? ""}
                   aria-label={heading ?? undefined}
@@ -171,11 +161,18 @@ export function SectionedCardsView({
                     under.length > 2 && "xl:col-span-3",
                   )}
                 >
-                  {heading ? <Tab>{humanize(heading)}</Tab> : null}
+                  {heading ? (
+                    <Under className="flex items-baseline gap-2 border-foreground/25 border-b pb-1.5 font-semibold text-sm">
+                      <span className="inline-block first-letter:uppercase">{humanize(heading)}</span>
+                      <span className="tabular font-normal text-muted-foreground text-xs">
+                        {under.length}
+                      </span>
+                    </Under>
+                  ) : null}
                   {/* Across, then down: the next in order is beside, not at the foot of a long column. */}
                   <ul
                     className={cn(
-                      "grid flex-1 gap-x-10",
+                      "grid flex-1 grid-cols-1 gap-x-10",
                       under.length > 1 && "md:grid-cols-2",
                       under.length > 2 && "xl:grid-cols-3",
                     )}
@@ -198,14 +195,13 @@ export function SectionedCardsView({
             </div>
           ) : (
             <div className="gap-x-10 md:columns-2 xl:columns-3">
-              {letters.map(({ letter, items }) => (
-                <section
-                  key={letter || "all"}
-                  aria-label={letter ? `${letter}` : undefined}
-                  className="mb-7 break-inside-avoid"
-                >
-                  {letter ? <Tab>{letter}</Tab> : null}
-                  <ul>
+              {byLetter(records, (r) => titleOf(r, config)).map(({ letter, items }) => (
+                <section key={letter} aria-label={letter} className="flex break-inside-avoid">
+                  {/* In the margin, so that a letter with one name under it takes no line of its own. */}
+                  <Under className="w-7 shrink-0 pt-3 font-heading font-medium text-[1.125rem] text-muted-foreground leading-[1.35rem] group-data-compact/shown:pt-1.5">
+                    {letter}
+                  </Under>
+                  <ul className="min-w-0 flex-1">
                     {items.map((record) => (
                       <IndexRow
                         key={record.id}
@@ -228,16 +224,15 @@ export function SectionedCardsView({
   );
 }
 
-/** The box's kraft divider: a tab with the letter, or the value notes share, standing on the rule. */
-function Tab({ children }: { children: string }) {
-  return (
-    <h3 className="flex items-end border-foreground/25 border-b">
-      <span className="inline-flex h-7 min-w-9 items-center justify-center rounded-t-md border border-sidebar-border border-b-0 bg-sidebar px-2.5 font-heading dark:border-border dark:bg-secondary font-medium text-[1.0625rem] text-sidebar-foreground">
-        <span className="inline-block first-letter:uppercase">{children}</span>
-      </span>
-    </h3>
-  );
-}
+/**
+ * Close together, what there is no room for goes whole: half of "40 min" would say something else. It wraps to
+ * a line that isn't shown, the first one too, as an empty item stands before it.
+ */
+const WHOLE = {
+  list: "group-data-compact/shown:[&_li]:whitespace-nowrap group-data-compact/shown:[&_ul]:h-[1lh] group-data-compact/shown:[&_ul]:overflow-hidden group-data-compact/shown:[&_ul]:before:-mr-3.5 group-data-compact/shown:[&_ul]:before:w-0 group-data-compact/shown:[&_ul]:before:whitespace-pre group-data-compact/shown:[&_ul]:before:content-['_']",
+  line: "group-data-compact/shown:flex group-data-compact/shown:h-[1lh] group-data-compact/shown:min-w-0 group-data-compact/shown:flex-1 group-data-compact/shown:flex-wrap group-data-compact/shown:before:w-0 group-data-compact/shown:before:whitespace-pre group-data-compact/shown:before:content-['_']",
+  part: "group-data-compact/shown:whitespace-pre group-data-compact/shown:first:first-letter:uppercase",
+};
 
 /** One line of a list. Drawn again only when its note, its type or the day changes. */
 const IndexRow = memo(function IndexRow({
@@ -255,29 +250,49 @@ const IndexRow = memo(function IndexRow({
   /** Under the title: what it is, why it matters now, or both. A reason given above is not given again. */
   says: "what" | "why" | "both";
 }) {
-  const parts = subtitleText(record.data, config.header.subtitle);
-  const subtitle = parts === under ? undefined : parts;
+  const parts = subtitleParts(record.data, config.header.subtitle);
+  const separator = typeof config.header.subtitle === "object" ? config.header.subtitle.separator : "";
+  const subtitle = parts.length === 0 || parts.join(separator) === under ? undefined : parts;
   const signal =
     says === "what" || isArchived(record) ? undefined : config.body.find((el) => el.type === "signal");
+  const why = signal?.type === "signal" && firstSignal(signal.rules, record, { now, timeZone }) !== undefined;
+  // Close together there is room for one of them, and the reason says more.
+  const what = says === "both" && why ? "group-data-compact/shown:hidden" : "";
   const facts = says === "why" ? undefined : config.body.find((el) => el.type === "facts");
   const practice = config.body.find((el) => el.type === "practice");
   return (
     <li
       data-record-id={record.id}
-      className="group/row relative flex items-center gap-3 border-rule border-b py-3"
+      className="relative flex items-center gap-3 border-rule border-b py-2.5 group-data-compact/shown:py-1"
     >
-      <RecordMark cards={config} record={record} size="sm" />
-      <div className="min-w-0 flex-1">
+      <RecordMark
+        cards={config}
+        record={record}
+        size="sm"
+        className="group-data-compact/shown:size-6 group-data-compact/shown:text-[0.625rem]"
+      />
+      {/* Close together, a note is one line: its name, then as much of the rest as fits. */}
+      <div className="min-w-0 flex-1 group-data-compact/shown:flex group-data-compact/shown:items-baseline group-data-compact/shown:gap-x-2.5 group-data-compact/shown:[&_li>span[aria-hidden]]:self-center group-data-compact/shown:[&_li]:items-baseline">
         <a
           href={actions.detailHref(record)}
-          className="t-title rounded-sm text-[1.125rem] outline-none after:absolute after:inset-0 after:content-[''] hover:underline focus-visible:underline"
+          className="t-title rounded-sm text-[1.125rem] outline-none after:absolute after:inset-0 after:content-[''] hover:underline focus-visible:underline group-data-compact/shown:min-w-0 group-data-compact/shown:truncate group-data-compact/shown:text-base"
         >
           {titleOf(record, config)}
         </a>
         {subtitle && says !== "why" ? (
-          <p className="truncate text-muted-foreground text-sm first-letter:uppercase">{subtitle}</p>
+          <p
+            className={cn("truncate text-muted-foreground text-sm first-letter:uppercase", WHOLE.line, what)}
+          >
+            {subtitle.map((part, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: positional config
+              <span key={i} className={WHOLE.part}>
+                {i > 0 ? separator : null}
+                {part}
+              </span>
+            ))}
+          </p>
         ) : facts ? (
-          <div className="text-muted-foreground [&_ul]:text-sm">
+          <div className={cn("min-w-0 flex-1 text-muted-foreground [&_ul]:text-sm", WHOLE.list, what)}>
             <ElementRenderer
               element={facts}
               record={record}
@@ -288,10 +303,10 @@ const IndexRow = memo(function IndexRow({
           </div>
         ) : null}
         <ArchivedMark record={record} className="mt-0.5" />
-        {signal ? (
+        {signal && why ? (
           <div
             className={cn(
-              "mt-0.5",
+              "mt-0.5 min-w-0 group-data-compact/shown:mt-0 group-data-compact/shown:min-w-[min(11rem,60%)] group-data-compact/shown:flex-1",
               // The card's signal line, without its card footer chrome.
               "[&_ul]:mx-0 [&_ul]:mt-0 [&_ul]:border-0 [&_ul]:px-0 [&_ul]:pt-0 [&_li]:font-normal",
               says === "both" && "[&_ul]:text-xs",
