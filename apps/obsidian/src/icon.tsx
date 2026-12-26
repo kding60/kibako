@@ -2,7 +2,7 @@ import { cn } from "cn";
 import { addIcon, setIcon } from "obsidian";
 import { useLayoutEffect, useRef } from "react";
 
-/** A wooden box from above, four boards joined around what is kept: docs/images/logo.svg in one line. */
+/** A wooden box from above, four boards joined around what is kept: logo.svg in one line. */
 export const KIBAKO_ICON = "kibako-box";
 
 export function addKibakoIcon(): void {

@@ -54,6 +54,7 @@ export async function buildAll(): Promise<void> {
       entryPoints: [join(APP, "src/main.ts")],
       outfile: join(DIST, "plugin/main.js"),
       bundle: true,
+      loader: { ".svg": "dataurl" },
       format: "cjs",
       platform: "browser",
       target: "es2022",

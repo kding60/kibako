@@ -431,35 +431,6 @@ body:not(.is-mobile) .kibako li:is(:hover, :has(> .kibako-turn :focus-visible)) 
   display: grid;
   background: transparent;
 }
-/* "Kibako | Folders", at the top of both sidebars. It stands on Obsidian's own surface, so in its colours. */
-.kibako-switch {
-  /* Its label is for screen readers; popped up on hover it would cover the folder buttons. */
-  --no-tooltip: true;
-  display: flex;
-  flex: none;
-  gap: 2px;
-  margin: 8px 12px 4px;
-  padding: 2px;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: 8px;
-}
-.kibako-switch button {
-  flex: 1;
-  height: 26px;
-  padding: 0;
-  border-radius: 6px;
-  background: transparent;
-  box-shadow: none;
-  color: var(--text-muted);
-  font-size: var(--font-ui-smaller);
-}
-.kibako-switch button:hover {
-  color: var(--text-normal);
-}
-.kibako-switch button[aria-pressed="true"] {
-  background: var(--text-normal);
-  color: var(--background-primary);
-}
 /* The type picker is Obsidian's own prompt. */
 .kibako-picker-collection {
   float: right;

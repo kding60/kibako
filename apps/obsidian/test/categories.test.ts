@@ -5,6 +5,7 @@ import {
   folderOfCategory,
   folderOfType,
   isKeptIn,
+  nearestFirst,
   placeOf,
   placeOfNote,
 } from "../src/categories.ts";
@@ -208,4 +209,19 @@ it("a note can go to every collection and category that has a folder for it, exc
     ["Problems", "study/problems", "Study"],
   ]);
   expect(to("study/topics/Plan.md").map(([name]) => name)).toEqual(["Recipes", "Study", "Problems"]);
+});
+
+it("offers the type the person is at first, or those of its category", () => {
+  const types = [
+    { id: "article", category: null },
+    { id: "problem", category: "study" },
+    { id: "recipe", category: null },
+    { id: "topic", category: "Study" },
+  ];
+  const at = (current: string | null) => nearestFirst(types, current).map((t) => t.id);
+  expect(at("type:recipe")).toEqual(["recipe", "article", "problem", "topic"]);
+  expect(at("category:Study")).toEqual(["problem", "topic", "article", "recipe"]);
+  expect(at("notes:Study")).toEqual(at("category:Study"));
+  for (const elsewhere of [null, "home", "folder:garden", "note:Things.md"])
+    expect(at(elsewhere)).toEqual(types.map((t) => t.id));
 });

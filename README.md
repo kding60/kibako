@@ -1,4 +1,4 @@
-<img src="docs/images/logo.svg" width="72" alt="">
+<img src="apps/obsidian/src/logo.svg" width="72" alt="">
 
 # Kibako
 
