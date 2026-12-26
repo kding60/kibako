@@ -293,7 +293,7 @@ export function NoteList({
 /** Ordinary notes with their first line, and "Turn into…" under the pointer. */
 export function NoteRows({ host, rows }: { host: Host; rows: Row[] }) {
   return rows.map(({ file, line, archived }) => (
-    <li key={file.path} className="relative border-rule border-b">
+    <li key={file.path} data-record-id={file.path} className="relative border-rule border-b">
       <a href={fileHref(file)} className={cn(ROW, "py-2.5")}>
         <span className="min-w-0 flex-1">
           <span className="block truncate font-semibold">{file.basename}</span>
