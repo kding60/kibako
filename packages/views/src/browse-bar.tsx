@@ -3,13 +3,15 @@ import {
   type BrowseState,
   choicesOf,
   countSeen,
+  GIVEN,
   isNarrowed,
   narrow,
 } from "@core/vault/view";
 import { cn } from "cn";
 import { ArrowUpDownIcon, ChevronDownIcon, ShuffleIcon } from "lucide-react";
-import { useRef } from "react";
+import { type ReactNode, useRef } from "react";
 import { buttonClass } from "./chrome/button.ts";
+import { Segmented } from "./chrome/segmented.tsx";
 import type { ViewRecord } from "./types.ts";
 import { humanize } from "./utils/format.ts";
 
@@ -27,6 +29,8 @@ export interface BrowseBarProps {
   turns?: boolean;
   /** Opens one of those by chance. */
   onPick?: () => void;
+  /** Puts the order in the page's header. Used when there is nothing else to choose, so that it takes no line of its own. */
+  inHeader?: (order: ReactNode) => ReactNode;
 }
 
 /** Above a collection: what to show, in which order, and one by chance. */
@@ -39,6 +43,7 @@ export function BrowseBar({
   shown,
   turns,
   onPick,
+  inHeader,
 }: BrowseBarProps) {
   const bar = useRef<HTMLDivElement>(null);
   const filterBy = (field: string, value: string | null) => {
@@ -59,40 +64,60 @@ export function BrowseBar({
     filters: tabs && tab !== undefined ? { [tabs.field]: tab } : {},
   };
   const seen = countSeen(records, spec, state);
+  const order = (
+    <>
+      {spec.sorts.length > 0 ? (
+        <Menu
+          label="Sort by"
+          order
+          value={state.sort}
+          onChange={(sort) => onChange({ ...state, sort, reverse: false })}
+          options={[
+            ...(spec.as_given ? [{ value: GIVEN, name: "Default" }] : []),
+            ...spec.sorts.map(({ field, label }) => ({ value: field, name: label })),
+            { value: "", name: "Name" },
+          ]}
+        />
+      ) : null}
+      {turns ? (
+        <button
+          type="button"
+          aria-label="Other way round"
+          aria-pressed={state.reverse ?? false}
+          onClick={() => onChange({ ...state, reverse: !state.reverse })}
+          className={cn(QUIET, "outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden")}
+        >
+          <ArrowUpDownIcon aria-hidden className="size-4" />
+        </button>
+      ) : null}
+    </>
+  );
+  if (inHeader && offered.length === 0 && !spec.practice && archived.all === 0) return inHeader(order);
   return (
     <div
       ref={bar}
       tabIndex={-1}
-      className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm outline-none"
+      className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm outline-none"
     >
       {tabs ? (
-        // biome-ignore lint/a11y/useSemanticElements: toggle buttons, not fields of a form
-        <div
-          role="group"
+        <Segmented
           aria-label={tabs.label}
-          className="mr-2 flex max-w-full flex-wrap rounded-md border border-input bg-card p-[3px]"
-        >
-          {[
+          className="mr-2 max-w-full flex-wrap"
+          value={tab ?? null}
+          onChange={(value) => filterBy(tabs.field, value)}
+          options={[
             { value: null, count: narrow(records, spec, { ...state, filters: menus }).length },
             ...tabs.choices,
-          ].map(({ value, count }) => (
-            <button
-              key={value ?? ""}
-              type="button"
-              aria-pressed={(tab ?? null) === value}
-              onClick={() => filterBy(tabs.field, value)}
-              className={cn(
-                "inline-flex h-10 items-baseline gap-1.5 rounded-sm px-2 leading-10 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring sm:h-7 sm:px-2.5 sm:leading-7",
-                (tab ?? null) === value
-                  ? "bg-foreground font-semibold text-background"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {value === null ? "All" : capital(humanize(value))}{" "}
-              <span className="tabular font-normal text-xs max-sm:hidden">{count}</span>
-            </button>
-          ))}
-        </div>
+          ].map(({ value, count }) => ({
+            value,
+            name: (
+              <>
+                {value === null ? "All" : capital(humanize(value))}{" "}
+                <span className="tabular font-normal text-xs max-sm:hidden">{count}</span>
+              </>
+            ),
+          }))}
+        />
       ) : null}
       {/* Words on a line, not boxes: what is chosen is the only thing that stands out. */}
       <div className="-ml-2 flex flex-wrap items-center gap-x-1 gap-y-1">
@@ -162,29 +187,7 @@ export function BrowseBar({
         </span>
       ) : null}
       <div className="-ml-2 flex flex-wrap items-center gap-x-3 gap-y-1 sm:ml-auto">
-        {spec.sorts.length > 0 ? (
-          <Menu
-            label="Sort by"
-            order
-            value={state.sort}
-            onChange={(sort) => onChange({ ...state, sort, reverse: false })}
-            options={[
-              ...spec.sorts.map(({ field, label }) => ({ value: field, name: label })),
-              { value: "", name: "Name" },
-            ]}
-          />
-        ) : null}
-        {turns ? (
-          <button
-            type="button"
-            aria-label="Other way round"
-            aria-pressed={state.reverse ?? false}
-            onClick={() => onChange({ ...state, reverse: !state.reverse })}
-            className={cn(QUIET, "outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden")}
-          >
-            <ArrowUpDownIcon aria-hidden className="size-4" />
-          </button>
-        ) : null}
+        {order}
         {spec.practice && onPick ? (
           <button type="button" className={buttonClass.primary} disabled={shown === 0} onClick={onPick}>
             <ShuffleIcon aria-hidden />

@@ -19,6 +19,7 @@ export {
   type ParseOptions,
   parseNote,
   setArchived,
+  setLogDay,
   setNoteType,
   setProperty,
   setTaskDone,

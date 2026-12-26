@@ -38,3 +38,9 @@ photo: "[[Beef Pho.webp]]"
 ## My tweaks
 
 - Freeze the broth in 1-litre tubs: a weeknight pho takes 10 minutes.
+
+## Planned
+- [ ] Cook it (due 2026-12-26)
+
+## Cooked
+- 2026-11-14: Three hours is enough. Char the ginger longer.

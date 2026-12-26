@@ -6,16 +6,23 @@ import { buttonClass } from "../chrome/button.ts";
 import { ViewHostContext } from "../host.ts";
 import type { PatchResult } from "../types.ts";
 
-/** What the task says. One with other words was written by hand, and is only ever moved. */
+/** What the task says when its type has no words for it. One with other words was written by hand, and is only ever moved. */
 const AGAIN = "Do it again";
-const IN = [
+const IN: readonly { days: number; name: string }[] = [
   { days: 1, name: "Tomorrow" },
   { days: 3, name: "In 3 days" },
   { days: 7, name: "In a week" },
   { days: 30, name: "In a month" },
-] as const;
+];
 
-const isoDay = (day: number) => new Date(day * 86_400_000).toISOString().slice(0, 10);
+/** The week from today, by the names of its days. */
+const week = (today: number) =>
+  Array.from({ length: 7 }, (_, days) => {
+    const name = dayPhrase(days, today);
+    return { days, name: name.charAt(0).toUpperCase() + name.slice(1) };
+  });
+
+export const isoDay = (day: number) => new Date(day * 86_400_000).toISOString().slice(0, 10);
 
 /** The less it is known, the sooner. `rating` is a part of the whole; 0 is no rating, so nothing to go by. */
 function suggested(rating: number): number | undefined {
@@ -23,17 +30,18 @@ function suggested(rating: number): number | undefined {
   return rating <= 0.2 ? 1 : rating <= 0.4 ? 3 : rating <= 0.6 ? 7 : 30;
 }
 
-/** The day to practise this again: says it when there is one, and sets or moves it in two presses. */
+/** The day to practise this again, or to do what is planned: says it when there is one, and sets or moves it in two presses. */
 export function ReviewDay({
   spec,
-  rating,
+  rating = 0,
   data,
   save,
   now,
   timeZone,
 }: {
-  spec: { field: string; label: string };
-  rating: number;
+  /** `what`: it is a plan, whose task says this, and is for the coming week. */
+  spec: { field: string; label: string; what?: string };
+  rating?: number;
   data: Record<string, unknown>;
   /** `due: null` takes the task away; without `index` it is a new one. */
   save?: (task: { what: string; due: string | null }, index?: number) => Promise<PatchResult>;
@@ -43,11 +51,13 @@ export function ReviewDay({
   const { notify } = useContext(ViewHostContext);
   const id = useId();
   const today = todayNumber({ now, timeZone });
-  const [open] = openItems(
+  const words = spec.what ?? AGAIN;
+  // Of a plan only its own task: another one there, such as something to buy for it, keeps its day.
+  const open = openItems(
     getField(data, spec.field),
     { label_key: "what", date_key: "due", done_key: "done" },
     today,
-  );
+  ).find(({ label }) => spec.what === undefined || label === spec.what);
   // What was chosen, until the note is read again. Nothing more can be chosen meanwhile: it would be added twice.
   const [saving, setSaving] = useState<{ on: object; day: number | null } | null>(null);
   const busy = saving?.on === data;
@@ -67,7 +77,7 @@ export function ReviewDay({
     if (!save || busy || to === day) return;
     setSaving({ on: data, day: to });
     const result = await save(
-      { what: open?.label ?? AGAIN, due: to === null ? null : isoDay(to) },
+      { what: open?.label ?? words, due: to === null ? null : isoDay(to) },
       open?.index,
     );
     if (result.ok) return;
@@ -99,7 +109,7 @@ export function ReviewDay({
           type="date"
           required
           min={isoDay(today)}
-          defaultValue={isoDay(Math.max(day ?? 0, today + 1))}
+          defaultValue={isoDay(Math.max(day ?? 0, today + (spec.what ? 7 : 1)))}
           className="h-10 rounded-md border border-input bg-card px-2 text-base text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-8 sm:text-sm"
         />
         <button type="submit" className={buttonClass.outline}>
@@ -114,7 +124,9 @@ export function ReviewDay({
   const late = typeof day === "number" && day < today;
   const text =
     day === null
-      ? spec.label
+      ? spec.what
+        ? "Plan a day"
+        : spec.label
       : day === undefined
         ? `${spec.label}: no date`
         : late
@@ -149,13 +161,15 @@ export function ReviewDay({
         <option value="" hidden>
           {text}
         </option>
-        {IN.map(({ days, name }) => (
+        {(spec.what ? week(today) : IN).map(({ days, name }) => (
           <option key={days} value={days}>
             {days === best ? `${name} (suggested)` : name}
           </option>
         ))}
         <option value="pick">Pick a date…</option>
-        {open?.label === AGAIN ? <option value="none">No {spec.label.toLowerCase()}</option> : null}
+        {open?.label === words ? (
+          <option value="none">{spec.what ? "Not any more" : `No ${spec.label.toLowerCase()}`}</option>
+        ) : null}
       </select>
     </span>
   );

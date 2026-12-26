@@ -1,5 +1,7 @@
 // Finding a note in a long collection: narrow it, order it, or let chance choose. Pure.
 import { getField } from "./get-field.ts";
+import { isPlainObject } from "./json.ts";
+import { parseDay } from "./signals.ts";
 import { toFiniteNumber, toStringList } from "./values.ts";
 import type { BrowseSpec, CollectionSpec, FieldRef, Figure } from "./view.ts";
 
@@ -9,13 +11,16 @@ export interface BrowseState {
   seen: "all" | "new" | "seen";
   /** One value per field; a field that is not here lets everything through. */
   filters: Record<FieldRef, string>;
-  /** The field to order by; "" is the title. */
+  /** The field to order by; "" is the title, and GIVEN the order they came in. */
   sort: FieldRef;
   /** The other way round. */
   reverse?: boolean;
   /** Notes that were put away: beside the others, or by themselves. Without it they are left out. */
   archived?: "with" | "only";
 }
+
+/** Not a field: those start with "data.". */
+export const GIVEN = "given";
 
 interface Browsable {
   title?: string;
@@ -42,19 +47,22 @@ export interface Arranged<R> {
 export const firstBrowse = (spec: BrowseSpec): BrowseState => ({
   seen: "all",
   filters: {},
-  sort: spec.by_name ? "" : (spec.sorts[0]?.field ?? ""),
+  sort: spec.as_given ? GIVEN : spec.by_name ? "" : (spec.sorts[0]?.field ?? ""),
 });
 
 /** The type file may have changed since the person chose: what it no longer names is dropped. */
 export function currentBrowse(spec: BrowseSpec, state: BrowseState | undefined): BrowseState {
   if (!state) return firstBrowse(spec);
-  const known = state.sort === "" || spec.sorts.some((s) => s.field === state.sort);
+  const known =
+    state.sort === "" ||
+    (state.sort === GIVEN && spec.as_given) ||
+    spec.sorts.some((s) => s.field === state.sort);
   return {
     seen: spec.practice ? state.seen : "all",
     filters: Object.fromEntries(
       Object.entries(state.filters).filter(([field]) => spec.filters.some((f) => f.field === field)),
     ),
-    sort: known ? state.sort : "",
+    sort: known ? state.sort : spec.as_given ? GIVEN : "",
     ...(known && state.reverse ? { reverse: true } : {}),
     ...(state.archived ? { archived: state.archived } : {}),
   };
@@ -122,18 +130,30 @@ export function choicesOf(
     .sort((a, b) => inOrder(filter.order)(a.value, b.value));
 }
 
+/** The day of the newest entry of a log, as a day number. */
+export function lastDay(log: unknown): number | undefined {
+  if (!Array.isArray(log)) return undefined;
+  const days = log.flatMap((entry) => {
+    const date = isPlainObject(entry) ? parseDay(entry.date) : undefined;
+    return date?.kind === "date" ? date.day : [];
+  });
+  return days.length > 0 ? days.reduce((a, b) => Math.max(a, b)) : undefined;
+}
+
 /** Records in the chosen order; those without a value come last either way, and equals go by title. */
 export function arrange<R extends Browsable>(
   records: readonly R[],
   spec: BrowseSpec,
   state: BrowseState,
 ): Arranged<R>[] {
+  if (state.sort === GIVEN) return [{ heading: null, records: [...records] }];
   const sorted = [...records].sort((a, b) => byText(a.title ?? "", b.title ?? ""));
   const sort = spec.sorts.find((s) => s.field === state.sort);
   if (!sort) return [{ heading: null, records: state.reverse ? sorted.reverse() : sorted }];
-  if (sort.by === "number") {
+  if (sort.by !== "value") {
     const down = (sort.high_first ?? false) !== (state.reverse ?? false);
-    const value = (r: R) => toFiniteNumber(getField(r.data, sort.field));
+    const read = sort.by === "last" ? lastDay : toFiniteNumber;
+    const value = (r: R) => read(getField(r.data, sort.field));
     const has = (r: R) => value(r) !== undefined;
     const valued = sorted.filter(has).sort((a, b) => ((value(a) ?? 0) - (value(b) ?? 0)) * (down ? -1 : 1));
     return [{ heading: null, records: [...valued, ...sorted.filter((r) => !has(r))] }];
@@ -161,20 +181,33 @@ const saidIn = ({ field, note }: Figure): FieldRef[] => [
   ...(note ?? []).flatMap((part) => (typeof part === "string" ? [] : [part.field])),
 ];
 
-/** The fields a table shows or is ordered by that no note has a value for. */
+/** The fields a table shows or is ordered by, and the logs a collection is ordered by, that no note has a value for. */
 export function emptyFields({ table, browse }: Compared, records: readonly Browsable[]): FieldRef[] {
-  if (!table || records.length === 0) return [];
-  const asked = new Set([...table.columns.flatMap(saidIn), ...(browse?.sorts ?? []).map((s) => s.field)]);
-  return [...asked].filter((f) => !records.some((r) => toStringList(getField(r.data, f)).length > 0));
+  const sorts = browse?.sorts ?? [];
+  const logs = new Set(sorts.flatMap((s) => (s.by === "last" ? s.field : [])));
+  if (records.length === 0 || (!table && logs.size === 0)) return [];
+  const asked = new Set(table ? [...table.columns.flatMap(saidIn), ...sorts.map((s) => s.field)] : logs);
+  const says = (value: unknown, field: FieldRef) =>
+    logs.has(field) ? lastDay(value) !== undefined : toStringList(value).length > 0;
+  return [...asked].filter((f) => !records.some((r) => says(getField(r.data, f), f)));
 }
 
-/** The table without the columns that would say nothing, and without ordering by what no note has. */
+/** The table without the columns that would say nothing, and no ordering by what no note has. */
 export function withoutEmpty(spec: Compared, empty: readonly FieldRef[]): Compared {
   const { table, browse } = spec;
-  if (!table || empty.length === 0) return spec;
+  if (empty.length === 0) return spec;
+  const sorts = browse?.sorts.filter((s) => !empty.includes(s.field)) ?? [];
   return {
-    table: { ...table, columns: table.columns.filter((c) => saidIn(c).some((f) => !empty.includes(f))) },
-    ...(browse ? { browse: { ...browse, sorts: browse.sorts.filter((s) => !empty.includes(s.field)) } } : {}),
+    ...(table
+      ? {
+          table: {
+            ...table,
+            columns: table.columns.filter((c) => saidIn(c).some((f) => !empty.includes(f))),
+          },
+        }
+      : {}),
+    // With nothing to choose there is nothing to stand above the notes.
+    ...(browse && !(browse.as_given && sorts.length === 0) ? { browse: { ...browse, sorts } } : {}),
   };
 }
 

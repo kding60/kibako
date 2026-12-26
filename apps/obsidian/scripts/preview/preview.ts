@@ -1,5 +1,6 @@
 // pnpm preview <type or note> …: the plugin's pages in a browser without a window, for looking at a change.
 //   pnpm preview recipe "cooking/Beef Pho.md" sidebar journal journal:Learned
+//   pnpm preview recipe:list+compact stock:compact shelf:small recipe:bare recipe:display   (what Display can do)
 // Takes each from the made-up vault, wide and narrow, light and dark, and prints where the pictures are.
 // Only collections, notes, the sidebar and the Journal, without "Linked from" and waiting suggestions, and tables and
 // callouts only roughly as Obsidian draws them. Home, the other pages and everything Obsidian draws itself need
@@ -42,12 +43,13 @@ const vault: Vault = {
 const types = new Map(readdirSync(TYPES).map((f) => [f.replace(/\.md$/, ""), join(TYPES, f)]));
 const wrong = wanted.flatMap((what) => {
   if (/^(journal(:|$)|sidebar$)/.test(what)) return [];
-  const id = types.has(what) ? what : noteTypeOf(notes.get(what) ?? "");
+  const [named = ""] = what.split(":");
+  const id = types.has(named) ? named : noteTypeOf(notes.get(what) ?? "");
   const file = id && types.get(id);
   if (!file) return [`"${what}" is not a type, nor the path of a note in ${DEMO} that has one`];
   const { type, problems } = parseTypeFile(id, readFileSync(file, "utf8"));
   const mine = type
-    ? [...notes].filter(([path, text]) => path === what || (what === id && noteTypeOf(text) === id))
+    ? [...notes].filter(([path, text]) => path === what || (named === id && noteTypeOf(text) === id))
     : [];
   return [
     ...problems.map((p) => `${file}:${p.line}  ${p.message}`),

@@ -5,4 +5,6 @@ const base =
 export const buttonClass = {
   primary: `${base} border-transparent bg-primary text-primary-foreground hover:bg-[color-mix(in_oklch,var(--primary),var(--foreground)_16%)]`,
   outline: `${base} border-input bg-card text-foreground hover:border-[color-mix(in_oklch,var(--input),var(--foreground)_35%)] hover:bg-muted`,
+  /** Beside those: a choice about the page, not something to do. */
+  quiet: `${base} border-transparent bg-transparent text-muted-foreground shadow-none hover:bg-foreground/6 hover:text-foreground aria-expanded:bg-foreground/6 aria-expanded:text-foreground`,
 };

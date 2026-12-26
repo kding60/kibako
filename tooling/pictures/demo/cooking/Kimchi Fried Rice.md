@@ -27,3 +27,8 @@ photo: "[[Kimchi Fried Rice.webp]]"
 1. Fry the kimchi for 2 minutes, then add the rice and gochujang.
 2. Press the rice into the pan and leave it to crisp underneath.
 3. Finish with sesame oil and spring onions; top with a fried egg.
+
+## Cooked
+- 2026-10-02
+- 2026-11-05: With older kimchi, much better
+- 2026-12-09

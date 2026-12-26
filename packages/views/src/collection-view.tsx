@@ -3,12 +3,16 @@ import {
   type BrowseState,
   type CollectionSpec,
   currentBrowse,
+  dressed,
   emptyFields,
   firstBrowse,
+  GIVEN,
   inView,
   isArchived,
   isNarrowed,
+  type Look,
   narrow,
+  PLAIN_LOOK,
   withoutEmpty,
 } from "@core/vault/view";
 import {
@@ -22,7 +26,7 @@ import {
   useState,
 } from "react";
 import { ArchivedMenu, BrowseBar } from "./browse-bar.tsx";
-import { CardsView } from "./cards-view.tsx";
+import { CardsView, cardWidth } from "./cards-view.tsx";
 import { buttonClass } from "./chrome/button.ts";
 import { EmptyState } from "./chrome/empty-state.tsx";
 import { SectionedCardsView } from "./sectioned-cards-view.tsx";
@@ -39,10 +43,14 @@ export interface CollectionViewProps extends CollectionProps<CollectionSpec> {
   onPick?: (records: readonly ViewRecord[]) => void;
   /** One of several on the page. */
   part?: boolean;
+  /** How the person wants to see it. The same object until that changes, as the cards drawn with it are kept. */
+  look?: Look;
+  /** Puts the order in the page's header, when there is nothing else to choose. */
+  inHeader?: (order: ReactNode) => ReactNode;
 }
 
 /** Without a `browse` in the type there is only what was put away to choose. */
-const PLAIN: BrowseState = { seen: "all", filters: {}, sort: "" };
+const PLAIN: BrowseState = { seen: "all", filters: {}, sort: GIVEN };
 
 /** A type's whole collection: what stands above it to find a note with, then its cards, its index or its table. */
 export function CollectionView({
@@ -50,10 +58,32 @@ export function CollectionView({
   onBrowse,
   onPick,
   part = false,
-  config,
+  look = PLAIN_LOOK,
+  inHeader,
+  config: { cards: own, sections: apart, table: compared, browse: offered },
   records: all,
   ...shared
 }: CollectionViewProps) {
+  const { layout, pictures } = look;
+  const hidden = look.hidden.join("\n");
+  // Not the size and how close the rows are: those are CSS, and no note is drawn again for them.
+  const config = useMemo(
+    () =>
+      dressed(
+        {
+          cards: own,
+          ...(apart ? { sections: apart } : {}),
+          ...(compared ? { table: compared } : {}),
+          ...(offered ? { browse: offered } : {}),
+        },
+        {
+          ...(layout ? { layout } : {}),
+          ...(pictures === false ? { pictures } : {}),
+          hidden: hidden === "" ? [] : hidden.split("\n"),
+        },
+      ),
+    [own, apart, compared, offered, layout, pictures, hidden],
+  );
   const [chosen, setChosen] = useState(browse);
   const box = useRef<HTMLDivElement>(null);
   const keep = (next: BrowseState) => {
@@ -78,6 +108,8 @@ export function CollectionView({
   // Lines of a table or an index have no cover to say its label.
   const drawn = useMemo(() => forCovers(cards, pictured), [cards, pictured]);
   const state = spec && currentBrowse(spec, chosen);
+  // The headings of the table turn the order round. Elsewhere nothing would say so, or turn it back.
+  if (state && !table) delete state.reverse;
   // Notes under the values of a choice get headings; words anyone can write would each have their own.
   const by = spec?.sorts.find((s) => s.field === state?.sort && s.order && !(s.field in state.filters));
   // Only a choice has one value: of a list, the card still has the others to say.
@@ -85,7 +117,10 @@ export function CollectionView({
     f.order && f.field in (state?.filters ?? {}) ? f.field : [],
   );
   const said = [...filled, ...(by ? [by.field] : [])].join("\n");
-  const plain = useMemo(() => withoutSaid(drawn, said === "" ? [] : said.split("\n")), [drawn, said]);
+  const [plain, line] = useMemo(() => {
+    const fields = said === "" ? [] : said.split("\n");
+    return [withoutSaid(drawn, fields), withoutSaid(cards, fields)];
+  }, [drawn, cards, said]);
   const putAway = part ? (
     <p className="text-muted-foreground text-sm">Only archived notes here.</p>
   ) : (
@@ -111,7 +146,7 @@ export function CollectionView({
   );
   if (!spec || !state)
     return (
-      <Shown box={box} archived={show}>
+      <Shown box={box} archived={show} look={look}>
         {archived > 0 ? (
           <div className="mb-6 -ml-2 flex text-sm">
             <ArchivedMenu
@@ -148,7 +183,7 @@ export function CollectionView({
     keep(same ? { ...next, sort, ...(reverse ? { reverse } : {}) } : next);
   };
   return (
-    <Shown box={box} archived={show}>
+    <Shown box={box} archived={show} look={look} sorted={spec.as_given && state.sort !== GIVEN}>
       <BrowseBar
         spec={spec}
         state={state}
@@ -161,6 +196,7 @@ export function CollectionView({
         onChange={choose}
         turns={table !== undefined}
         onPick={onPick && (() => onPick(left))}
+        inHeader={inHeader}
       />
       {records.length === 0 && archived > 0 ? (
         putAway
@@ -189,10 +225,14 @@ export function CollectionView({
             <SectionedCardsView
               {...shared}
               records={arranged}
-              config={cards}
+              config={line}
               sections={sections}
               // By name with nothing chosen it is the plain A to Z, with its letters.
-              groups={state.sort === "" && !isNarrowed(state) ? undefined : groups}
+              groups={
+                sections.rest.letters && ["", GIVEN].includes(state.sort) && !isNarrowed(state)
+                  ? undefined
+                  : groups
+              }
             />
           ) : (
             <CardsView
@@ -210,32 +250,46 @@ export function CollectionView({
   );
 }
 
-/** With only what was put away in it, no note has to say that it was. */
+/** With only what was put away in it, no note has to say that it was. How close and wide things are is CSS alone. */
 function Shown({
   box,
   archived,
+  look,
+  sorted,
   children,
 }: {
   box: RefObject<HTMLDivElement | null>;
   archived: BrowseState["archived"];
+  look: Look;
+  /** In an order chosen here, over the one they were given in. */
+  sorted?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div ref={box} tabIndex={-1} data-archived={archived} className="group/shown outline-none">
+    <div
+      ref={box}
+      tabIndex={-1}
+      data-archived={archived}
+      data-compact={look.compact}
+      data-size={look.size}
+      data-sorted={sorted || undefined}
+      style={cardWidth(look.size)}
+      className="group/shown outline-none"
+    >
       {children}
     </div>
   );
 }
 
-/** Its table compares only what some note has, chosen or not. The same table until that changes, as its lines are kept. */
+/** Its table compares only what some note has, chosen or not, and so do its orders. The same table until that changes, as its lines are kept. */
 function useFilled(config: CollectionSpec, records: readonly ViewRecord[]): CollectionSpec {
-  const { table, browse } = config;
+  const { table, browse, ...rest } = config;
   const empty = useMemo(() => emptyFields({ table, browse }, records).join("\n"), [table, browse, records]);
   const filled = useMemo(
     () => withoutEmpty({ table, browse }, empty === "" ? [] : empty.split("\n")),
     [table, browse, empty],
   );
-  return { ...config, ...filled };
+  return { ...rest, ...filled };
 }
 
 /** Rating a note can take it out of what is shown. Then the one that takes its place has the focus. */

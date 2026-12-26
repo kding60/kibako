@@ -171,18 +171,19 @@ describe("timeline", () => {
     body_key: "channel",
     icons: { call: "phone" },
   };
-  it("sorts entries newest first; undated last; skips untitled", () => {
+  it("sorts entries newest first; undated last; a date alone is enough, neither is nothing", () => {
     const entries = timelineEntries(
       [
         { date: "2025-06-14", summary: "Met" },
         { summary: "Undated" },
         { date: "2026-11-20", summary: "Lunch" },
         { date: "2026-02-03" },
+        { channel: "call" },
         "garbage",
       ],
       block,
     );
-    expect(entries.map((e) => e.title)).toEqual(["Lunch", "Met", "Undated"]);
+    expect(entries.map((e) => e.title)).toEqual(["Lunch", "", "Met", "Undated"]);
   });
   it("renders the date and the humanized channel, never how long ago it was", () => {
     render(

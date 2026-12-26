@@ -233,12 +233,12 @@
   }
   .kibako-row {
     content-visibility: auto;
-    contain-intrinsic-block-size: auto 5.5rem;
+    contain-intrinsic-block-size: auto 4.5rem;
   }
   /* Serif roles. Newsreader's optical-size axis follows the font size automatically. */
   .t-page {
     @apply font-heading;
-    font-size: clamp(1.875rem, 1.55rem + 1.3cqi, 2.5rem);
+    font-size: clamp(1.75rem, 1.5rem + 1cqi, 2.25rem);
     line-height: 1.1;
     letter-spacing: -0.012em;
     font-weight: 480;
@@ -261,7 +261,7 @@
   .t-lead {
     @apply font-heading text-muted-foreground;
     font-style: italic;
-    font-size: 1.1875rem;
+    font-size: 1.125rem;
     line-height: 1.45;
   }
   /* A value quoted inside a lead (an email address, a name) stays upright in the working sans, so it

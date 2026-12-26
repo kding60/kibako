@@ -6,10 +6,12 @@ import {
   choicesOf,
   countSeen,
   currentBrowse,
+  emptyFields,
   firstBrowse,
   inView,
   narrow,
   pickOne,
+  withoutEmpty,
 } from "../src/view/index.ts";
 
 const LEVEL = { field: "data.level", label: "Level", order: ["easy", "medium", "hard"] };
@@ -46,6 +48,27 @@ it("a value the type does not have stands after those it has", () => {
   const typo = [...records, record("Typo", { level: "esay" })];
   const headings = arrange(typo, spec, state({ sort: "data.level" })).map((g) => g.heading);
   expect(headings).toEqual(["easy", "medium", "esay", null]);
+});
+
+it("by a log the one last done longest ago comes first, and those never done keep to the end", () => {
+  const cooked: BrowseSpec = {
+    filters: [],
+    as_given: true,
+    sorts: [{ field: "data.cooked", label: "Cooked longest ago", by: "last" }],
+  };
+  const dishes = [
+    record("Stew", { cooked: [{ date: "2026-12-20" }, { date: "2026-01-02" }] }),
+    record("Soup", {}),
+    record("Pie", { cooked: [{ date: "2026-03-01" }] }),
+  ];
+  const by = (sort: string) =>
+    titles(arrange(dishes, cooked, { ...firstBrowse(cooked), sort }).flatMap((g) => g.records));
+  expect(by(firstBrowse(cooked).sort)).toEqual(["Stew", "Soup", "Pie"]);
+  expect(by("data.cooked")).toEqual(["Pie", "Stew", "Soup"]);
+  // Until something was cooked there is nothing to order, and no menu for it.
+  const empty = emptyFields({ browse: cooked }, dishes.slice(1, 2));
+  expect(withoutEmpty({ browse: cooked }, empty).browse).toBeUndefined();
+  expect(emptyFields({ browse: cooked }, dishes)).toEqual([]);
 });
 
 describe("counts say what one more press would leave", () => {

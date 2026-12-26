@@ -1,6 +1,6 @@
 // What a pane or a Bases view draws: the shared Kibako views around notes from the vault.
 import { firstWords, type Problem, type VaultType } from "@core/vault";
-import { type BrowseState, isArchived } from "@core/vault/view";
+import { type BrowseState, dressed, isArchived, type Look } from "@core/vault/view";
 import {
   buttonClass,
   CollectionView,
@@ -8,6 +8,7 @@ import {
   DetailPageRenderer,
   ElementList,
   EmptyState,
+  LookMenu,
   PageHeader,
   pageColumns,
   RecordMark,
@@ -18,7 +19,8 @@ import {
 } from "@core/views";
 import { cn } from "cn";
 import { type App, Keymap, Notice, type PaneType, TFile, type WorkspaceLeaf } from "obsidian";
-import { Component, type MouseEvent, type ReactNode, useEffect, useRef } from "react";
+import { Component, type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { Arrangement } from "./arrangement.ts";
 import { NoteContext } from "./context.ts";
 import { Icon } from "./icon.tsx";
@@ -55,6 +57,8 @@ export interface Host {
   turnInto: (file: TFile) => void;
   /** Puts a note of a type away, or takes it out again. */
   archive: (file: TFile, archived: boolean) => void;
+  /** Obsidian's own search for a note by its name. */
+  findNote: () => void;
   /** Ask which type, then start a note of it. */
   newNote: () => void;
   newNoteOf: (type: VaultType) => void;
@@ -190,14 +194,19 @@ function TypeCards({
   notes,
   as,
   asked,
+  look,
+  slot,
 }: {
   host: Host;
   type: VaultType;
   notes: LoadedNote[];
+  look: Look;
   /** The base asks for archived notes only, so they are in sight at once. */
   asked: boolean;
   /** "part": beside other groups. "embed": the only one, but inside something else. */
   as: "page" | "embed" | "part";
+  /** A place in the page's header. */
+  slot: HTMLElement | null;
 }) {
   const { collection } = type.view;
   const { browse: _, ...plain } = collection;
@@ -222,6 +231,8 @@ function TypeCards({
       }}
       onPick={(records) => host.pick(type, records)}
       part={as === "part"}
+      look={look}
+      inHeader={page && slot ? (order) => createPortal(order, slot) : undefined}
     />
   );
 }
@@ -237,12 +248,18 @@ export function Collection({
   groups,
   skipped,
   own,
+  look,
+  onLook,
 }: {
   host: Host;
   groups: CardGroup[];
   skipped: number;
   own: VaultType | null;
+  /** How the person wants to see it; the same object until they change it. */
+  look: Look;
+  onLook: (look: Look) => void;
 }) {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   const shown = new Set(groups.flatMap((g) => g.notes.map((n) => n.record.id)));
   const waiting = host.store.suggestions.filter((s) => shown.has(s.note)).length;
   const asked = !own && groups.every((g) => g.notes.every((n) => isArchived(n.record)));
@@ -255,9 +272,13 @@ export function Collection({
   );
   const kept = own && host.store.collections().find((c) => c.type.id === own.id);
   const filed = own ? (kept ? kept.files.length + kept.archived.length : 0) : skipped;
+  // Under the headings of Obsidian's own Group there are only cards to begin with (see TypeCards).
+  const grouped = blocks.length > 1 || groups.some((g) => g.heading !== null);
+  const drawn = own && (grouped ? { cards: own.view.collection.cards } : own.view.collection);
   // Kibako puts these in order itself, so Obsidian's own Sort and Group would do nothing or undo it.
-  const { browse, sections } = own?.view.collection ?? {};
-  const ordered = (browse || sections?.rest.letters) && groups.every((g) => g.heading === null);
+  const { browse, sections } = drawn ? dressed(drawn, look) : {};
+  const ordered =
+    ((browse && !browse.as_given) || sections?.rest.letters) && groups.every((g) => g.heading === null);
   return (
     <div
       data-own={own ? "" : undefined}
@@ -275,6 +296,15 @@ export function Collection({
             // What it is for, until there is something in it to show that.
             description={shown.size === 0 && filed === 0 ? own.about : undefined}
           >
+            <span ref={setSlot} className="flex items-center text-sm empty:hidden max-sm:-ml-2" />
+            {drawn && shown.size > 0 ? (
+              <LookMenu
+                config={drawn}
+                look={look}
+                records={groups.flatMap((g) => g.notes.map((n) => n.record))}
+                onChange={onLook}
+              />
+            ) : null}
             <button type="button" onClick={() => host.newNoteOf(own)} className={buttonClass.outline}>
               New {own.noun}
             </button>
@@ -296,6 +326,8 @@ export function Collection({
             type={type}
             notes={notes}
             asked={asked}
+            look={look}
+            slot={slot}
             as={blocks.length > 1 || heading !== null ? "part" : own ? "page" : "embed"}
           />
         </section>

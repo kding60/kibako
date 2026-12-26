@@ -19,7 +19,7 @@ function Lines({ label, text, old }: { label: string; text: string; old?: boolea
     <div className="min-w-0">
       <p className="text-muted-foreground text-xs">{label}</p>
       <p
-        className={`mt-1 whitespace-pre-wrap break-words rounded-md border border-border bg-card px-3 py-2 text-sm ${old ? "text-muted-foreground line-through" : ""}`}
+        className={`mt-0.5 whitespace-pre-wrap break-words ${old ? "text-muted-foreground line-through" : "font-medium"}`}
       >
         {text.trim() === "" ? "(nothing)" : text}
       </p>
@@ -61,10 +61,11 @@ function Item({
   return (
     <li
       tabIndex={-1}
-      className="outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg border border-pending/35 bg-pending-surface px-4 py-3"
+      className="overflow-hidden rounded-lg border border-pending/35 bg-card outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <p>
-        <span className="font-medium">{item.from}</span> {named && !change ? "suggests deleting" : what}
+      {/* Amber only where it says that this waits; what it is about reads like any other card. */}
+      <p className="bg-pending-surface px-4 py-2.5 text-pending-foreground">
+        <span className="font-semibold">{item.from}</span> {named && !change ? "suggests deleting" : what}
         {named ? (
           <>
             {change ? " to " : " "}
@@ -73,37 +74,39 @@ function Item({
             </button>
           </>
         ) : null}
-        <span className="text-muted-foreground text-sm"> · {day(item.made)}</span>
+        <span className="text-sm"> · {day(item.made)}</span>
       </p>
-      {item.why ? <p className="mt-1 text-sm">{item.why}</p> : null}
-      {shown ? (
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <Lines label="Now" text={shown.before} old />
-          <Lines label="Suggested" text={shown.after} />
+      <div className="flex flex-col gap-3 px-4 pt-3 pb-4">
+        {item.why ? <p>{item.why}</p> : null}
+        {shown ? (
+          <div className="grid gap-x-8 gap-y-3 border-rule border-t pt-3 first:border-t-0 first:pt-0 sm:grid-cols-2">
+            <Lines label="Now" text={shown.before} old />
+            <Lines label="Suggested" text={shown.after} />
+          </div>
+        ) : null}
+        {refused ? (
+          <p role="alert" className="text-destructive text-sm">
+            {refused}
+          </p>
+        ) : null}
+        <div className="mt-1 flex gap-2">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void decide(true)}
+            className={buttonClass.primary}
+          >
+            {change ? "Approve" : "Delete note"}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void decide(false)}
+            className={buttonClass.outline}
+          >
+            Reject
+          </button>
         </div>
-      ) : null}
-      {refused ? (
-        <p role="alert" className="mt-3 text-destructive text-sm">
-          {refused}
-        </p>
-      ) : null}
-      <div className="mt-3 flex gap-2">
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void decide(true)}
-          className={buttonClass.primary}
-        >
-          {change ? "Approve" : "Delete note"}
-        </button>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void decide(false)}
-          className={buttonClass.outline}
-        >
-          Reject
-        </button>
       </div>
     </li>
   );

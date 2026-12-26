@@ -1,9 +1,12 @@
-import type { BrowseState, CollectionSpec } from "@core/vault/view";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { type BrowseState, type CollectionSpec, type Look, PLAIN_LOOK } from "@core/vault/view";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
+import { createPortal } from "react-dom";
 import { describe, expect, it, vi } from "vitest";
 import { CollectionView, type CollectionViewProps } from "../src/collection-view.tsx";
 import { DetailPageRenderer } from "../src/detail-page-renderer.tsx";
 import { ViewHostContext } from "../src/host.ts";
+import { LookMenu } from "../src/look-menu.tsx";
 import type { ViewRecord } from "../src/types.ts";
 
 const known = { type: "practice", field: "data.known", label: "Known", max: 5 } as const;
@@ -55,6 +58,23 @@ describe("CollectionView", () => {
     fireEvent.change(screen.getByLabelText("Sort by"), { target: { value: "" } });
     expect(listed()).toEqual(["Atoi", "Trie", "Two Sum"]);
     expect(screen.getByRole("heading", { name: "A" })).toBeInTheDocument();
+  });
+
+  it("puts the order in the page's header when there is nothing else to choose", () => {
+    const slot = document.body.appendChild(document.createElement("span"));
+    const kind = [{ field: "data.kind", label: "Kind" }];
+    const only = { ...config, browse: { filters: kind, sorts: config.browse?.sorts ?? [] } };
+    const inHeader: CollectionViewProps["inHeader"] = (order) => createPortal(order, slot);
+    const { rerender } = render(<View config={only} inHeader={inHeader} />);
+    fireEvent.change(within(slot).getByLabelText("Sort by"), { target: { value: "" } });
+    expect(listed()).toEqual(["Atoi", "Trie", "Two Sum"]);
+    // With one to filter by they stand together above the notes.
+    rerender(
+      <View config={only} inHeader={inHeader} records={[...records, record("Heap", { kind: "tree" })]} />,
+    );
+    expect(slot).toBeEmptyDOMElement();
+    expect(screen.getByLabelText("Sort by")).toHaveValue("");
+    slot.remove();
   });
 
   it("narrows, says how many are left, picks from those, and keeps the choice", () => {
@@ -552,5 +572,174 @@ describe("a table", () => {
     render(<View records={stocks} config={plain} />);
     expect(listed()).toEqual(["AAA", "BBB", "CCC", "DDD"]);
     expect(within(screen.getAllByRole("columnheader")[0] as HTMLElement).queryByRole("button")).toBeNull();
+  });
+});
+
+const facts: CollectionSpec = {
+  cards: {
+    header: { title: "data.title" },
+    body: [
+      {
+        type: "facts",
+        items: [
+          { field: "data.level", label: "Level" },
+          { field: "data.number", label: "Number" },
+        ],
+      },
+    ],
+  },
+};
+const said = vi.fn();
+function Displayed() {
+  const [look, setLook] = useState<Look>(PLAIN_LOOK);
+  const change = (next: Look) => {
+    said(next);
+    setLook(next);
+  };
+  return (
+    <>
+      <LookMenu config={facts} look={look} records={records} onChange={change} />
+      <View config={facts} look={look} />
+    </>
+  );
+}
+
+describe("Display", () => {
+  const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+
+  it("changes the notes behind it and stays open, and goes back to how it was", () => {
+    const { container } = render(<Displayed />);
+    press("Display");
+    press("Small");
+    expect(said).toHaveBeenLastCalledWith({ size: "small", hidden: [] });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Number" }));
+    expect(container.querySelector("[data-record-id=Trie]")).not.toHaveTextContent("208");
+    press("List");
+    press("Compact");
+    expect(container.querySelector("[data-compact]")).not.toBeNull();
+    press("Back to how it was");
+    expect(said).toHaveBeenLastCalledWith(PLAIN_LOOK);
+    expect(container.querySelector("[data-record-id=Trie]")).toHaveTextContent("208");
+    expect(screen.getByRole("dialog", { name: "Display" })).toHaveFocus();
+  });
+
+  it("offers only what changes something for these notes", () => {
+    const { header, body } = facts.cards;
+    const people: CollectionSpec = {
+      cards: { header: { ...header, subtitle: "data.role" }, body },
+      sections: { groups: [], rest: { title: "Everyone", letters: true } },
+    };
+    const names = (records: ViewRecord[]) => {
+      render(<LookMenu config={people} look={PLAIN_LOOK} records={records} onChange={() => undefined} />);
+      press("Display");
+      const found = screen.getAllByRole("checkbox").map((box) => box.closest("label")?.textContent);
+      cleanup();
+      return found;
+    };
+    const vp = record("Ann", { role: "VP", level: "easy" });
+    // A row has the line under the name or, without one, its facts.
+    expect(names([vp])).toEqual(["Line under the name"]);
+    expect(names([vp, record("Mum", { level: "easy" })])).toEqual(["Line under the name", "Level"]);
+  });
+
+  it("as a list the notes keep the order they were given in", () => {
+    render(<View config={facts} look={{ layout: "list", hidden: [] }} />);
+    expect(listed()).toEqual(["Atoi", "Trie", "Two Sum"]);
+    cleanup();
+    render(<View config={facts} records={[...records].reverse()} look={{ layout: "list", hidden: [] }} />);
+    expect(listed()).toEqual(["Two Sum", "Trie", "Atoi"]);
+  });
+
+  it("closes on Escape, with the button in focus again, and on a press elsewhere", () => {
+    render(<Displayed />);
+    press("Display");
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "Display" })).toHaveFocus();
+    press("Display");
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("the days of a recipe", () => {
+  const spec = {
+    type: "days",
+    plan: { field: "data.planned", label: "Planned", what: "Cook it" },
+    log: { field: "data.cooked", label: "Cooked" },
+  } as const;
+  const draw = (data: Record<string, unknown>) => {
+    const patch = vi.fn().mockResolvedValue({ ok: true });
+    render(
+      <DetailPageRenderer
+        data={record("Pho", data)}
+        config={{ header: { title: "data.title" }, strip: [spec], main: [] }}
+        patchField={patch}
+        now={new Date("2026-12-06T12:00:00Z")}
+        timeZone="UTC"
+      />,
+    );
+    return patch;
+  };
+  const cooked = () => screen.getByRole("button", { name: "Cooked today" });
+
+  it("notes today in one press, once, and ticks what was planned for it", async () => {
+    const patch = draw({
+      planned: [
+        { what: "Buy tamarind", done: false, due: "2026-12-04" },
+        { what: "Cook it", done: false, due: "2026-12-05" },
+      ],
+    });
+    // The button is for the plan, not for another thing to do.
+    expect(screen.getByRole("combobox", { name: "Planned: was due yesterday" })).toBeInTheDocument();
+    fireEvent.click(cooked());
+    fireEvent.click(cooked());
+    await waitFor(() => expect(patch).toHaveBeenCalledTimes(2));
+    expect(patch.mock.calls).toEqual([
+      ["data.cooked", { day: "2026-12-06", done: true }],
+      ["data.planned", { what: "Cook it", done: true }, 1],
+    ]);
+    expect(cooked()).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("takes today back, but not when the person wrote something beside it", async () => {
+    const patch = draw({ cooked: [{ date: "2026-12-06", what: "" }] });
+    fireEvent.click(cooked());
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith("data.cooked", { day: "2026-12-06", done: false }),
+    );
+    cleanup();
+    const other = draw({ cooked: [{ date: "2026-12-06", what: "Too salty" }] });
+    fireEvent.click(cooked());
+    expect(other).not.toHaveBeenCalled();
+  });
+
+  it("opens the plan again when today is taken back", async () => {
+    const patch = vi.fn().mockResolvedValue({ ok: true });
+    const page = (cooked: unknown[], done: boolean) => (
+      <DetailPageRenderer
+        data={record("Pho", { cooked, planned: [{ what: "Cook it", done, due: "2026-12-06" }] })}
+        config={{ header: { title: "data.title" }, strip: [spec], main: [] }}
+        patchField={patch}
+        now={new Date("2026-12-06T12:00:00Z")}
+        timeZone="UTC"
+      />
+    );
+    const { rerender } = render(page([], false));
+    fireEvent.click(cooked());
+    await waitFor(() => expect(patch).toHaveBeenCalledTimes(2));
+    rerender(page([{ date: "2026-12-06", what: "" }], true));
+    fireEvent.click(cooked());
+    await waitFor(() => expect(patch).toHaveBeenCalledTimes(4));
+    expect(patch).toHaveBeenLastCalledWith("data.planned", { what: "Cook it", done: false }, 0);
+  });
+
+  it("plans a day of the coming week by its name", async () => {
+    const patch = draw({});
+    fireEvent.change(screen.getByRole("combobox", { name: "Plan a day" }), { target: { value: "2" } });
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith("data.planned", { what: "Cook it", due: "2026-12-08" }, undefined),
+    );
+    expect(screen.getByRole("combobox", { name: "Planned: Tuesday" })).toBeInTheDocument();
   });
 });

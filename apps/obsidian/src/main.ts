@@ -19,7 +19,7 @@ import {
 } from "obsidian";
 import { type Arrangement, UNARRANGED } from "./arrangement.ts";
 import { baseFileText } from "./base-file.ts";
-import { CARDS_VIEW, KibakoCardsView } from "./cards-view.tsx";
+import { CARDS_VIEW, cardsOptions, KibakoCardsView } from "./cards-view.tsx";
 import { placeOf } from "./categories.ts";
 import { CATEGORY_VIEW, CategoryView } from "./category-view.tsx";
 import { inFolder } from "./daily-notes.ts";
@@ -97,6 +97,7 @@ export default class KibakoPlugin extends Plugin {
     this.registerBasesView(CARDS_VIEW, {
       name: "Kibako cards",
       icon: "gallery-vertical-end",
+      options: cardsOptions,
       factory: (controller, parent) => {
         const view = new KibakoCardsView(
           controller,
@@ -197,7 +198,8 @@ export default class KibakoPlugin extends Plugin {
       openHome: (pane = false) => void this.openHome(pane),
       openOther: (pane = false, folder) => void this.openOther(pane, folder),
       openJournal: (pane = false) => void this.openJournal(pane),
-      openToday: () => this.openToday(),
+      // Obsidian's own, so that the person's template, folder and format are used.
+      openToday: () => this.command("daily-notes", "Turn on Daily notes"),
       write: (file, pane, line) =>
         void this.app.workspace.getLeaf(pane).openFile(file, {
           // Obsidian opens today's note this way too, also for someone whose notes open for reading.
@@ -216,6 +218,7 @@ export default class KibakoPlugin extends Plugin {
         setting?.open();
         setting?.openTabById(this.manifest.id);
       },
+      findNote: () => this.command("switcher:open", "Turn on Quick switcher"),
       newNote: () => this.pickAndCreate(),
       newNoteOf: (type) => void this.newNote(type),
       browse: this.browse,
@@ -376,6 +379,16 @@ export default class KibakoPlugin extends Plugin {
     // A new note's type is known only once Obsidian has indexed it.
     this.registerEvent(metadataCache.on("changed", settle));
     this.registerEvent(metadataCache.on("resolved", settle));
+    // "Due tomorrow" is wrong the day after, also in a pane nobody touched since.
+    let day = new Date().toDateString();
+    this.registerInterval(
+      window.setInterval(() => {
+        const today = new Date().toDateString();
+        if (today === day) return;
+        day = today;
+        settle();
+      }, 60_000),
+    );
   }
 
   // ---- The left sidebar ----
@@ -681,13 +694,13 @@ export default class KibakoPlugin extends Plugin {
     await this.app.workspace.getLeaf(pane).setViewState({ type: JOURNAL_VIEW, active: true });
   }
 
-  /** Obsidian's own command, so that the person's template, folder and format are used. */
-  private openToday(): void {
+  /** One of Obsidian's own commands. `turnOn`: what to do when its core plugin is off. */
+  private command(id: string, turnOn: string): void {
     const { commands } = this.app as unknown as {
       commands?: { executeCommandById?: (id: string) => boolean };
     };
-    if (!commands?.executeCommandById?.("daily-notes"))
-      new Notice("Turn on Daily notes in Obsidian’s settings, under Core plugins.");
+    if (!commands?.executeCommandById?.(id))
+      new Notice(`${turnOn} in Obsidian’s settings, under Core plugins.`);
   }
 
   private async openSuggestions(pane: PaneType | boolean = false): Promise<void> {
@@ -843,6 +856,21 @@ class KibakoSettings extends PluginSettingTab {
           .setValue(plugin.settings.startAtHome)
           .onChange((startAtHome) => void plugin.saveSettings({ startAtHome })),
       );
+    new Setting(containerEl).setName("Look").setHeading();
+    new Setting(containerEl)
+      .setName("Use my theme's colours")
+      .setDesc("Off: cards, pages and the editor have Kibako's own paper colours, light and dark.")
+      .addToggle((t) =>
+        t
+          .setValue(plugin.settings.matchTheme)
+          .onChange((matchTheme) => void plugin.saveSettings({ matchTheme })),
+      );
+    new Setting(containerEl)
+      .setName("Collections")
+      .setDesc(
+        "Layout, card size, row spacing and what each note shows are chosen for each collection, under Display at the top of its page.",
+      );
+    new Setting(containerEl).setName("Other notes").setHeading();
     new Setting(containerEl)
       .setName("Folders to hide")
       .setDesc(
@@ -853,14 +881,6 @@ class KibakoSettings extends PluginSettingTab {
           .setPlaceholder("archive")
           .setValue(plugin.settings.hiddenFolders.join("\n"))
           .onChange((text) => void this.saveFolders(text)),
-      );
-    new Setting(containerEl)
-      .setName("Use my theme's colours")
-      .setDesc("Off: cards, pages and the editor have Kibako's own paper colours, light and dark.")
-      .addToggle((t) =>
-        t
-          .setValue(plugin.settings.matchTheme)
-          .onChange((matchTheme) => void plugin.saveSettings({ matchTheme })),
       );
   }
 }

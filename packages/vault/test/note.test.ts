@@ -6,6 +6,7 @@ import {
   noteTypeOf,
   parseNote,
   setArchived,
+  setLogDay,
   setNoteType,
   setProperty,
   setTaskDone,
@@ -88,7 +89,12 @@ describe("a recipe note", () => {
     expect(detail.main[0]).toMatchObject({ type: "markdown", field: "data.extra_0" });
     expect(detail.main.at(-1)).toMatchObject({ type: "markdown", title: "Shopping" });
     // The type itself is shared between notes and must not change.
-    expect(recipe.view.detail.main).toHaveLength(2);
+    expect(recipe.view.detail.main.map((b) => "title" in b && b.title)).toEqual([
+      "Method",
+      "My tweaks",
+      "Planned",
+      "Cooked",
+    ]);
   });
 });
 
@@ -200,6 +206,40 @@ describe("writes change one line", () => {
   it("refuses when the line now holds another task", () => {
     expect(setTaskDone(person, SARAH, key, 1, "Send the training plan", true).ok).toBe(false);
     expect(setTaskDone(person, SARAH, key, 7, "Send the training plan", true).ok).toBe(false);
+  });
+});
+
+describe("setLogDay", () => {
+  const DAY = "2026-12-25";
+  const set = (body: string, on: boolean) => setLogDay(recipe, note("", body), "cooked", DAY, on);
+  const MADE = "## Ingredients\n- salt\n\n## Method\n1. Eat.";
+
+  it.each([
+    ["no heading yet", MADE, `${MADE}\n\n## Cooked\n- ${DAY}`],
+    ["the empty item of a new note", `${MADE}\n\n## Cooked\n- `, `${MADE}\n\n## Cooked\n- ${DAY}`],
+    [
+      "after the others, words and all",
+      `${MADE}\n\n## Cooked\n- 2026-11-05: With older kimchi`,
+      `${MADE}\n\n## Cooked\n- 2026-11-05: With older kimchi\n- ${DAY}`,
+    ],
+  ])("adds today: %s", (_what, before, after) => {
+    expect(set(before, true)).toEqual({ ok: true, text: note("", after) });
+    expect(said(note("", after))).toEqual([]);
+  });
+
+  it("takes back only a line that is nothing but the day", () => {
+    const line = `${MADE}\n\n## Cooked\n- 2026-11-05\n- ${DAY}`;
+    expect(set(line, false)).toEqual({ ok: true, text: note("", `${MADE}\n\n## Cooked\n- 2026-11-05`) });
+    expect(set(`${line}: Too salty`, false).ok).toBe(false);
+    // Not words, but the person's all the same.
+    for (const own of [": ![](pho.jpg)", "\n  ![[pho.jpg]]"]) expect(set(line + own, false).ok).toBe(false);
+    expect(set(line.replace(`- ${DAY}`, `- [[${DAY}]]`), false).ok).toBe(false);
+  });
+
+  it("refuses a section written in another way, and a log whose days are not counted", () => {
+    expect(set(`${MADE}\n\n## Cooked\nTwice so far.`, true).ok).toBe(false);
+    expect(setLogDay(person, SARAH, "conversations", DAY, true).ok).toBe(false);
+    expect(said("---\nkibako: person\n---\n## Conversations\n- 2026-12-01\n", person)).toHaveLength(1);
   });
 });
 

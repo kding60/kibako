@@ -4,6 +4,7 @@
 
 import { isMap, LineCounter, parseDocument } from "yaml";
 import * as z from "zod";
+import { parseTaskItem } from "./items.ts";
 import { firstParagraph, labelOf, type Problem, plain, slug, splitNote } from "./text.ts";
 import {
   type BrowseSpec,
@@ -98,6 +99,13 @@ const sectionObject = z.strictObject({
   servings: keySchema.optional(),
   /** tasks: put open items on the card, and lead the collection with the notes that have some. */
   remind: z.boolean().optional(),
+  /** tasks: a button on the page that sets a day for it; these are the words of the task it writes. */
+  plan: z.string().trim().min(1).max(60).optional(),
+  /**
+   * log: how many times is on the card, the collection can be ordered by the last one, and a button on the page
+   * writes today's. For what the person makes or does, not for people.
+   */
+  count: z.boolean().optional(),
   /** list: "quote"; text: "note" (a card for the person's own words). */
   style: z.enum(["quote", "note"]).optional(),
   required: z.boolean().optional(),
@@ -469,6 +477,10 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
     facts.push({ ...display(f), ...(icon ? { icon } : {}) });
   }
 
+  const counted = sections.filter((s) => s.count);
+  for (const s of counted)
+    facts.push({ field: ref(s.key), label: s.heading, renderer: "times", icon: "calendar-check" });
+
   const cards: CardSpec = {
     ...(coverSpec
       ? {
@@ -556,7 +568,9 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
   for (const s of sections) if (!sideSections.has(s.key)) main.push(sectionBlock(s));
   for (const f of fields) if (!placed.has(f.key) && f.type !== "image") addField(f, side);
 
-  const again = sections.find((s) => s.type === "tasks" && s.remind);
+  const again = sections.find((s) => s.type === "tasks" && s.remind && !s.plan);
+  const planned = sections.find((s) => s.plan);
+  const [log] = counted;
   const strip: StripBlock[] = [
     ...(practice
       ? [{ ...practice, ...(again ? { review: { field: ref(again.key), label: again.heading } } : {}) }]
@@ -573,6 +587,17 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
                 f.type === "minutes" ? { field: ref(key), label: f.label, unit: "min" } : figure(f, byKey),
               ];
             }),
+          },
+        ]
+      : []),
+    ...(planned || log
+      ? [
+          {
+            type: "days" as const,
+            ...(planned?.plan
+              ? { plan: { field: ref(planned.key), label: planned.heading, what: planned.plan } }
+              : {}),
+            ...(log ? { log: { field: ref(log.key), label: log.heading } } : {}),
           },
         ]
       : []),
@@ -596,7 +621,7 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
       ? {
           groups: [
             {
-              title: again?.heading ?? "Coming up",
+              title: (again ?? planned)?.heading ?? "Coming up",
               rules: signals.tasks.length > 0 ? signals.tasks : signals.all,
             },
           ],
@@ -617,8 +642,14 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
     ]),
   ];
   const { tabs } = collection;
+  const lately = counted.map((s) => ({
+    field: ref(s.key),
+    label: `${s.heading} longest ago`,
+    by: "last" as const,
+  }));
+  const asked = known || collection.tabs || collection.filter || sorts.length > 0;
   const browse: BrowseSpec | undefined =
-    known || collection.tabs || collection.filter || sorts.length > 0
+    asked || lately.length > 0
       ? {
           ...(known ? { practice: { field: ref(known.key), label: known.label } } : {}),
           filters: [...new Set(named([...(tabs ? [tabs] : []), ...(collection.filter ?? [])]))]
@@ -631,14 +662,23 @@ function buildView(file: TypeFile, fields: FieldDef[], sections: SectionDef[]): 
               ...(f.type === "checkbox" ? { ticked: true as const } : {}),
               ...(f.key === tabs ? { tabs: true as const } : {}),
             })),
-          ...(columns.length > 0 && !collection.sort ? { by_name: true as const } : {}),
-          sorts: sorts.map((f) => ({
-            field: ref(f.key),
-            label: f.label,
-            by: f.type === "text" || f.type === "choice" ? "value" : "number",
-            ...ordered(f),
-            ...(f.high_first ? { high_first: true as const } : {}),
-          })),
+          ...(asked
+            ? (sorts.length === 0 && lately.length > 0) || (columns.length > 0 && !collection.sort)
+              ? { by_name: true as const }
+              : {}
+            : collection.style === "cards"
+              ? { as_given: true as const }
+              : { by_name: true as const }),
+          sorts: [
+            ...sorts.map((f) => ({
+              field: ref(f.key),
+              label: f.label,
+              by: f.type === "text" || f.type === "choice" ? ("value" as const) : ("number" as const),
+              ...ordered(f),
+              ...(f.high_first ? { high_first: true as const } : {}),
+            })),
+            ...lately,
+          ],
         }
       : undefined;
 
@@ -746,6 +786,14 @@ function referenceProblems(
     if (s.servings && !s.scalable) out.push({ path, message: "servings needs scalable: true" });
     if (s.scalable && s.type !== "checklist") out.push({ path, message: "scalable is for checklists" });
     if (s.remind && s.type !== "tasks") out.push({ path, message: "remind is for tasks" });
+    if (s.plan && !(s.type === "tasks" && s.remind))
+      out.push({ path, message: "plan is for tasks with remind: true" });
+    if (s.plan && parseTaskItem(`[ ] ${s.plan}`).item.what !== s.plan)
+      out.push({ path, message: "plan is plain words, without markdown or a date" });
+    if (s.count && s.type !== "log") out.push({ path, message: "count is for logs" });
+    for (const name of ["plan", "count"] as const)
+      if (s[name] && sections.find((other) => other[name]) !== s)
+        out.push({ path, message: `Only one section can have ${name}` });
     if (s.style === "quote" && s.type !== "list") out.push({ path, message: "style: quote is for lists" });
     if (s.style === "note" && s.type !== "text") out.push({ path, message: "style: note is for text" });
   }
