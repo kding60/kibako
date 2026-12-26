@@ -215,7 +215,7 @@ export class Store {
   }
 
   /** The day a file is the daily note of. It may still be in a collection, or hidden. */
-  dateOf(file: TFile): string | null {
+  dateOf(file: Pick<TFile, "path">): string | null {
     const daily = this.dailyNotes();
     if (!daily) return null;
     const of = JSON.stringify(daily);
@@ -306,6 +306,17 @@ export class Store {
     const { alone, categories } = this.listing(true);
     const own = [...alone, ...categories.flatMap((c) => c.collections)].find((c) => c.type.id === type.id);
     return [...(own?.notes ?? [])].sort((a, b) => b.stat.mtime - a.stat.mtime);
+  }
+
+  /** A note that is listed by the folder it is in: not one of a collection, a day of the journal or a hidden one. */
+  isListedByFolder(file: TFile): boolean {
+    return this.isOrdinary(file) && this.listsByFolder(file.path);
+  }
+
+  /** Whether an ordinary note at this path, there or not, is listed by its folder. */
+  listsByFolder(path: string): boolean {
+    const hidden = isLeftOut(path, [...this.hiddenFolders, ...this.templateFolders()]);
+    return !hidden && this.dateOf({ path }) === null;
   }
 
   isOrdinary(file: TFile): boolean {

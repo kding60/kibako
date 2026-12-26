@@ -202,9 +202,11 @@ export function reorderable(root: HTMLElement, drop: (el: HTMLElement, keys: str
     event.preventDefault();
     event.stopPropagation();
   };
-  /** The link's own drag, and while something is moved the scrolling and the menu of a long press. */
+  /** The link's own drag, unless it is for another pane, and while something is moved the scrolling and the menu
+   *  of a long press. */
   const instead = (event: Event) => {
-    if (event.type === "dragstart" || drag) event.preventDefault();
+    const own = event.type === "dragstart" && !(event.target as Element).closest?.("[data-drag]");
+    if (own || drag) event.preventDefault();
     if (drag) event.stopPropagation();
   };
 

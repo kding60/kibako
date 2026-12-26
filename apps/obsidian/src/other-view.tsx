@@ -2,7 +2,7 @@ import { buttonClass, EmptyState, PageHeader, RelativeTime } from "@core/views";
 import { cn } from "cn";
 import type { TFile, ViewStateResult, WorkspaceLeaf } from "obsidian";
 import { type ReactNode, useEffect, useRef } from "react";
-import { isCategory, placeOfNote } from "./categories.ts";
+import { folderOfCategory, isCategory, placeOfNote } from "./categories.ts";
 import { ROW, Section } from "./home.tsx";
 import { Icon } from "./icon.tsx";
 import { byFolder, topFolder } from "./other-notes.ts";
@@ -109,6 +109,7 @@ export class OtherView extends ReactView {
       place && "type" in place && host.store.notesBeside(place.type).length > 0 ? place.type : null;
     const name = this.category || (place && "category" in place ? place.category : null);
     const category = name ? (categories.find((c) => isCategory(c.name, name)) ?? { name, notes: [] }) : null;
+    const home = category && folderOfCategory(category.name, host.store.typesByName());
     const files = category?.notes ?? inFolder;
     const grouped = byFolder(files);
     const first = grouped[0]?.path ?? "";
@@ -168,7 +169,7 @@ export class OtherView extends ReactView {
             illustration="caught-up"
           >
             {category
-              ? `Keep a note without a type in the folder that holds the ${category.name} collections, and it is listed here. In a collection’s own folder, it is listed on that collection’s page.`
+              ? `Keep a note without a type in the folder ${home ? `“${home}”` : `that holds the ${category.name} collections`}, and it is listed here. In a collection’s own folder, it is listed on that collection’s page.`
               : "Notes you write without a type show up here, by folder."}
           </EmptyState>
         ) : (
@@ -179,6 +180,7 @@ export class OtherView extends ReactView {
                 host={host}
                 title={headingOf(folder.path) ?? folder.path}
                 bare={headingOf(folder.path) === null}
+                folder={folder.path}
                 list={list}
                 showAll={() => {
                   this.opened.add(folder.path);
@@ -207,12 +209,15 @@ export function NoteList({
   host,
   title,
   bare,
+  folder,
   list: { rows, count, archived },
   showAll,
 }: {
   host: Host;
   title: string;
   bare?: boolean;
+  /** Where a note dropped on this list goes, when it is the list of one folder. */
+  folder?: string;
   list: Listed;
   showAll: () => void;
 }) {
@@ -225,7 +230,7 @@ export function NoteList({
     shownBefore.current = null;
   }, [rows.length]);
   return (
-    <div ref={box}>
+    <div ref={box} data-folder={folder}>
       <Section title={title} bare={bare}>
         <NoteRows host={host} rows={rows} />
       </Section>

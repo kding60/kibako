@@ -300,6 +300,31 @@
     transition: transform 150ms ease-out;
   }
 }
+/* A note on its way to another folder: its name at the pointer, and an outline around where it would go. The
+   browser takes a picture of the name, so it has to be drawn, but out of sight. */
+.kibako-dragged {
+  position: fixed;
+  top: -100px;
+  left: 0;
+  max-width: 20rem;
+  overflow: hidden;
+  padding: 0.375rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--foreground);
+  font-weight: 600;
+  font-size: 0.875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kibako [data-drop] {
+  border-radius: 6px;
+  outline: 2px solid var(--ring);
+}
+.kibako [data-folder][data-drop] {
+  outline-offset: 12px;
+}
 /* Obsidian gives links their own weight. */
 .kibako a {
   font-weight: inherit;

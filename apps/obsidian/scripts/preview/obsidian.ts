@@ -20,6 +20,7 @@ export function setIcon(el: HTMLElement, name: string): void {
   el.innerHTML = icon ? renderToStaticMarkup(createElement(icon, { strokeWidth: 1.75 })) : "";
 }
 export const Keymap = { isModEvent: () => false };
+export const Platform = { isMobile: false };
 
 /** `> [!note]- Title`: folded, as Obsidian first shows it. Its icon and colours are left out. */
 function callout(quote: HTMLQuoteElement): void {

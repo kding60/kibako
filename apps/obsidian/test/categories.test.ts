@@ -1,5 +1,12 @@
 import { expect, it } from "vitest";
-import { byCategory, placeOf, placeOfNote } from "../src/categories.ts";
+import {
+  byCategory,
+  folderOfCategory,
+  folderOfType,
+  isKeptIn,
+  placeOf,
+  placeOfNote,
+} from "../src/categories.ts";
 
 it("gathers collections under their category, whatever its capitals, and leaves the others alone", () => {
   const of = (id: string, category: string | null) => ({ type: { id, folder: id, category } });
@@ -39,7 +46,10 @@ it("a folder leads to the type in it, or to the category of the types below it",
   expect(placeOf("study", types)).toEqual({ category: "Study" });
   expect(placeOf("home", types)).toBeNull();
   expect(placeOf("stud", types)).toBeNull();
-  expect(placeOf("study", [...types, of("study/books", "Reading")])).toBeNull();
+  // Two categories in one folder: it leads to neither, unless it has the name of one.
+  const mixed = [of("school/problems", "Study"), of("school/books", "Reading")];
+  expect(placeOf("school", mixed)).toBeNull();
+  expect(placeOf("study", [...types, of("study/books", "Reading")])).toEqual({ category: "Study" });
 });
 
 it("a note without a type is with the collection or the category whose folder it is in, however deep, or with none", () => {
@@ -70,13 +80,16 @@ it("a note without a type is with the collection or the category whose folder it
   expect(inside?.notes).toEqual([cs]);
   expect(inside?.collections.map((c) => c.notes)).toEqual([[], [chapter], [], []]);
   // Two categories in one folder: a note right in it belongs to neither.
-  const types = [...collections.map((c) => c.type), { folder: "study/books", category: "Reading" }];
-  expect(placeOfNote("study/Tips.md", types)).toBeNull();
-  expect(placeOfNote("study/books/Tips.md", types)).toEqual({ type: types.at(-1) });
+  const types = [
+    { folder: "school/problems", category: "Study" },
+    { folder: "school/books", category: "Reading" },
+  ];
+  expect(placeOfNote("school/Tips.md", types)).toBeNull();
+  expect(placeOfNote("school/books/Tips.md", types)).toEqual({ type: types.at(-1) });
   // A type kept in another's folder has the notes in its own.
-  const nested = [{ folder: "study", category: null }, ...types];
-  expect(placeOfNote("study/Tips.md", nested)).toEqual({ type: nested[0] });
-  expect(placeOfNote("study/books/Tips.md", nested)).toEqual({ type: types.at(-1) });
+  const nested = [{ folder: "school", category: null }, ...types];
+  expect(placeOfNote("school/Tips.md", nested)).toEqual({ type: nested[0] });
+  expect(placeOfNote("school/books/Tips.md", nested)).toEqual({ type: types.at(-1) });
 });
 
 it("a type deep in a folder does not claim everything in it", () => {
@@ -87,4 +100,59 @@ it("a type deep in a folder does not claim everything in it", () => {
   expect(placeOfNote("areas/cs/Tips.md", types)).toEqual({ category: "Study" });
   expect(placeOfNote("areas/garden/Plan.md", types)).toBeNull();
   expect(placeOfNote("Loose.md", types)).toBeNull();
+});
+
+it("a note goes with a type in the type's folder, unless another type is listed first there", () => {
+  const article = { folder: "Reading/", category: null };
+  const book = { folder: "reading", category: null };
+  expect(folderOfType(article, [article])).toBe("Reading");
+  expect(folderOfType(book, [article, book])).toBeNull();
+});
+
+it("a note goes with a category in the folder that holds its types, or else in one with its name", () => {
+  const of = (folder: string, category: string | null) => ({ folder, category });
+  const study = [of("Areas/Study/problems", "Study"), of("Areas/Study/topics", "study")];
+  expect(folderOfCategory("study", study)).toBe("Areas/Study");
+  // Life's are at the top of the vault, and A's share a folder with B's.
+  const types = [...study, of("ideas", "Life"), of("people", "Life"), of("mixed/a", "A"), of("mixed/b", "B")];
+  expect(folderOfCategory("Life", types)).toBe("life");
+  expect(folderOfCategory("Life", [...types, of("home/plants", "Life")])).toBe("life");
+  expect(folderOfCategory("A", types)).toBe("a");
+  expect(folderOfCategory("Study", [...types, of("Areas/Study/films", "Fun")])).toBe("study");
+  // A type is kept in the folder with its name, and a folder can't have this one.
+  expect(folderOfCategory("Life", [...types, of("Life", "Fun")])).toBeNull();
+  expect(folderOfCategory("Food/Drink", [of("recipes", "Food/Drink")])).toBeNull();
+});
+
+it("a folder at the top of the vault goes with the category it is named after", () => {
+  const types = [
+    { folder: "ideas", category: "Life" },
+    { folder: "work/life/plants", category: null },
+  ];
+  expect(placeOf("life", types)).toEqual({ category: "Life" });
+  expect(placeOfNote("Life/notes/Plan.md", types)).toEqual({ category: "Life" });
+  expect(placeOfNote("archive/life/Plan.md", types)).toBeNull();
+  expect(placeOfNote("work/life/Plan.md", types)).toBeNull();
+  // Its name says less than the types that are in it.
+  expect(placeOf("life", [...types, { folder: "life/films", category: "Fun" }])).toEqual({ category: "Fun" });
+});
+
+it("a note is moved only where that changes its list", () => {
+  const types = [
+    { folder: "study/problems", category: "Study" },
+    { folder: "ideas", category: null },
+  ];
+  expect(isKeptIn("Ideas/old/Plan.md", "ideas", types)).toBe(true);
+  expect(isKeptIn("study/interviews/Plan.md", "study", types)).toBe(true);
+  expect(isKeptIn("archive/old/Plan.md", "archive", types)).toBe(true);
+  // Two folders hold types of Life: a note in either is with Life already.
+  const life = [
+    { folder: "life/recipes", category: "Life" },
+    { folder: "home/plants", category: "Life" },
+  ];
+  expect(isKeptIn("home/Plan.md", "life", life)).toBe(true);
+  // From the collection to its category, and from anywhere else.
+  expect(isKeptIn("study/problems/Plan.md", "study", types)).toBe(false);
+  expect(isKeptIn("archive/ideas/Plan.md", "ideas", types)).toBe(false);
+  expect(isKeptIn("ideas.md", "ideas", types)).toBe(false);
 });

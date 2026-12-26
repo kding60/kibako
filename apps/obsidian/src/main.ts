@@ -14,6 +14,7 @@ import {
   PluginSettingTab,
   Setting,
   TFile,
+  type TFolder,
   type ViewState,
   WorkspaceLeaf,
 } from "obsidian";
@@ -210,6 +211,7 @@ export default class KibakoPlugin extends Plugin {
       openNotesOf: (category, pane) => void this.openOther(pane, "", category),
       turnInto: (file) => this.turnInto(file),
       archive: (file, archived) => void this.archive(file, archived),
+      move: (file, folder) => void this.move(file, folder),
       openSettings: () => {
         // Not in Obsidian's published types, but what its own "Settings" button does.
         const { setting } = this.app as unknown as {
@@ -671,6 +673,41 @@ export default class KibakoPlugin extends Plugin {
           : `Archived “${file.basename}”. To see it, use the button at the end of the notes in ${list}.`,
       );
     else new Notice(`“${file.basename}” is back in ${list}.`);
+  }
+
+  /** As Obsidian's own "Move file to…": links to the note follow it. */
+  private move(file: TFile, wanted: string): Promise<void> {
+    return this.make(`move ${file.path}`, async () => {
+      // A type file can write "Ideas" for the folder "ideas".
+      const same = (f: TFolder) => f.path.toLowerCase() === wanted.toLowerCase();
+      const folder =
+        this.app.vault.getFolderByPath(wanted)?.path ??
+        this.app.vault.getAllFolders().find(same)?.path ??
+        wanted;
+      const from = file.path.slice(0, Math.max(file.path.lastIndexOf("/"), 0));
+      const to = normalizePath(`${folder}/${file.name}`);
+      const where = folder || "the top of the vault";
+      if (to === file.path) return;
+      if (this.app.vault.getAbstractFileByPath(to)) {
+        new Notice(`There is already a “${file.basename}” in ${where}. Rename one of them first.`);
+        return;
+      }
+      const made = folder !== "" && !this.app.vault.getFolderByPath(folder);
+      if (made) await this.ensureFolder(folder);
+      await this.app.fileManager.renameFile(file, to);
+      const place = placeOfNote(file.path, this.store.typesByName());
+      const list = place && ("type" in place ? place.type.name : place.category);
+      const said = createFragment((el) => {
+        const inNew = made ? `, in a new folder “${folder}”` : "";
+        el.appendText(`Moved “${file.basename}” to ${list ? `the notes in ${list}` : where}${inNew}. `);
+        el.createEl("button", { text: "Undo" }).addEventListener("click", async () => {
+          await this.move(file, from);
+          const left = made ? this.app.vault.getFolderByPath(folder) : null;
+          if (left?.children.length === 0) await this.app.fileManager.trashFile(left);
+        });
+      });
+      new Notice(said, 10_000);
+    });
   }
 
   /** Always asks, even with one type: this changes a note that is already there. */
