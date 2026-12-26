@@ -1,5 +1,5 @@
 // pnpm preview <type or note> …: the plugin's pages in a browser without a window, for looking at a change.
-//   pnpm preview recipe "cooking/Beef Pho.md" sidebar journal journal:Learned
+//   pnpm preview recipe "cooking/Beef Pho.md" sidebar journal journal:Learned journal:calendar
 //   pnpm preview inbox:4 inbox:2+nofolder sidebar:0+pinned   (so many suggestions wait; no inbox folder; notes pinned)
 //   pnpm preview home:2 category:Study other
 //   pnpm preview ask ask:left ask:busy ask:chat ask:failed ask:/ "ask:/model " ask:@

@@ -14,7 +14,7 @@ import {
   type VaultType,
   wordsAround,
 } from "@core/vault";
-import { datedLines, type Look, readLook } from "@core/vault/view";
+import { type Look, readLook } from "@core/vault/view";
 import type { ViewRecord } from "@core/views";
 import type { App, TFile, WorkspaceLeaf } from "obsidian";
 import { type ReactNode, useEffect, useState } from "react";
@@ -47,7 +47,7 @@ export interface Vault {
 
 declare global {
   interface Window {
-    /** `what`: a type ("recipe") and how to see it ("recipe:list+compact"), a note's path, "journal" or "journal:" and a heading, "home", "category:" and its name, "other", "sidebar" or "inbox" (":2": that many suggestions wait; "inbox:2+nofolder", "sidebar:0+pinned", "sidebar:0+home" while Home is open). */
+    /** `what`: a type ("recipe") and how to see it ("recipe:list+compact"), a note's path, "journal", "journal:" and a heading or "journal:calendar", "home", "category:" and its name, "other", "sidebar" or "inbox" (":2": that many suggestions wait; "inbox:2+nofolder", "sidebar:0+pinned", "sidebar:0+home" while Home is open). */
     draw: (vault: Vault, what: string) => Promise<void>;
     written: () => string;
   }
@@ -92,12 +92,7 @@ function Linking({
 }
 
 /** The made-up daily notes, as the Journal draws them. */
-async function drawJournal(
-  host: Host,
-  vault: Vault,
-  notes: LoadedNote[],
-  chosen: string | null,
-): Promise<ReactNode> {
+async function drawJournal(host: Host, vault: Vault, chosen: string | null): Promise<ReactNode> {
   const days = vault.texts
     .flatMap(([path, text]) => {
       const date = dayName(path, "journal");
@@ -121,14 +116,6 @@ async function drawJournal(
         month: "2026-12",
         firstWeekday: 1,
         written: new Map(days.map((d) => [d.date, d.file as unknown as TFile])),
-        lines: datedLines(
-          notes.map(({ type, record }) => ({
-            rules: type?.view.collection.highlights?.rules,
-            records: [record],
-          })),
-          "2026-12",
-          { now: new Date() },
-        ),
       }}
       showMonth={() => {}}
     />
@@ -573,7 +560,14 @@ window.draw = async (vault, what) => {
       store: { ...host.store, ...storeOver(vault, types, notes, waiting) },
     } as unknown as Host;
   };
-  const journal = page === "journal" ? await drawJournal(host, vault, notes, chosen) : null;
+  const journal =
+    page === "journal"
+      ? await drawJournal(
+          { ...host, calendarShown: chosen === "calendar" },
+          vault,
+          chosen === "calendar" ? null : chosen,
+        )
+      : null;
   const root = createRoot(document.getElementById("pane") as HTMLElement);
   if (page === "sidebar")
     return root.render(<SidebarPreview host={overAll()} words={chosen?.split("+") ?? []} />);

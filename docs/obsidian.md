@@ -86,12 +86,7 @@ The sidebars, the row of tabs and the status bar share one colour, and tables an
 
 When Obsidian's own **Daily notes** (Settings → Core plugins) has made some, the sidebar has **Journal**: your days, newest first and by month, with what you wrote under each heading. Headings you left empty are not shown, and a long day ends with **Read the rest**. The **Heading** menu shows one heading by itself on all days, such as everything you learned; it has the `#` and `##` headings that are on more than one day, ten at most.
 
-At the top is a month. The days you wrote are filled in, and pressing one opens its note. A dot is on the days when something is due or a birthday comes round, as far ahead as you turn. They are listed beside the month. Press a day without a note to see only what is due then, and **Write this day’s note** to make it from your template, with that day's date and not today's. Weeks begin on the day Obsidian's language has them begin, and the arrow keys go from day to day.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/journal-dark.webp">
-  <img src="images/journal.webp" alt="The Journal: December with the written days filled in and dots on days with something due, a list of what that is beside it, and the newest days below.">
-</picture>
+**Calendar**, beside that menu, shows a month next to the days, which stays in view while you read, and hides it again. Kibako remembers which. The days you wrote are filled in, and pressing one opens its note. Press any other and **Write this day’s note** makes it from your template, with that day's date and not today's. In a narrow pane and on a phone it is above the days. Weeks begin on the day Obsidian's language has them begin, and the arrow keys go from day to day.
 
 It is for reading back. You write in the note as always: **Edit**, there when you point at a day (on a phone, the pencil beside it), opens it in the editor, at the heading when you are reading only one, and **Write today's note** opens today's or makes it from your template. The sidebar stays as it is, and Back returns to the Journal. Saved changes show up there right away. Checkboxes are ticked in the note, not here.
 
