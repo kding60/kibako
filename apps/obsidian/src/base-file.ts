@@ -25,7 +25,10 @@ export function baseFileText(type: VaultType, cardsView: string): string {
     .slice(0, 6)
     .sort((a, b) => rank(a) - rank(b));
   const columns = [...(image ? [image] : []), ...facts];
-  const formulas = columns.flatMap((f) => {
+  // Obsidian's Search looks only in what a view lists. The cards don't draw this list, so it can be everything
+  // that has words: not a picture's file, nor the "true" of a box.
+  const searched = type.fields.filter((f) => f.type !== "image" && f.type !== "checkbox");
+  const formulas = [...new Set([...columns, ...searched])].flatMap((f) => {
     const text = formula(f);
     return text ? [`  ${f.key}: ${JSON.stringify(text)}`] : [];
   });
@@ -44,6 +47,10 @@ export function baseFileText(type: VaultType, cardsView: string): string {
     `  - type: ${cardsView}`,
     // Obsidian's own is called Table already.
     `    name: ${type.view.collection.table ? "Overview" : "Cards"}`,
+    "    order:",
+    "      - file.name",
+    "      - note.aliases",
+    ...searched.map((f) => `      - ${id(f)}`),
     "  - type: table",
     "    name: Table",
     "    order:",

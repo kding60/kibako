@@ -13,7 +13,10 @@ it("writes a base that lists the type's notes as cards and as a table", () => {
   const made = base("  origin: text");
   expect(made).toMatchObject({
     filters: { and: ['kibako == "tea"'] },
-    views: [{ type: "kibako-cards" }, { type: "table", order: ["file.name", "note.origin"] }],
+    views: [
+      { type: "kibako-cards", order: ["file.name", "note.aliases", "note.origin"] },
+      { type: "table", order: ["file.name", "note.origin"] },
+    ],
   });
   expect(made.formulas).toBeUndefined();
 });
@@ -37,4 +40,19 @@ it("puts the picture first, and links and lists last", () => {
 it("spells out a yearly day, which may have no year", () => {
   const made = base("  picked: { type: date, yearly: true }\n  bought: date");
   expect(made.views[1].order).toEqual(["file.name", "formula.picked", "note.bought"]);
+});
+
+it("lets the search above the cards look in every property that has words", () => {
+  const fields = ["a", "b", "c", "d", "e", "f"].map((key) => `  ${key}: text\n`).join("");
+  const made = base(
+    `${fields}  tin: image\n  liked: checkbox\n  tags: list\n  picked: { type: date, yearly: true }`,
+  );
+  expect(made.views[0].order).toEqual([
+    "file.name",
+    "note.aliases",
+    ...["a", "b", "c", "d", "e", "f", "tags"].map((key) => `note.${key}`),
+    "formula.picked",
+  ]);
+  // Every formula that is named is there.
+  expect(Object.keys(made.formulas)).toEqual(["tin", "picked"]);
 });
