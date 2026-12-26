@@ -7,6 +7,7 @@ location: "London, UK"
 met: Worked together at Fernwood
 interests: [cycling, home espresso, type systems]
 email: [dev.kapoor@lumenhealth.example]
+favorite: true
 ---
 ## Conversations
 

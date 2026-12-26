@@ -5,6 +5,7 @@ location: "Manchester, UK"
 birthday: --09-30
 interests: [gardening, crime novels]
 dietary: [gluten-free]
+favorite: true
 ---
 ## Things I said I'd do
 

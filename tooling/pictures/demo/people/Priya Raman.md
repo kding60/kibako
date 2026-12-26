@@ -5,6 +5,7 @@ location: "Bristol, UK"
 met: University climbing club
 birthday: 1990-12-29
 interests: [trail running, ceramics, sci-fi]
+favorite: true
 ---
 ## Things I said I'd do
 

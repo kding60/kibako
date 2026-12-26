@@ -31,7 +31,7 @@ What you said you'd do, what you talked about, a birthday coming up, the book th
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/person-dark.webp">
-  <img src="docs/images/person.webp" alt="A page for a friend, Hannah Moore: her birthday next week, things you said you would do, past conversations, her interests and gift ideas.">
+  <img src="docs/images/person.webp" alt="A page for a friend, Hannah Moore, marked with a star: her birthday next week, things you said you would do, past conversations, her interests and gift ideas.">
 </picture>
 
 ## A shelf for what you read, watch and play

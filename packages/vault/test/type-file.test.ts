@@ -25,9 +25,10 @@ describe("starter types", () => {
     expect(JSON.stringify(view.detail)).not.toContain("data.cuisine");
   });
 
-  it("person puts open promises first, then everyone A to Z", () => {
+  it("person puts open promises first, then the favorites, then everyone A to Z", () => {
     const { view } = typeOf("person");
     expect(view.collection.sections?.groups[0]?.title).toBe("Things I said I'd do");
+    expect(view.collection.sections?.first).toEqual({ field: "data.favorite", title: "Favorites" });
     expect(view.collection.sections?.rest).toEqual({ title: "Everyone", letters: true });
   });
 
