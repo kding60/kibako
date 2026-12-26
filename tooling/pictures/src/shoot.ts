@@ -61,7 +61,7 @@ function pictures(page: Page): Record<string, Picture> {
     page.locator('[data-type="kibako-sidebar"]').getByText(name, { exact: true }).click();
 
   return {
-    hero: { title: "Recipes", size: [1226, 1078], sidebar: true, go: () => collection("Recipes") },
+    hero: { title: "Recipes", size: [1360, 880], sidebar: true, go: () => collection("Recipes") },
     markdown: {
       title: "Weeknight Pad Thai",
       size: [1200, 1006],
@@ -103,7 +103,7 @@ function pictures(page: Page): Record<string, Picture> {
           .click();
       },
     },
-    shelf: { title: "Shelf", size: [1226, 1078], sidebar: true, go: () => collection("Shelf") },
+    shelf: { title: "Shelf", size: [1360, 880], sidebar: true, go: () => collection("Shelf") },
     person: {
       title: "Hannah Moore",
       size: [1080, 1044],
@@ -112,7 +112,7 @@ function pictures(page: Page): Record<string, Picture> {
     },
     study: {
       title: "Problems",
-      size: [1226, 1078],
+      size: [1360, 880],
       sidebar: true,
       end: [() => main.locator("li[data-record-id]").last(), 40],
       go: () => collection("Problems"),
@@ -137,7 +137,7 @@ function pictures(page: Page): Record<string, Picture> {
     },
     table: {
       title: "",
-      size: [1226, 820],
+      size: [1360, 820],
       sidebar: true,
       go: async () => {
         await collection("Recipes");
