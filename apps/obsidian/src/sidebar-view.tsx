@@ -1,4 +1,5 @@
 import { cn } from "cn";
+import { Platform } from "obsidian";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
@@ -269,7 +270,8 @@ function sectionsOf(host: Host): SectionOf[] {
       below: (
         <>
           {loose.slice(0, LOOSE).map((file) => (
-            <li key={file.path}>
+            // Taken to a folder with the mouse, not to another place in this list.
+            <li key={file.path} data-drag={Platform.isMobile ? undefined : ""}>
               <Item href={fileHref(file)} icon="file-text" current={current === `note:${file.path}`}>
                 <span className="min-w-0 flex-1 truncate">{file.basename}</span>
               </Item>

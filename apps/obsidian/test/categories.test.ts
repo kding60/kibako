@@ -1,5 +1,12 @@
 import { expect, it } from "vitest";
-import { byCategory, placeOf, placeOfNote } from "../src/categories.ts";
+import {
+  byCategory,
+  folderOfCategory,
+  folderOfType,
+  isKeptIn,
+  placeOf,
+  placeOfNote,
+} from "../src/categories.ts";
 
 it("gathers collections under their category, whatever its capitals, and leaves the others alone", () => {
   const of = (id: string, category: string | null) => ({ type: { id, folder: id, category } });
@@ -87,4 +94,43 @@ it("a type deep in a folder does not claim everything in it", () => {
   expect(placeOfNote("areas/cs/Tips.md", types)).toEqual({ category: "Study" });
   expect(placeOfNote("areas/garden/Plan.md", types)).toBeNull();
   expect(placeOfNote("Loose.md", types)).toBeNull();
+});
+
+it("a note goes with a type in the type's folder, unless another type is listed first there", () => {
+  const article = { folder: "Reading/", category: null };
+  const book = { folder: "reading", category: null };
+  expect(folderOfType(article, [article])).toBe("Reading");
+  expect(folderOfType(book, [article, book])).toBeNull();
+});
+
+it("a note goes with a category in the folder that holds its types, when there is one", () => {
+  const of = (folder: string, category: string | null) => ({ folder, category });
+  const study = [of("Areas/Study/problems", "Study"), of("Areas/Study/topics", "study")];
+  expect(folderOfCategory("study", study)).toBe("Areas/Study");
+  // Life's are at the top of the vault, and the folder of Mixed holds a type of another category.
+  const types = [...study, of("ideas", "Life"), of("mixed/a", "Mixed"), of("mixed/b", "Other")];
+  expect(folderOfCategory("Life", types)).toBeNull();
+  expect(folderOfCategory("Mixed", types)).toBeNull();
+  expect(folderOfCategory("Study", [...types, of("Areas/Study/films", "Fun")])).toBeNull();
+  expect(folderOfCategory("Life", [...types, of("life/recipes", "Life")])).toBe("life");
+});
+
+it("a note is moved only where that changes its list", () => {
+  const types = [
+    { folder: "study/problems", category: "Study" },
+    { folder: "ideas", category: null },
+  ];
+  expect(isKeptIn("Ideas/old/Plan.md", "ideas", types)).toBe(true);
+  expect(isKeptIn("study/interviews/Plan.md", "study", types)).toBe(true);
+  expect(isKeptIn("archive/old/Plan.md", "archive", types)).toBe(true);
+  // Two folders hold types of Life: a note in either is with Life already.
+  const life = [
+    { folder: "life/recipes", category: "Life" },
+    { folder: "home/plants", category: "Life" },
+  ];
+  expect(isKeptIn("home/Plan.md", "life", life)).toBe(true);
+  // From the collection to its category, and from anywhere else.
+  expect(isKeptIn("study/problems/Plan.md", "study", types)).toBe(false);
+  expect(isKeptIn("archive/ideas/Plan.md", "ideas", types)).toBe(false);
+  expect(isKeptIn("ideas.md", "ideas", types)).toBe(false);
 });

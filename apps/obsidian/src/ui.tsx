@@ -18,13 +18,15 @@ import {
   type ViewRecord,
 } from "@core/views";
 import { cn } from "cn";
-import { type App, Keymap, Notice, type PaneType, TFile, type WorkspaceLeaf } from "obsidian";
+import { type App, Keymap, Notice, type PaneType, Platform, TFile, type WorkspaceLeaf } from "obsidian";
 import { Component, type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Arrangement } from "./arrangement.ts";
+import { folderOfCategory, folderOfType, isKeptIn } from "./categories.ts";
 import { NoteContext } from "./context.ts";
 import { Icon } from "./icon.tsx";
 import { Markdown } from "./markdown.tsx";
+import { noteDrag, type Target } from "./note-drag.ts";
 import type { LoadedNote, Store, WaitingSuggestion } from "./store.ts";
 import { Suggestions } from "./suggestions.tsx";
 
@@ -57,6 +59,8 @@ export interface Host {
   turnInto: (file: TFile) => void;
   /** Puts a note of a type away, or takes it out again. */
   archive: (file: TFile, archived: boolean) => void;
+  /** Moves an ordinary note to this folder; "" is the top of the vault. */
+  move: (file: TFile, folder: string) => void;
   /** Obsidian's own search for a note by its name. */
   findNote: () => void;
   /** Ask which type, then start a note of it. */
@@ -109,6 +113,40 @@ const viewHost: ViewHost = {
   },
 };
 
+const fileAt = (host: Host, href: string): TFile | null => {
+  if (!href.startsWith(FILE)) return null;
+  const file = host.app.vault.getAbstractFileByPath(decodeURIComponent(href.slice(FILE.length)));
+  return file instanceof TFile ? file : null;
+};
+
+/** The folder behind a link to a collection, a category, its notes or a folder. */
+function folderBehind({ store }: Host, href: string): string | null {
+  const types = store.typesByName();
+  const after = (start: string) => decodeURIComponent(href.slice(start.length));
+  if (href.startsWith(COLLECTION)) {
+    const type = store.types.get(after(COLLECTION));
+    return type ? folderOfType(type, types) : null;
+  }
+  if (href.startsWith(CATEGORY)) return folderOfCategory(after(CATEGORY), types);
+  if (href.startsWith(NOTES)) return folderOfCategory(after(NOTES), types);
+  return href.startsWith(OTHER_HREF) ? after(OTHER_HREF) || null : null;
+}
+
+/** Every link to a place of notes takes a note, wherever it stands, and so does a list with `data-folder`. */
+function dropTarget(host: Host, at: Element, file: TFile): Target | null {
+  // A small button beside a link, such as the plus, counts as the link.
+  const link = at.closest("a") ?? at.closest("button")?.parentElement?.querySelector("a");
+  const behind = folderBehind(host, link?.getAttribute("href") ?? "");
+  const list = at.closest<HTMLElement>("[data-folder]");
+  const el = behind === null ? list : link;
+  const folder = behind ?? list?.dataset.folder;
+  if (!el || folder === undefined) return null;
+  const path = folder ? `${folder}/${file.name}` : file.name;
+  const there = behind === null ? path === file.path : isKeptIn(file.path, behind, host.store.typesByName());
+  // Nor where it would be out of sight, or a day of the journal.
+  return there || !host.store.listsByFolder(path) ? null : { el, folder };
+}
+
 /** The scoped root: palette, fonts, and links that open inside Obsidian. */
 export function Root({ host, path, children }: { host: Host; path: string; children: ReactNode }) {
   const onClick = (event: MouseEvent) => {
@@ -119,8 +157,8 @@ export function Root({ host, path, children }: { host: Host; path: string; child
     const pane = Keymap.isModEvent(event.nativeEvent);
     if (href.startsWith(NOTE)) host.openPage(decodeURIComponent(href.slice(NOTE.length)), pane);
     else if (href.startsWith(FILE)) {
-      const file = host.app.vault.getAbstractFileByPath(decodeURIComponent(href.slice(FILE.length)));
-      if (file instanceof TFile) void host.app.workspace.getLeaf(pane).openFile(file);
+      const file = fileAt(host, href);
+      if (file) void host.app.workspace.getLeaf(pane).openFile(file);
     } else if (href.startsWith(COLLECTION)) {
       const type = host.store.types.get(href.slice(COLLECTION.length));
       if (type) host.openCollection(type, pane);
@@ -139,6 +177,15 @@ export function Root({ host, path, children }: { host: Host; path: string; child
     } else return;
     event.preventDefault();
   };
+  const drag = noteDrag({
+    noteOf: (el) => {
+      const file = Platform.isMobile ? null : fileAt(host, el.closest("a")?.getAttribute("href") ?? "");
+      return file && host.store.isListedByFolder(file) ? file : null;
+    },
+    linkTo: (file) => host.app.fileManager.generateMarkdownLink(file, ""),
+    targetOf: (el, file) => dropTarget(host, el, file),
+    drop: host.move,
+  });
   return (
     <NoteContext.Provider value={{ app: host.app, path }}>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: delegated clicks of the real links inside */}
@@ -147,6 +194,7 @@ export function Root({ host, path, children }: { host: Host; path: string; child
         className={host.matchTheme ? "kibako kibako-match" : "kibako"}
         onClick={onClick}
         onAuxClick={onClick}
+        {...drag}
       >
         <ViewHostContext.Provider value={viewHost}>
           <Boundary>{children}</Boundary>

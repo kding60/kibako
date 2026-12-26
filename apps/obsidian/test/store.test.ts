@@ -271,6 +271,24 @@ describe("the journal", () => {
     expect(store.notesBeside(person).map((f) => f.path)).toEqual(["people/Gifts.md"]);
   });
 
+  it("only a note that is listed by its folder can be moved to another", async () => {
+    for (const path of ["archive/Plan.md", "old/Plan.md"]) texts.set(path, "Words.");
+    store = new Store(Object.assign(vaultOf(texts).app, { internalPlugins }));
+    store.hiddenFolders = ["old"];
+    await store.loadTypes();
+    const can = Object.fromEntries(
+      made.vault.getMarkdownFiles().map((f) => [f.path, store.isListedByFolder(f)]),
+    );
+    expect(can).toMatchObject({ [PRIYA]: false, "daily/2026-12-22.md": false, "daily/plan.md": true });
+    const at = (path: string) => Object.assign(new TFile(), { path, extension: "md" });
+    expect(store.isListedByFolder(at("archive/Plan.md"))).toBe(true);
+    expect(store.isListedByFolder(at("old/Plan.md"))).toBe(false);
+    // Nor to where it would be a day, or out of sight.
+    expect(
+      ["daily/2026-12-24.md", "_draft.md", "archive/_draft.md"].map((p) => store.listsByFolder(p)),
+    ).toEqual([false, false, true]);
+  });
+
   it("follows the settings: another format, or turned off", () => {
     expect(dates()).toHaveLength(2);
     daily.instance.options = { folder: "daily", format: "YYYY-DD-MM" };

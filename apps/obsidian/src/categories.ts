@@ -25,7 +25,8 @@ export interface Category<T, N> {
 export const isCategory = (name: string, other: string | null): boolean =>
   other !== null && name.toLowerCase() === other.toLowerCase();
 
-const sameFolder = (path: string) => path.replace(/^\/+|\/+$/g, "").toLowerCase();
+const trimmed = (path: string) => path.replace(/^\/+|\/+$/g, "");
+const sameFolder = (path: string) => trimmed(path).toLowerCase();
 
 /** What Kibako shows for a folder: the type kept in it, or the one category that all the types below it are in. */
 export function placeOf<T extends Placed>(
@@ -57,6 +58,36 @@ export function placeOfNote<T extends Placed>(
     if (place && ("type" in place || holders.has(sameFolder(folder)))) return place;
   }
   return null;
+}
+
+type Place<T> = ReturnType<typeof placeOfNote<T & Placed>>;
+
+const isSame = <T extends Placed>(a: Place<T>, b: Place<T>): boolean => {
+  if (!a || !b) return a === b;
+  if ("type" in a) return "type" in b && a.type === b.type;
+  return "category" in b && isCategory(a.category, b.category);
+};
+
+/** The folder to keep a note in so that it is listed with this type; null when another type has the same one. */
+export function folderOfType<T extends Placed>(type: T, types: readonly T[]): string | null {
+  const folder = trimmed(type.folder);
+  return isSame<T>(placeOfNote(`${folder}/`, types), { type }) ? folder : null;
+}
+
+/** The same for a category: the folder that holds its types'. Null for one whose types are at the top of the vault. */
+export function folderOfCategory<T extends Placed>(category: string, types: readonly T[]): string | null {
+  for (const type of types.filter((t) => isCategory(category, t.category))) {
+    const folder = trimmed(type.folder).replace(/\/?[^/]*$/, "");
+    if (folder && isSame<T>(placeOfNote(`${folder}/`, types), { category })) return folder;
+  }
+  return null;
+}
+
+/** Whether a note is already listed where one in this folder would be: in no list but the folder's own, it is in it. */
+export function isKeptIn<T extends Placed>(path: string, folder: string, types: readonly T[]): boolean {
+  const place = placeOfNote(`${folder}/`, types);
+  if (!isSame<T>(placeOfNote(path, types), place)) return false;
+  return place !== null || path.toLowerCase().startsWith(`${sameFolder(folder)}/`);
 }
 
 /**

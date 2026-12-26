@@ -179,6 +179,7 @@ export class OtherView extends ReactView {
                 host={host}
                 title={headingOf(folder.path) ?? folder.path}
                 bare={headingOf(folder.path) === null}
+                folder={folder.path}
                 list={list}
                 showAll={() => {
                   this.opened.add(folder.path);
@@ -207,12 +208,15 @@ export function NoteList({
   host,
   title,
   bare,
+  folder,
   list: { rows, count, archived },
   showAll,
 }: {
   host: Host;
   title: string;
   bare?: boolean;
+  /** Where a note dropped on this list goes, when it is the list of one folder. */
+  folder?: string;
   list: Listed;
   showAll: () => void;
 }) {
@@ -225,7 +229,7 @@ export function NoteList({
     shownBefore.current = null;
   }, [rows.length]);
   return (
-    <div ref={box}>
+    <div ref={box} data-folder={folder}>
       <Section title={title} bare={bare}>
         <NoteRows host={host} rows={rows} />
       </Section>
