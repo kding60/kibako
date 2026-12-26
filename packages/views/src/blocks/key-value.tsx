@@ -28,7 +28,7 @@ export function KeyValueBlock({ block, data, level }: KeyValueBlockProps) {
         {rows.map(({ f, value }) => (
           <div key={f.field} className="contents">
             <dt className="text-muted-foreground">{f.label}</dt>
-            <dd className="min-w-0">
+            <dd className="min-w-0 has-[form]:col-span-2">
               <Editable field={f.field}>
                 {(now) => <FieldRenderer value={now ?? value} renderer={f.renderer} display={f} />}
               </Editable>

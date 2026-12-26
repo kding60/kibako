@@ -76,9 +76,9 @@ export function useEdits(
 
 /** Something to press, with a shade that says it can be. */
 const SPOT =
-  "relative inline-block max-w-full cursor-pointer rounded-sm transition-colors duration-150 hover:bg-foreground/7 has-[select:focus-visible]:outline-2 has-[select:focus-visible]:outline-ring";
+  "can-set relative inline-block max-w-full cursor-pointer rounded-sm transition-colors duration-150 hover:bg-foreground/7 has-[select:focus-visible]:outline-2 has-[select:focus-visible]:outline-ring";
 /** Words have no edge of their own, so the shade is a little wider than they are. */
-const ROOM = "-mx-1 px-1";
+const ROOM = "-mx-1 px-1 align-top";
 /** The system's own menu lies over what it changes: right on a phone too. */
 const OVER = "absolute inset-0 size-full cursor-pointer appearance-none opacity-0";
 
@@ -181,6 +181,8 @@ function Day({ edit, data, save, children }: EditProps<"date">) {
     <span data-edits={edit.field}>
       {open ? (
         <DayForm
+          // The note changed meanwhile: what is asked is about the new date.
+          key={value}
           edit={edit}
           value={value}
           onSet={(to) => {
@@ -206,7 +208,7 @@ function Day({ edit, data, save, children }: EditProps<"date">) {
 }
 
 const INPUT =
-  "h-10 rounded-md border border-input bg-card px-2 text-base text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-8 sm:text-sm";
+  "h-10 rounded-md border border-input bg-card px-2 text-base text-foreground outline-none placeholder:text-muted-foreground placeholder:opacity-100 hover:bg-card focus-visible:ring-2 focus-visible:ring-ring sm:h-8 sm:text-sm";
 const MONTHS = Array.from({ length: 12 }, (_, i) =>
   new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2000, i, 1))),
 );
@@ -247,7 +249,7 @@ function DayForm({
   const parts = edit.yearly || year === "-";
   return (
     <form
-      className="flex flex-wrap items-center gap-2"
+      className="flex flex-wrap items-center gap-x-4 gap-y-2"
       onSubmit={(event) => {
         event.preventDefault();
         const to = dayOf(new FormData(event.currentTarget));
@@ -265,79 +267,83 @@ function DayForm({
       <label htmlFor={id} className={named ? "text-muted-foreground text-sm" : "sr-only"}>
         {edit.label}
       </label>
-      {parts ? (
-        <>
-          <span className="relative inline-flex items-center">
-            <select
-              ref={first}
-              id={id}
-              name="month"
-              required
-              defaultValue={month}
-              className={cn(INPUT, "appearance-none bg-none pr-7")}
-            >
-              <option value="" hidden>
-                Month
-              </option>
-              {MONTHS.map((name, i) => (
-                <option key={name} value={String(i + 1).padStart(2, "0")}>
-                  {name}
+      <span className="flex flex-wrap items-center gap-2">
+        {parts ? (
+          <>
+            <span className="relative inline-flex items-center">
+              <select
+                ref={first}
+                id={id}
+                name="month"
+                required
+                defaultValue={month}
+                className={cn(INPUT, "appearance-none bg-none pr-7 invalid:text-muted-foreground")}
+              >
+                <option value="" hidden>
+                  Month
                 </option>
-              ))}
-            </select>
-            <ChevronDownIcon
-              aria-hidden
-              className="pointer-events-none absolute right-2 size-3.5 opacity-70"
+                {MONTHS.map((name, i) => (
+                  <option key={name} value={String(i + 1).padStart(2, "0")}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+              <ChevronDownIcon
+                aria-hidden
+                className="pointer-events-none absolute right-2 size-3.5 opacity-70"
+              />
+            </span>
+            <input
+              ref={day}
+              name="day"
+              type="number"
+              aria-label="Day"
+              placeholder="Day"
+              required
+              min={1}
+              max={31}
+              defaultValue={date && Number(date)}
+              className={cn(INPUT, "w-16")}
             />
-          </span>
+            <input
+              name="year"
+              type="number"
+              aria-label="Year, if you know it"
+              placeholder="Year?"
+              min={1000}
+              max={9999}
+              defaultValue={year === "-" ? "" : year}
+              className={cn(INPUT, "w-20")}
+            />
+          </>
+        ) : (
           <input
-            ref={day}
-            name="day"
-            type="number"
-            aria-label="Day"
-            placeholder="Day"
+            ref={(el) => {
+              first.current = el as typeof first.current;
+              day.current = el;
+            }}
+            id={id}
+            name="date"
+            type="date"
             required
-            min={1}
-            max={31}
-            defaultValue={date && Number(date)}
-            className={cn(INPUT, "w-16")}
+            defaultValue={value}
+            className={INPUT}
           />
-          <input
-            name="year"
-            type="number"
-            aria-label="Year, if you know it"
-            placeholder="Year?"
-            min={1000}
-            max={9999}
-            defaultValue={year === "-" ? "" : year}
-            className={cn(INPUT, "w-20")}
-          />
-        </>
-      ) : (
-        <input
-          ref={(el) => {
-            first.current = el as typeof first.current;
-            day.current = el;
-          }}
-          id={id}
-          name="date"
-          type="date"
-          required
-          defaultValue={value}
-          className={INPUT}
-        />
-      )}
-      <button type="submit" className={buttonClass.outline}>
-        Set
-      </button>
-      <button type="button" className="link text-sm" onClick={onCancel}>
-        Cancel
-      </button>
-      {value && !edit.required ? (
-        <button type="button" className="link text-sm" onClick={() => onSet("")}>
-          Clear
+        )}
+      </span>
+      <span className="flex items-center gap-2.5">
+        <button type="submit" className={buttonClass.outline}>
+          Set
         </button>
-      ) : null}
+        <button type="button" className="link text-sm" onClick={onCancel}>
+          Cancel
+        </button>
+        {value && !edit.required ? (
+          <button type="button" className="link text-sm" onClick={() => onSet("")}>
+            Clear
+          </button>
+        ) : null}
+      </span>
     </form>
   );
 }
@@ -349,6 +355,8 @@ export function AddDetail() {
   const { notify } = useContext(ViewHostContext);
   if (!edits || edits.missing.length === 0) return null;
   const { missing } = edits;
+  // It was written elsewhere while the form was open.
+  if (open && !missing.some(({ field }) => field === open.field)) setOpen(null);
   const add = async (field: string, value: Value) => {
     const result = await edits.save(field, value);
     if (!result.ok) notify(result.message);

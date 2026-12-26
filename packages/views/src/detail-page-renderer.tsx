@@ -280,7 +280,7 @@ export function DetailPageRenderer({
       ) : null}
     </header>
   ) : (
-    <header className={"flex min-w-0 items-center gap-4 sm:gap-6"}>
+    <header className="flex min-w-0 items-center gap-4 has-[form]:items-start sm:gap-6">
       {leading ? <div className="shrink-0">{leading}</div> : null}
       <div className="min-w-0 flex-1">
         {heading(

@@ -539,7 +539,7 @@ const inYaml = (value: Settable): string =>
 
 /** The comment that ends a property's line, with the space before it; a # inside quotes is not one. */
 const commentOf = (line: string): string =>
-  /^[^:]+:(?:\s*(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'))?(?:(?!\s#).)*(\s+#.*)?$/.exec(line)?.[1] ?? "";
+  /^[^:]+:(?:\s*(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'))?(?:(?!\s+#).)*(\s+#.*)?$/.exec(line)?.[1] ?? "";
 
 /**
  * Set one property, adding it at the end of the properties when the note has none yet. Only its line changes,
@@ -550,9 +550,12 @@ export function setProperty(type: VaultType, text: string, key: string, value: u
   if (!canSet(field, value)) return { ok: false, message: "That can only be changed in the note itself." };
   const { yaml } = splitNote(text);
   const now = yaml === null ? undefined : readProperties(yaml)?.[key];
-  // What can't be read is not on the page either, and may be words of theirs.
-  if (now !== undefined && now !== null && now !== "" && !reads(type, key, now))
+  const empty = now === undefined || now === null || now === "" || (Array.isArray(now) && now.length === 0);
+  // What can't be read is not on the page either, and may be words of theirs. A tick or a star is there all the same.
+  if (field?.type !== "checkbox" && !field?.practice && !empty && !reads(type, key, now))
     return { ok: false, message: `“${key}” has something else written in it. Change it in the note itself.` };
+  if (value !== null && !reads(type, key, value))
+    return { ok: false, message: `“${value}” can’t be written here. Rename it in the type’s file.` };
   return writeProperty(text, key, value);
 }
 

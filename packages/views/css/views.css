@@ -271,6 +271,14 @@
     font-style: normal;
     font-size: 0.9em;
   }
+  /* A finger can't point at a value to learn that it can be changed. */
+  @media (pointer: coarse) {
+    .can-set:not(:has(svg)),
+    .can-set > span {
+      text-decoration: underline dotted color-mix(in oklch, currentColor 45%, transparent);
+      text-underline-offset: 0.2em;
+    }
+  }
   /* Text links inside copy: a quiet underline that firms up on hover. */
   .link {
     text-decoration-line: underline;

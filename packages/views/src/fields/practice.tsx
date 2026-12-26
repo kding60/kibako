@@ -35,14 +35,16 @@ export function PracticeStars({
   className?: string;
 }) {
   const { max, label } = spec;
-  const saved = Math.max(0, Math.min(max, Math.round(toFiniteNumber(getField(data, spec.field)) ?? 0)));
+  const exact = toFiniteNumber(getField(data, spec.field)) ?? 0;
+  const saved = Math.max(0, Math.min(max, Math.round(exact)));
   const [value, press] = usePress(data, saved, save && ((n: number) => save(n === 0 ? null : n)));
   const [over, setOver] = useState<number | null>(null);
   const starAt = (event: MouseEvent) =>
     Number((event.target as Element).closest?.("[data-star]")?.getAttribute("data-star") ?? 0);
   const set = (n: number) => {
     const next = Math.max(required ? 1 : 0, Math.min(max, n));
-    if (save && next !== value) press(next);
+    // Half a star is drawn as a whole one, which can still be chosen.
+    if (save && (next !== value || saved !== exact)) press(next);
   };
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -68,7 +70,7 @@ export function PracticeStars({
       onKeyDown={onKeyDown}
       onClick={(event) => {
         const star = starAt(event);
-        if (star > 0) set(star === value ? 0 : star);
+        if (star > 0) set(star === value && saved === exact && !required ? 0 : star);
         setOver(null);
       }}
       onMouseMove={(event) => setOver(starAt(event) || null)}

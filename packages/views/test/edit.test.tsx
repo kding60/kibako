@@ -1,5 +1,5 @@
 import type { DetailSpec } from "@core/vault/view";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DetailPageRenderer } from "../src/detail-page-renderer.tsx";
@@ -49,14 +49,18 @@ beforeEach(() => {
   notify.mockReset();
 });
 
+/** Changes the note from elsewhere. */
+let write: (values: Record<string, unknown>) => void;
+
 /** A page whose note changes as it is saved. */
-function Page({ first = FULL }: { first?: Record<string, unknown> }) {
+function Page({ first = FULL, spec = config }: { first?: Record<string, unknown>; spec?: DetailSpec }) {
   const [data, setData] = useState<Record<string, unknown>>(first);
+  write = (values) => setData((now) => ({ ...now, ...values }));
   return (
     <ViewHostContext value={{ Markdown: ({ value }) => value, words: (p) => p, notify }}>
       <DetailPageRenderer
         data={{ id: "a", type: "place", data }}
-        config={config}
+        config={spec}
         patchField={async (field, value) => {
           const result = await patch(field, value);
           if (result.ok) setData((now) => ({ ...now, [field.slice(5)]: value ?? undefined }));
@@ -91,6 +95,39 @@ describe("setting a field on its page", () => {
     render(<Page />);
     fireEvent.keyDown(screen.getByRole("slider", { name: "Rating" }), { key: "5" });
     await waitFor(() => expect(patch).toHaveBeenCalledWith("data.rating", 5));
+  });
+
+  it("takes a rating away with its last star, unless there must be one", async () => {
+    const third = () => {
+      const star = screen.getByRole("slider", { name: "Rating" }).querySelector('[data-star="3"]');
+      if (star) fireEvent.click(star);
+    };
+    const required = config.edits?.map((e) => (e.kind === "rating" ? { ...e, required: true as const } : e));
+    const { unmount } = render(<Page spec={{ ...config, edits: required }} />);
+    third();
+    expect(patch).not.toHaveBeenCalled();
+    unmount();
+    render(<Page />);
+    third();
+    await waitFor(() => expect(patch.mock.calls).toEqual([["data.rating", null]]));
+  });
+
+  it("makes half a star a whole one before it takes it away", async () => {
+    render(<Page first={{ ...FULL, rating: 2.5 }} />);
+    const star = screen.getByRole("slider", { name: "Rating" }).querySelector('[data-star="3"]');
+    if (star) fireEvent.click(star);
+    await waitFor(() => expect(patch.mock.calls).toEqual([["data.rating", 3]]));
+  });
+
+  it("asks about what the note says now when it changes under an open form", () => {
+    render(<Page first={{ ...FULL, birthday: undefined }} />);
+    press(/^Change opened/);
+    act(() => write({ opened: "2026-07-08" }));
+    expect(screen.getByLabelText("Opened")).toHaveValue("2026-07-08");
+    choose("Add birthday", "0");
+    act(() => write({ birthday: "1990-12-30" }));
+    expect(screen.queryByLabelText("Day")).toBeNull();
+    expect(screen.getByRole("button", { name: /^Change birthday/ })).toHaveTextContent("1990");
   });
 
   it("changes a date in a form that gives the focus back", async () => {

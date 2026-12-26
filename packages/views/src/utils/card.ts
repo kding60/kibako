@@ -97,7 +97,6 @@ export function withoutSaid(card: CardSpec, said: readonly FieldRef[]): CardSpec
   };
 }
 
-/** Subtitle text: one field, or the present parts of several joined by the separator. */
 /** The parts of a subtitle that say something, each with its field, and what stands between them. */
 export function subtitleFields(data: Record<string, unknown>, spec: SubtitleSpec | undefined) {
   const fields = spec === undefined ? [] : typeof spec === "string" ? [spec] : spec.fields;
@@ -110,6 +109,7 @@ export function subtitleFields(data: Record<string, unknown>, spec: SubtitleSpec
   };
 }
 
+/** Subtitle text: one field, or the present parts of several joined by the separator. */
 export function subtitleText(
   data: Record<string, unknown>,
   spec: SubtitleSpec | undefined,
