@@ -17,8 +17,8 @@ import { Icon, KIBAKO_ICON } from "../icon.tsx";
 import { Suggestions, titleOf } from "../suggestions.tsx";
 import { type Host, pageHref } from "../ui.tsx";
 import { Answer } from "./answer.tsx";
-import type { Asking } from "./asking.ts";
-import { type Did, type Part, type Turn, turnOf } from "./chat.ts";
+import type { Asking, Queued } from "./asking.ts";
+import { type Did, type Part, questionsIn, type Turn, turnOf } from "./chat.ts";
 import { answerTo, type Command, commandIn, matching } from "./commands.ts";
 import type { OpenNow } from "./open-now.ts";
 import { lookedFor, offeredFor, type Place, placesIn, without } from "./places.ts";
@@ -143,8 +143,10 @@ const busyWith = (doing: Turn["doing"]): string =>
           ? "Summing up the chat…"
           : "Thinking…";
 
-/** The answer as it was written, for a note or anywhere else. `between`: in the space before the next question. */
-function Copy({ rows, between }: { rows: readonly Row[]; between: boolean }) {
+const UNDER = "h-6 w-7 px-0 sm:h-6 [&_svg]:size-3.5";
+
+/** The answer as it was written, for a note or anywhere else. */
+function Copy({ rows }: { rows: readonly Row[] }) {
   const [copied, setCopied] = useState(false);
   const text = rows.flatMap((row) => (row.kind === "said" ? [row.text.trim()] : [])).join("\n\n");
   useEffect(() => {
@@ -156,11 +158,7 @@ function Copy({ rows, between }: { rows: readonly Row[]; between: boolean }) {
   return (
     <button
       type="button"
-      className={cn(
-        buttonClass.quiet,
-        "kibako-ask-copy mt-1! -ml-1.5 flex h-6 w-7 px-0 sm:h-6",
-        between && "-mb-6",
-      )}
+      className={cn(buttonClass.quiet, UNDER)}
       aria-label={copied ? "Copied" : "Copy the answer"}
       onClick={(event) => {
         // The window this is in: another one may not write there.
@@ -171,7 +169,7 @@ function Copy({ rows, between }: { rows: readonly Row[]; between: boolean }) {
         );
       }}
     >
-      <Icon name={copied ? "check" : "copy"} className="[&>svg]:size-3.5" />
+      <Icon name={copied ? "check" : "copy"} />
     </button>
   );
 }
@@ -180,23 +178,48 @@ function Exchange({
   host,
   asking,
   turns,
-  turn,
+  answers,
   toBox,
+  askAgain,
 }: {
   host: Host;
   asking: Asking;
   turns: readonly Turn[];
-  turn: Turn;
+  /** To one question: more than one when it was asked again. */
+  answers: [Turn, ...Turn[]];
   toBox: () => void;
+  askAgain: () => void;
 }) {
+  const turn = asking.shownOf(answers);
+  const newest = answers.at(-1) ?? turn;
   const command = commandIn(turn.asked)?.name;
   const rows = rowsOf(turn.parts).map((row) =>
     command && row.kind === "said" ? { ...row, text: answerTo(command, row.text) } : row,
   );
-  const before = turns[turns.indexOf(turn) - 1];
-  const waiting = host.store.suggestions.filter((s) => turnOf(turns, s.file) === turn);
+  const before = turns[turns.indexOf(answers[0]) - 1];
+  const waiting = host.store.suggestions.filter((s) => {
+    const from = turnOf(turns, s.file);
+    return from !== undefined && answers.includes(from);
+  });
   const { state } = turn;
   const failed = typeof state === "object" ? state.failed : null;
+  const isLast = newest === turns.at(-1);
+  const isNews = turn.about !== "" && turn.about !== before?.about;
+  const again =
+    isLast && !command && !newest.wrote ? (
+      <button
+        type="button"
+        className={cn(buttonClass.quiet, UNDER)}
+        aria-label="Ask again"
+        onClick={askAgain}
+      >
+        <Icon name="rotate-ccw" />
+      </button>
+    ) : null;
+  const others =
+    answers.length > 1 ? (
+      <Others answers={answers} shown={turn} show={(one) => asking.keep(answers, one)} />
+    ) : null;
   return (
     <li className="space-y-3">
       <div className="flex flex-col items-end gap-1">
@@ -204,7 +227,7 @@ function Exchange({
           {turn.asked}
         </p>
         {/* Only when it is about something else than the question before it. */}
-        {turn.about && turn.about !== before?.about ? (
+        {isNews ? (
           <p className="max-w-[88%] line-clamp-2 break-words text-right text-muted-foreground text-xs">
             About {turn.about}
           </p>
@@ -218,7 +241,19 @@ function Exchange({
         // biome-ignore lint/suspicious/noArrayIndexKey: rows are only ever added at the end
         return <Deed key={at} did={row} />;
       })}
-      {state === "done" ? <Copy rows={rows} between={waiting.length === 0} /> : null}
+      {state === "done" ? (
+        // An older one's is in the space before the next question.
+        <div
+          className={cn(
+            "kibako-ask-under mt-1! -ml-1.5 flex empty:hidden",
+            !isLast && waiting.length === 0 && "-mb-6",
+          )}
+        >
+          <Copy rows={rows} />
+          {again}
+          {others}
+        </div>
+      ) : null}
       <Suggestions
         host={host}
         items={waiting}
@@ -228,31 +263,108 @@ function Exchange({
           asking.decided({ file, note, deletes: !change }, approved ? "approved" : "rejected")
         }
       />
-      {state === "answering" && (turn.doing || rows.at(-1)?.kind !== "said") ? (
+      {state === "answering" && (turn.stopping || turn.doing || rows.at(-1)?.kind !== "said") ? (
         <p className="kibako-ask-busy text-muted-foreground text-xs">
-          {command && !turn.doing ? "Looking it up…" : busyWith(turn.doing)}
+          {turn.stopping ? "Stopping…" : command && !turn.doing ? "Looking it up…" : busyWith(turn.doing)}
         </p>
       ) : null}
-      {state === "stopped" ? <p className="text-muted-foreground text-xs">Stopped.</p> : null}
+      {state === "stopped" ? (
+        <div className="flex h-6 items-center gap-1 text-muted-foreground text-xs">
+          Stopped.
+          {again}
+          {others}
+        </div>
+      ) : null}
       {failed === null ? null : (
         <div className="space-y-2">
           <div role="alert" className="text-destructive text-sm">
             <Answer text={failed} />
           </div>
-          {turn === turns.at(-1) ? (
-            <button
-              type="button"
-              className={cn(buttonClass.outline, SMALL)}
-              onClick={() => {
-                void asking.askAgain();
-                toBox();
-              }}
-            >
+          {turn.wrote ? (
+            <p className="text-muted-foreground text-xs">
+              Something may have been saved before that. Look at the note before you ask again.
+            </p>
+          ) : isLast ? (
+            <button type="button" className={cn(buttonClass.outline, SMALL)} onClick={askAgain}>
               Ask again
             </button>
           ) : null}
+          {others}
         </div>
       )}
+    </li>
+  );
+}
+
+/** Goes through the answers to a question that was asked again. */
+function Others({
+  answers,
+  shown,
+  show,
+}: {
+  answers: readonly Turn[];
+  shown: Turn;
+  show: (one: Turn) => void;
+}) {
+  const at = answers.indexOf(shown);
+  const to = (one: Turn | undefined, label: string, icon: string) => (
+    <button
+      type="button"
+      className={cn(buttonClass.quiet, UNDER, "w-6")}
+      aria-label={label}
+      // Not `disabled`, which would lose the keyboard its place at either end.
+      aria-disabled={!one}
+      onClick={() => one && show(one)}
+    >
+      <Icon name={icon} className={one ? undefined : "opacity-40"} />
+    </button>
+  );
+  return (
+    <span className="flex items-center text-muted-foreground text-xs tabular-nums">
+      {to(answers[at - 1], "Answer before", "chevron-left")}
+      <span aria-live="polite">
+        {at + 1} of {answers.length}
+      </span>
+      {to(answers[at + 1], "Next answer", "chevron-right")}
+    </span>
+  );
+}
+
+/** A question that waits for the answers to those before it. */
+function Waiting({
+  one,
+  isFirst,
+  about,
+  now,
+  remove,
+}: {
+  one: Queued;
+  isFirst: boolean;
+  about: string | null;
+  now: () => void;
+  remove: () => void;
+}) {
+  return (
+    <li className="flex flex-col items-end gap-0.5">
+      <p className="line-clamp-4 max-w-[88%] whitespace-pre-wrap break-words rounded-xl rounded-br-sm border border-input border-dashed px-3.5 py-2 text-muted-foreground">
+        {one.asked}
+      </p>
+      <div className="flex max-w-full items-center text-muted-foreground text-xs">
+        <span className="mr-1 truncate">
+          {isFirst ? "Up next" : "Then"}
+          {about ? `, about ${about}` : null}
+        </span>
+        <button
+          type="button"
+          className={cn(buttonClass.quiet, "h-6 shrink-0 px-1.5 text-xs sm:h-6")}
+          onClick={now}
+        >
+          Send now
+        </button>
+        <button type="button" className={cn(buttonClass.quiet, UNDER)} aria-label="Remove" onClick={remove}>
+          <Icon name="x" />
+        </button>
+      </div>
     </li>
   );
 }
@@ -375,8 +487,11 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
   const put = useRef<number | null>(null);
   const [caret, setCaret] = useState(0);
   const [puts, setPuts] = useState(0);
-  const model = useSyncExternalStore(asking.onModel, () => asking.model);
-  const models = useSyncExternalStore(asking.onModel, () => asking.models);
+  const model = useSyncExternalStore(asking.onChange, () => asking.model);
+  const models = useSyncExternalStore(asking.onChange, () => asking.models);
+  useSyncExternalStore(asking.onChange, () => asking.showing);
+  const questions = questionsIn(turns);
+  const queue = useSyncExternalStore(asking.onChange, () => asking.queue);
   const [chosen, setChosen] = useState<string | null>(null);
   const [isHidden, setHidden] = useState(false);
   const commandsOf = (written: string) =>
@@ -386,7 +501,6 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
       model,
       commands: asking.commands,
       hasChat: turns.length > 0,
-      answering,
     });
   const sought = isHidden ? null : lookedFor(words, caret, asking.known);
   /** Read once for each @, not at every key. */
@@ -463,9 +577,9 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
   const toBox = useCallback(() => box.current?.focus(), []);
 
   const send = (asked: string) => {
-    if (asked.trim() === "" || answering) return;
+    if (asked.trim() === "") return;
     toEnd();
-    void asking.ask(asked.trim());
+    void asking.say(asked.trim());
   };
   const pick = (command: Command) => {
     write("");
@@ -491,9 +605,14 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
       (c) => c.kind !== "use" && (written === `/${c.name}` || (c.kind === "new" && written === "/clear")),
     );
     if (whole) return pick(whole);
-    if (words.trim() === "" || answering) return;
+    if (words.trim() === "") return;
     send(words);
     write("");
+    toBox();
+  };
+  const askAgain = () => {
+    toEnd();
+    void asking.askAgain();
     toBox();
   };
   const start = ({ say, finish }: Starter, written = words) => {
@@ -524,10 +643,14 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
     } else if (event.key === "Escape" && answering) {
       event.preventDefault();
       event.stopPropagation();
-      chat.stop();
+      // Held down, it would also stop the next one.
+      if (!event.repeat) chat.stop();
     } else if (event.key === "ArrowUp" && words === "" && turns.length > 0) {
       event.preventDefault();
-      putIn(turns.at(-1)?.asked ?? "");
+      // What has not gone yet is taken back, to be changed.
+      const waiting = queue.at(-1);
+      if (waiting) asking.unsay(waiting.id);
+      putIn((waiting ?? turns.at(-1))?.asked ?? "");
       // A command from before is there to be sent again, not to choose another.
       setHidden(true);
     } else if (event.key === "Enter" && !event.shiftKey) {
@@ -544,7 +667,7 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
           <div className="kibako-ask-paper kibako-ask-top sticky top-0 z-10 -mx-4 flex h-11 items-center justify-between gap-3 pr-2.5 pl-4">
             <h2 className="truncate font-medium text-muted-foreground text-xs">
               {/* The first question is still right below it when it is the only one. */}
-              {turns.length > 1 ? turns[0]?.asked : <span className="sr-only">Kibako AI</span>}
+              {questions.length > 1 ? turns[0]?.asked : <span className="sr-only">Kibako AI</span>}
             </h2>
             <button
               type="button"
@@ -556,16 +679,45 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
             </button>
           </div>
           <ol aria-label="Chat" className="kibako-ask-chat m-0 grow list-none space-y-7 p-0 pt-2">
-            {turns.map((turn) => (
-              <Exchange key={turn.id} host={host} asking={asking} turns={turns} turn={turn} toBox={toBox} />
+            {questions.map((answers) => (
+              <Exchange
+                key={answers[0].id}
+                host={host}
+                asking={asking}
+                turns={turns}
+                answers={answers}
+                toBox={toBox}
+                askAgain={askAgain}
+              />
             ))}
           </ol>
+          {queue.length > 0 ? (
+            <ul aria-label="Up next" className="kibako-ask-chat m-0 mt-7 list-none space-y-3 p-0">
+              {queue.map((one, n) => (
+                <Waiting
+                  key={one.id}
+                  one={one}
+                  isFirst={n === 0}
+                  // Only when it is about something else than what is open now.
+                  about={one.open && one.open.path !== open?.path ? one.open.title : null}
+                  now={() => {
+                    asking.sayNow(one.id);
+                    toBox();
+                  }}
+                  remove={() => {
+                    asking.unsay(one.id);
+                    toBox();
+                  }}
+                />
+              ))}
+            </ul>
+          ) : null}
         </>
       )}
       <p role="status" className="sr-only">
         {/* What went wrong says so itself. */}
         {answering
-          ? "Claude is answering"
+          ? `Claude is answering${queue.length > 0 ? `, ${queue.length} more to go` : ""}`
           : last === "done"
             ? "Claude has answered"
             : last === "stopped"
@@ -595,7 +747,6 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
               <button
                 key={starter.label}
                 type="button"
-                disabled={answering}
                 className={cn(buttonClass.quiet, SMALL, "rounded-lg border-border hover:border-input")}
                 onClick={() => start(starter)}
               >
@@ -658,7 +809,13 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
             aria-autocomplete="list"
             aria-controls={OPTIONS}
             aria-activedescendant={options.length > 0 ? `${OPTIONS}-${at}` : undefined}
-            placeholder={turns.length === 0 ? "Ask, @ to add notes, / for commands" : "Reply"}
+            placeholder={
+              turns.length === 0
+                ? "Ask, @ to add notes, / for commands"
+                : answering
+                  ? "Ask the next question"
+                  : "Reply"
+            }
             onChange={(event) => write(event.target.value, event.target.selectionStart)}
             onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
             onKeyDown={onKeyDown}
@@ -695,7 +852,7 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
                 <button
                   type="button"
                   className={cn(buttonClass.outline, ICON_BUTTON)}
-                  aria-label="Stop"
+                  aria-label={queue.length > 0 ? "Stop, and go on with the next question" : "Stop"}
                   onClick={() => {
                     chat.stop();
                     toBox();
@@ -703,7 +860,8 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
                 >
                   <Icon name="square" className="[&>svg]:size-3" />
                 </button>
-              ) : (
+              ) : null}
+              {answering && words.trim() === "" ? null : (
                 <button
                   type="submit"
                   disabled={words.trim() === ""}
@@ -711,7 +869,7 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
                     words.trim() === "" ? [buttonClass.quiet, "bg-foreground/6"] : buttonClass.primary,
                     ICON_BUTTON,
                   )}
-                  aria-label="Ask"
+                  aria-label={answering ? "Ask after this answer" : "Ask"}
                 >
                   <Icon name="arrow-up" />
                 </button>
@@ -816,7 +974,7 @@ function Start({ open }: { open: OpenNow | null }) {
 
 /** Which Claude answers from the next question on, of those that Claude Code has for this account. */
 function ModelButton({ asking }: { asking: Asking }) {
-  const name = useSyncExternalStore(asking.onModel, () => asking.nameOf(asking.model));
+  const name = useSyncExternalStore(asking.onChange, () => asking.nameOf(asking.model));
   const choose = async (button: HTMLElement) => {
     // Only the very first time is there no list yet.
     if (!asking.isListed)

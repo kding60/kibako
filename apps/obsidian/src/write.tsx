@@ -6,13 +6,24 @@ import { NoteContext } from "./context.ts";
 import { sectionEditor } from "./section-editor.ts";
 
 /** A few lines of a note to write in, where the page shows them. */
-export function Editor({ value, at, item, look, label, focus, attach, onChange, onLeave }: EditorProps) {
+export function Editor({
+  value,
+  at,
+  item,
+  look,
+  label,
+  focus,
+  attach,
+  onChange,
+  onLeave,
+  onBeside,
+}: EditorProps) {
   const note = useContext(NoteContext);
   const box = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
   // What it does is read when it happens, and it starts only once.
-  const now = useRef({ attach, onChange, onLeave, note });
-  now.current = { attach, onChange, onLeave, note };
+  const now = useRef({ attach, onChange, onLeave, onBeside, note });
+  now.current = { attach, onChange, onLeave, onBeside, note };
   const first = useRef({ value, at, item, look, label });
   useLayoutEffect(() => {
     if (!box.current) return;
@@ -24,6 +35,7 @@ export function Editor({ value, at, item, look, label, focus, attach, onChange, 
       attach: (file) => now.current.attach(file),
       onChange: (words) => now.current.onChange(words),
       onLeave: () => now.current.onLeave(),
+      onBeside: (is) => now.current.onBeside?.(is),
     });
     view.current = made;
     return () => made.destroy();

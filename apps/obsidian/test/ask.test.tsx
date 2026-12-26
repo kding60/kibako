@@ -403,8 +403,6 @@ describe("what is sent", () => {
     await enter();
     expect(panel.sent[0]).toMatch(/\n\nExplain this$/);
     type_("/");
-    expect(offered()).toEqual(["/new", "/model"]);
-    await done(panel);
     expect(offered()).toEqual(["/explain-this", "/log-it", "/new", "/model", "/compact", "/context"]);
     type_("/it");
     expect(offered()).toEqual(["/log-it"]);
@@ -422,9 +420,9 @@ describe("what is sent", () => {
     await ask("One");
     type_("/");
     const now = () => screen.getAllByRole("option").find((o) => o.getAttribute("aria-selected") === "true");
-    expect(now()?.textContent).toContain("/new");
+    expect(now()?.textContent).toContain("/explain-this");
     fireEvent.keyDown(box(), { key: "ArrowUp" });
-    expect(now()?.textContent).toContain("/model");
+    expect(now()?.textContent).toContain("/usage");
     expect(box().getAttribute("aria-activedescendant")).toBe(now()?.id);
     fireEvent.keyDown(box(), { key: "Escape" });
     expect(screen.queryByRole("listbox")).toBeNull();
@@ -476,12 +474,14 @@ describe("what is sent", () => {
 
   it("what Enter would do stays the same when the list changes by itself", async () => {
     const panel = setUp(PIE);
-    await ask("One");
     type_("/");
-    await done(panel);
+    expect(screen.getAllByRole("option")).toHaveLength(4);
+    fireEvent.keyDown(box(), { key: "ArrowUp" });
+    fireEvent.keyDown(box(), { key: "ArrowUp" });
+    await act(async () => void panel.asking.ask("One"));
     expect(screen.getAllByRole("option")).toHaveLength(7);
     const now = screen.getAllByRole("option").find((o) => o.getAttribute("aria-selected") === "true");
-    expect(now?.textContent).toContain("/new");
+    expect(now?.textContent).toContain("/model");
     fireEvent.blur(box());
     expect(screen.queryByRole("listbox")).toBeNull();
     fireEvent.focus(box());
@@ -685,6 +685,191 @@ describe("what comes back", () => {
     expect(panel.sent[1]).toBe(panel.sent[0]);
     expect(screen.getAllByText("One")).toHaveLength(1);
     expect(document.activeElement).toBe(box());
+  });
+
+  const again = () => screen.queryByRole("button", { name: "Ask again" });
+  const pressAgain = () => act(async () => void fireEvent.click(again() as HTMLElement));
+
+  it("another answer takes the place of the one before, which can be gone back to", async () => {
+    const panel = setUp(PIE);
+    await ask("One");
+    await says(panel, "Apples");
+    expect(again()).toBeNull();
+    await done(panel);
+    await pressAgain();
+    expect(panel.sent[1]).toBe("<again/>\n\nOne");
+    expect(screen.queryByText("Apples")).toBeNull();
+    await says(panel, "Pears");
+    await done(panel);
+    expect(screen.getAllByText("One")).toHaveLength(1);
+    expect(screen.getByText("2 of 2")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Next answer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Answer before" }));
+    expect(screen.getByText("Apples")).toBeTruthy();
+    expect(screen.queryByText("Pears")).toBeNull();
+    // The assistant hears which one the next question is about, once.
+    await ask("Two");
+    expect(panel.sent[2]).toBe("<kept>Apples</kept>\n\nTwo");
+    expect(screen.getByText("1 of 2")).toBeTruthy();
+    await says(panel, "Plums");
+    await done(panel);
+    await ask("Three");
+    expect(panel.sent[3]).toBe("Three");
+  });
+
+  it("is asked again about the note it was about, also by a new Claude Code", async () => {
+    const panel = setUp(PIE);
+    await ask("One");
+    await says(panel, "Apples");
+    await done(panel);
+    await panel.goTo({ ...PIE, path: "dishes/Tart.md", title: "Tart" });
+    await pressAgain();
+    expect(panel.sent[1]).toBe("<again/>\n\nOne");
+    await says(panel, "Plums");
+    await done(panel);
+    // A new one knows of no answer before.
+    await panel.gone("");
+    await pressAgain();
+    expect(panel.sent[2]).toMatch(/text of Pie[\s\S]*\n\nOne$/);
+    expect(panel.sent[2]).not.toContain("<again/>");
+  });
+
+  it("nothing is asked again that may have saved something, nor a command", async () => {
+    const panel = setUp(PIE);
+    await ask("Log it");
+    await panel.line({
+      type: "assistant",
+      message: { content: [{ type: "tool_use", id: "a", name: "mcp__kibako__change_note", input: {} }] },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    await panel.line({ type: "result", subtype: "error_during_execution", is_error: true });
+    expect(again()).toBeNull();
+    await ask("/usage");
+    await says(panel, "Little");
+    await done(panel);
+    expect(again()).toBeNull();
+  });
+
+  it("a failed question that may have saved something says so instead", async () => {
+    const panel = setUp(PIE);
+    await ask("Log it");
+    await panel.line({
+      type: "assistant",
+      message: { content: [{ type: "tool_use", id: "a", name: "mcp__kibako__create_note", input: {} }] },
+    });
+    await panel.gone("Overloaded");
+    expect(again()).toBeNull();
+    expect(screen.getByText(/may have been saved/)).toBeTruthy();
+  });
+
+  const waiting = () =>
+    screen.queryAllByRole("listitem").flatMap((li) => (li.closest("[aria-label='Up next']") ? [li] : []));
+  const interrupted = (panel: Panel) =>
+    panel.line({ type: "result", subtype: "error_during_execution", is_error: true });
+
+  it("what is asked meanwhile waits its turn, about what was open then", async () => {
+    const panel = setUp(PIE);
+    await ask("One");
+    await ask("Two");
+    await ask("Three");
+    expect(box().value).toBe("");
+    expect(panel.sent).toHaveLength(1);
+    expect(waiting().map((li) => li.querySelector("p")?.textContent)).toEqual(["Two", "Three"]);
+    await panel.goTo({ ...PIE, path: "dishes/Tart.md", title: "Tart" });
+    expect(screen.getByText("Up next, about Pie")).toBeTruthy();
+    await done(panel);
+    // The open note was told with the first.
+    expect(panel.sent[1]).toBe("Two");
+    expect(waiting()).toHaveLength(1);
+    await done(panel);
+    expect(panel.sent[2]).toBe("Three");
+    expect(waiting()).toEqual([]);
+    await done(panel);
+    await ask("Four");
+    expect(panel.sent[3]).toContain("text of Tart");
+  });
+
+  it("a list goes as it was seen when the question was sent", async () => {
+    const panel = setUp({ kind: "collection", path: "dishes/Dishes.base", title: "Dishes", type });
+    await ask("One");
+    const read = vi.spyOn(panel.vault, "inWords");
+    await ask("Two");
+    expect(read).toHaveBeenCalledTimes(1);
+    await panel.goTo(PIE);
+    await done(panel);
+    expect(panel.sent[1]).toMatch(/Two$/);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("a note that can't be read is left out when it is asked again, and the open one stays", async () => {
+    const panel = setUp(PIE);
+    for (const place of PLACES) panel.asking.pick(place);
+    panel.decidedElsewhere.add("dishes/Tart.md");
+    await ask("Like @Tart ?");
+    expect(screen.getByRole("alert").textContent).toContain("“Tart” could not be read");
+    await panel.goTo({ ...PIE, path: "dishes/Cake.md", title: "Cake" });
+    await pressAgain();
+    expect(panel.sent[0]).toContain("text of Pie");
+    expect(panel.sent[0]).not.toContain("Cake");
+  });
+
+  it("Escape goes on with the next question, and Send now with that one", async () => {
+    const panel = setUp(PIE);
+    await ask("One");
+    await ask("Two");
+    await ask("Three");
+    fireEvent.click(screen.getAllByRole("button", { name: "Send now" })[1] as HTMLElement);
+    expect(panel.connection.stop).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Stopping…")).toBeTruthy();
+    expect(waiting()[0]?.textContent).toContain("Three");
+    await interrupted(panel);
+    expect(screen.queryByText("Stopping…")).toBeNull();
+    expect(panel.sent[1]).toMatch(/Three$/);
+    fireEvent.keyDown(box(), { key: "Escape" });
+    await interrupted(panel);
+    expect(panel.sent[2]).toMatch(/Two$/);
+    expect(panel.connection.stop).toHaveBeenCalledTimes(2);
+  });
+
+  it("a question that waits can be removed, or taken back with the up arrow", async () => {
+    const panel = setUp(PIE);
+    await ask("One");
+    await ask("Two");
+    await ask("Three");
+    fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[0] as HTMLElement);
+    fireEvent.keyDown(box(), { key: "ArrowUp" });
+    expect(box().value).toBe("Three");
+    expect(waiting()).toEqual([]);
+    await done(panel);
+    expect(panel.sent).toHaveLength(1);
+  });
+
+  it("the queue waits after a question that failed, and ends with the chat", async () => {
+    const panel = setUp(PIE);
+    await ask("One");
+    await ask("Two");
+    await panel.gone("It broke");
+    expect(panel.sent).toHaveLength(1);
+    expect(waiting()).toHaveLength(1);
+    await pressAgain();
+    expect(panel.sent[1]).toMatch(/One$/);
+    await done(panel);
+    expect(panel.sent[2]).toBe("Two");
+    await ask("Three");
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "New chat" })));
+    expect(panel.sent).toHaveLength(3);
+    expect(panel.asking.queue).toEqual([]);
+  });
+
+  it("a question that was stopped before there was an answer is asked again in its place", async () => {
+    const panel = setUp(PIE);
+    await ask("One");
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    await panel.line({ type: "result", subtype: "error_during_execution", is_error: true });
+    await pressAgain();
+    expect(panel.sent[1]).toBe(panel.sent[0]);
+    expect(screen.queryByText(/ of 2$/)).toBeNull();
+    expect(screen.queryByText("Stopped.")).toBeNull();
   });
 
   it("says so when the open note can't be read", async () => {

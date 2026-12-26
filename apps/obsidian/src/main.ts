@@ -573,6 +573,9 @@ export default class KibakoPlugin extends Plugin {
     );
   }
 
+  /** The file of each note that was open: it stays the same one when it is renamed. */
+  private opened = new WeakMap<OpenNow, TFile>();
+
   /** What the main pane shows, when that is a note or a collection. */
   private openNow(): OpenNow | null {
     const file = (this.app.workspace.getMostRecentLeaf()?.view as { file?: TFile | null } | undefined)?.file;
@@ -582,9 +585,11 @@ export default class KibakoPlugin extends Plugin {
     if (own) return { kind: "collection", path, title: own.name, type: own };
     if (file.extension !== "md") return null;
     const type = this.store.typeAt(path);
-    return type
+    const open: OpenNow = type
       ? { kind: "note", path, title: file.basename, type }
       : { kind: "ordinary", path, title: file.basename };
+    this.opened.set(open, file);
+    return open;
   }
 
   private async inWords(open: OpenNow): Promise<{ words: string; about: string }> {
@@ -593,10 +598,15 @@ export default class KibakoPlugin extends Plugin {
       const some = shown.length === all ? "" : `, ${shown.length} of ${all}`;
       return { words: collectionInWords(open, shown, all, inCards), about: `${open.title}${some}` };
     }
-    const file = this.app.vault.getFileByPath(open.path);
-    if (file) await this.saveEditorsOf(file);
-    const text = file ? await this.app.vault.read(file) : "";
-    return { words: noteInWords(open, text), about: aboutNote(open.title, text) };
+    // Asked about a while ago, it may have another name now.
+    const file = this.opened.get(open) ?? this.app.vault.getFileByPath(open.path);
+    if (!file) throw new Error(`${open.path} is not there`);
+    await this.saveEditorsOf(file);
+    const text = await this.app.vault.read(file);
+    return {
+      words: noteInWords({ ...open, path: file.path }, text),
+      about: aboutNote(file.basename, text),
+    };
   }
 
   /**
