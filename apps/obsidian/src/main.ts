@@ -54,6 +54,8 @@ interface Settings {
   matchTheme: boolean;
   /** Go to Home whenever the vault opens. Without it, Home shows only when no tab is open. */
   startAtHome: boolean;
+  /** Leave out the tabs above the left sidebar that Kibako's own row makes needless. */
+  hideTabs: boolean;
   /** Offer notes to link when the person types @ and a name. */
   linkWithAt: boolean;
   /** Folders whose ordinary notes Kibako lists nowhere. */
@@ -67,6 +69,7 @@ const DEFAULTS: Settings = {
   openAsPage: true,
   matchTheme: false,
   startAtHome: false,
+  hideTabs: true,
   linkWithAt: true,
   hiddenFolders: [],
   welcomed: false,
@@ -189,7 +192,7 @@ export default class KibakoPlugin extends Plugin {
       this.started = this.start();
     });
     this.register(() => {
-      document.body.removeClass("kibako-paper");
+      document.body.removeClass("kibako-paper", "kibako-hide-tabs");
       this.tops.remove();
       // By leaf, not in `document`: notes can be in windows of their own.
       for (const leaf of this.app.workspace.getLeavesOfType("markdown"))
@@ -379,6 +382,7 @@ export default class KibakoPlugin extends Plugin {
   private async refreshOwn(): Promise<void> {
     // Obsidian's own panes: the left side, whichever list is in it, and notes in the editor.
     document.body.toggleClass("kibako-paper", !this.settings.matchTheme);
+    document.body.toggleClass("kibako-hide-tabs", this.settings.hideTabs);
     this.drawTops();
     const leaves = OWN_VIEWS.flatMap((type) => this.app.workspace.getLeavesOfType(type));
     await Promise.allSettled(
@@ -1086,6 +1090,14 @@ class KibakoSettings extends PluginSettingTab {
         t
           .setValue(plugin.settings.matchTheme)
           .onChange((matchTheme) => void plugin.saveSettings({ matchTheme })),
+      );
+    new Setting(containerEl)
+      .setName("Hide Obsidian's sidebar tabs")
+      .setDesc(
+        "On: the icons for files, search, bookmarks and Kibako at the top of the left sidebar are hidden. They come back while search or bookmarks is open there.",
+      )
+      .addToggle((t) =>
+        t.setValue(plugin.settings.hideTabs).onChange((hideTabs) => void plugin.saveSettings({ hideTabs })),
       );
     new Setting(containerEl)
       .setName("Collections")

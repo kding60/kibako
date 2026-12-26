@@ -245,6 +245,25 @@
 ) {
   --tab-background-active: var(--kibako-paper);
 }
+/* Kibako's row above either list leads to the other and to Home, so the tabs for them are needless. While another
+   pane is open there they are the only way back, and tabs of other plugins always stay. */
+.kibako-hide-tabs
+  .mod-left-split
+  .workspace-tabs:has(
+    > .workspace-tab-container > .workspace-leaf:not([style*="none"]) > [data-type="kibako-sidebar"],
+    > .workspace-tab-container
+      > .workspace-leaf:not([style*="none"])
+      > [data-type="file-explorer"]
+      > .kibako-top
+  )
+  .workspace-tab-header:is(
+    [data-type="kibako-sidebar"],
+    [data-type="file-explorer"],
+    [data-type="search"],
+    [data-type="bookmarks"]
+  ) {
+  display: none;
+}
 /* Obsidian sizes every button as a one-line control with its own corner curve; ours also hold whole
    steps and rows. */
 .kibako button {
