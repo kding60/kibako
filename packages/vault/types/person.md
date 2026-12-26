@@ -10,6 +10,7 @@ The people you care about: what matters to them, times you caught up, and what y
 - Leave out sensitive things (health beyond what they can't eat, money, politics, faith) unless you ask for them to be kept.
 - This is a memory aid, not a contact manager. Never remark on how long it has been since you spoke to someone.
 - Something you said you would do goes under **Things I said I'd do**, with a date only if you gave one.
+- `favorite` is yours, for the people you talk to most: only tick it when you say so.
 - `birthday` is `1990-04-12`, or `--04-12` when the year is unknown.
 
 ```yaml
@@ -32,6 +33,7 @@ fields:
   dietary: { type: list, label: Dietary needs }
   email: list
   phone: text
+  favorite: { type: checkbox, label: Favorites, icon: star }
 
 sections:
   Things I said I'd do: { type: tasks, remind: true, also: [Promises, Follow-ups] }
@@ -41,6 +43,7 @@ sections:
 
 card:
   avatar: true
+  bookmark: favorite
   subtitle: [role, company]
   show: [relationship, location]
 
@@ -52,4 +55,5 @@ page:
 collection:
   style: index
   title: Everyone
+  first: favorite
 ```

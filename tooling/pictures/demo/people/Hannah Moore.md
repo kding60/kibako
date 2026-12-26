@@ -6,6 +6,7 @@ met: Book club
 birthday: --12-31
 interests: [historical fiction, sea swimming, baking bread]
 dietary: [no shellfish]
+favorite: true
 ---
 ## Things I said I'd do
 
