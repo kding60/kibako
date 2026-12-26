@@ -21,6 +21,7 @@ const priya = {
   titles: ["Priya Raman"],
   aliases: ["Pip"],
   archived: false,
+  first: false,
 };
 
 /** One note with the cursor at its end. */

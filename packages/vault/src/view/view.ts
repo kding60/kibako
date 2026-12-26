@@ -232,6 +232,8 @@ export interface DetailSpec {
  * joins the first group it matches); a group nothing matches is left out.
  */
 export interface SectionsSpec {
+  /** A checkbox: every ticked record stands between the groups and the rest, whatever group it is in too. */
+  first?: { field: FieldRef; title: string };
   groups: { title: string; rules: SignalRule[] }[];
   rest: {
     title: string;

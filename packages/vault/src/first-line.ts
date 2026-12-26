@@ -74,10 +74,14 @@ export function wordsAround(line: string, link: string): string {
     const after = rest.startsWith(name) ? rest.slice(name.length) : rest;
     if (!/[\p{L}\p{N}]/u.test(after)) return "";
     const said = /^\s*(?::|[-–—]\s)\s*(.+)$/u.exec(after)?.[1];
-    if (said) return (said.charAt(0).toUpperCase() + said.slice(1)).slice(0, LONGEST);
+    if (said) return shortened(said.charAt(0).toUpperCase() + said.slice(1));
   }
-  return (nearEnd(before) + rest).slice(0, LONGEST);
+  return shortened(nearEnd(before) + rest);
 }
+
+/** Ends at a word, and says that there was more. */
+const shortened = (text: string) =>
+  text.length <= LONGEST ? text : `${text.slice(0, LONGEST - 1).replace(/\s+\S{0,20}$/, "")}…`;
 
 /** The end of the words before a link: all of them, or from the last sentence or word that is near enough. */
 function nearEnd(before: string): string {

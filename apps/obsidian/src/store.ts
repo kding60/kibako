@@ -30,6 +30,7 @@ import {
   type VaultType,
   wordsAround,
 } from "@core/vault";
+import { getField } from "@core/vault/view";
 import type { ViewRecord } from "@core/views";
 import { type App, moment, TFile, TFolder } from "obsidian";
 import { byCategory, type Category, placeOfNote, type WithNotes } from "./categories.ts";
@@ -109,6 +110,8 @@ export interface Linkable {
   /** Other names the person gave it, in Obsidian's own property. */
   aliases: string[];
   archived: boolean;
+  /** Ticked as one of those its collection leads with. */
+  first: boolean;
 }
 
 /** A property that may be one name or several. */
@@ -228,18 +231,21 @@ export class Store {
 
   /** Every note of a type with what it goes by, from Obsidian's own index (no file read). */
   linkable(): Linkable[] {
-    return this.collections().flatMap(({ type, files, archived }) =>
-      [...files, ...archived].map((file) => {
-        const { title, aliases, alias } = this.app.metadataCache.getFileCache(file)?.frontmatter ?? {};
+    return this.collections().flatMap(({ type, files, archived }) => {
+      const first = type.view.collection.sections?.first?.field;
+      return [...files, ...archived].map((file) => {
+        const properties = this.app.metadataCache.getFileCache(file)?.frontmatter ?? {};
+        const { title, aliases, alias } = properties;
         return {
           file,
           type,
           titles: [...new Set([file.basename, ...namesIn(typeof title === "string" ? [title] : [])])],
           aliases: [...namesIn(aliases), ...namesIn(alias)],
           archived: this.isArchived(file),
+          first: first !== undefined && getField(properties, first) === true,
         };
-      }),
-    );
+      });
+    });
   }
 
   /** Every note that is in no collection, except templates and the folders the person hides. */

@@ -152,6 +152,102 @@ describe("CollectionView", () => {
     expect(card()).toHaveTextContent(/^Atoi$/);
   });
 
+  describe("the ticked ones above the list", () => {
+    const task = (what: string) => [{ what, done: false }];
+    const rule = {
+      when: "open_item",
+      field: "data.todo",
+      label_key: "what",
+      date_key: "due",
+      done_key: "done",
+      due: "undated",
+      label: "To do",
+    } as const;
+    const led: CollectionSpec = {
+      cards: config.cards,
+      browse: { filters: STAR, sorts: [], by_name: true },
+      sections: {
+        first: { field: "data.star", title: "Stars" },
+        groups: [{ title: "Waiting", rules: [rule] }],
+        rest: { title: "All cards", letters: true },
+      },
+    };
+    const some = [
+      record("Trie", { star: true }),
+      record("Atoi", { star: true, todo: task("Redo") }),
+      record("Two Sum", {}),
+      record("Old", { star: true, archived: true }),
+    ];
+    const headings = () => screen.queryAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+
+    it("stand there by name, whatever else is said of them, and in the list too", () => {
+      render(<View config={led} records={some} />);
+      expect(headings()).toEqual(["Waiting1", "Stars2", "All cards3"]);
+      expect(listed()).toEqual(["Atoi", "Atoi", "Trie", "Atoi", "Trie", "Two Sum"]);
+      // With only those chosen, the list is all of them already.
+      fireEvent.click(screen.getByRole("button", { name: /^Star \d/ }));
+      expect(headings()).toEqual(["Waiting1", "All cards2"]);
+    });
+
+    it.each([
+      ["with something to choose", led],
+      ["with nothing to choose", { cards: led.cards, sections: led.sections } as CollectionSpec],
+    ])("leave without taking the focus down the page, %s", (_, config) => {
+      const { rerender } = render(<View config={config} records={some} />);
+      const stars = () => within(screen.getByRole("region", { name: /^Stars/ }));
+      stars().getAllByRole("button", { name: "Star" })[0]?.focus();
+      const [trie, atoi, ...others] = some as [ViewRecord, ViewRecord, ...ViewRecord[]];
+      rerender(
+        <View
+          config={config}
+          records={[trie, { ...atoi, data: { ...atoi.data, star: false } }, ...others]}
+        />,
+      );
+      expect(stars().getByRole("link", { name: "Trie" }).closest("li")).toContainElement(
+        document.activeElement as HTMLElement,
+      );
+    });
+  });
+
+  it("a ticked note says above the list what a heading says for it below, in the order of its number", () => {
+    const order = ["medium", "easy"];
+    const cards = { header: { title: "data.title", subtitle: "data.level" }, body: [] };
+    const sections: CollectionSpec["sections"] = {
+      first: { field: "data.star", title: "Stars" },
+      groups: [],
+      rest: { title: "All", letters: true },
+    };
+    const browse: CollectionSpec["browse"] = {
+      filters: [],
+      sorts: [{ field: "data.level", label: "Level", by: "value", order }],
+    };
+    const some = [
+      record("10. Ten", { star: true, level: "easy" }),
+      record("2. Two", { star: true, level: "easy" }),
+      record("3. Three", { level: "medium" }),
+    ];
+    const above = () =>
+      within(screen.getByRole("region", { name: /^Stars/ }))
+        .getAllByRole("listitem")
+        .map((row) => row.textContent);
+    const { rerender } = render(<View config={{ cards, sections, browse }} records={some} />);
+    expect(above()).toEqual(["2. Twoeasy", "10. Teneasy"]);
+    rerender(<View config={{ cards, sections }} records={some} />);
+    expect(above()).toEqual(["2. Twoeasy", "10. Teneasy"]);
+  });
+
+  it("when a note leaves from both places, the next in the list has the focus", () => {
+    const first = { field: "data.star", title: "Stars" };
+    const sections = { first, groups: [], rest: { title: "All", letters: true } };
+    const some = ["Ann", "Bob", "Cy"].map((name, i) => record(name, { star: i === 0, number: i }));
+    const { rerender } = render(<View config={{ ...config, sections }} records={some} />);
+    screen.getAllByRole("link", { name: "Ann" })[1]?.focus();
+    rerender(<View config={{ ...config, sections }} records={some.slice(1)} />);
+    expect(screen.getByRole("link", { name: "Bob" }).closest("li")).toContainElement(
+      document.activeElement as HTMLElement,
+    );
+  });
+
   it("tall covers wait for the first picture, and leave the excerpt to the page", () => {
     const cover = {
       field: "data.title",

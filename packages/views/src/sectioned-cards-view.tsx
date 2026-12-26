@@ -41,18 +41,22 @@ export function byLetter<T>(
 
 /**
  * Notes grouped by attention: each group (people: "Things I said I'd do") lists its records most urgent
- * first, a line each with the reason; then the rest section lists everyone A–Z as a compact index, with
- * the letters in its margin when `letters` is set. With `rest.layout: "cards"` both are cards.
+ * first, a line each with the reason; then come the ticked ones of `first`; then the rest section lists
+ * everyone A–Z as a compact index, with the letters in its margin when `letters` is set. With
+ * `rest.layout: "cards"` the groups and the rest are cards.
  */
 export function SectionedCardsView({
   records,
   config,
+  firstConfig = config,
   sections,
   groups: given,
   actions,
   now,
   timeZone,
 }: CollectionProps<CardSpec> & {
+  /** The lines of `first`, which have none of the headings of `groups` to say something for them. */
+  firstConfig?: CardSpec;
   sections: SectionsSpec;
   /** The rest section in an order of the person's choosing, instead of A to Z. */
   groups?: Arranged<ViewRecord>[];
@@ -64,7 +68,15 @@ export function SectionedCardsView({
   // `rest.layout: "cards"`: only what no group holds, in the collection's own order.
   const grouped = new Set(groups.flatMap((g) => g.items.map((i) => i.record)));
   const restCards = sections.rest.layout === "cards" ? records.filter((r) => !grouped.has(r)) : undefined;
-  const byName = (a: ViewRecord, b: ViewRecord) => titleOf(a, config).localeCompare(titleOf(b, config), "en");
+  const { first } = sections;
+  const ticked = first ? active.filter((r) => getField(r.data, first.field) === true) : [];
+  // When they are all there is, such as after choosing only those, the list itself is enough.
+  const leading = ticked.length < records.length ? ticked : [];
+  const above = groups.length > 0 || leading.length > 0;
+  /** Those whose reason is said above the list. */
+  const told = new Set([...grouped, ...leading]);
+  const byName = (a: ViewRecord, b: ViewRecord) =>
+    titleOf(a, config).localeCompare(titleOf(b, config), "en", { sensitivity: "base", numeric: true });
   // Without letters it is one list, across and then down like those under headings.
   const lists =
     given ??
@@ -72,7 +84,7 @@ export function SectionedCardsView({
       ? undefined
       : [{ heading: null, records: sections.rest.as_given ? [...records] : [...records].sort(byName) }]);
   // Under the heading of the rest, when it has one.
-  const Under = groups.length > 0 ? "h3" : "h2";
+  const Under = above ? "h3" : "h2";
 
   return (
     <div className="flex flex-col gap-12">
@@ -123,10 +135,34 @@ export function SectionedCardsView({
         </div>
       ) : null}
 
+      {first && leading.length > 0 ? (
+        <section aria-labelledby={`${id}-first`} className="min-w-0">
+          <h2 id={`${id}-first`} className="t-section mb-1.5 flex items-baseline gap-2.5">
+            {first.title}
+            <span className="tabular font-normal font-sans text-muted-foreground text-sm">
+              {leading.length}
+            </span>
+          </h2>
+          <ul className="grid grid-cols-1 gap-x-10 md:grid-cols-2 xl:grid-cols-3">
+            {(given ? leading : leading.sort(byName)).map((record) => (
+              <IndexRow
+                key={record.id}
+                record={record}
+                says={grouped.has(record) ? "what" : "both"}
+                config={firstConfig}
+                actions={actions}
+                now={now}
+                timeZone={timeZone}
+              />
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       {restCards?.length === 0 ? null : (
         <section aria-label={sections.rest.title} className="min-w-0">
           {/* With nothing above them these are all there is, which the page's own title says. */}
-          {groups.length > 0 ? (
+          {above ? (
             <h2 className="t-section mb-3 flex items-baseline gap-2.5">
               {sections.rest.title}
               <span className="tabular font-normal font-sans text-muted-foreground text-sm">
@@ -182,7 +218,7 @@ export function SectionedCardsView({
                         key={record.id}
                         record={record}
                         under={heading}
-                        says={grouped.has(record) ? "what" : "both"}
+                        says={told.has(record) ? "what" : "both"}
                         config={config}
                         actions={actions}
                         now={now}
@@ -206,7 +242,7 @@ export function SectionedCardsView({
                       <IndexRow
                         key={record.id}
                         record={record}
-                        says={grouped.has(record) ? "what" : "both"}
+                        says={told.has(record) ? "what" : "both"}
                         config={config}
                         actions={actions}
                         now={now}

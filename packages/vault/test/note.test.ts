@@ -464,6 +464,14 @@ it.each([
   expect(wordsAround(line, "[[Priya Raman]]")).toBe(words);
 });
 
+it("wordsAround ends a long paragraph at a word, and says there was more", () => {
+  const words = wordsAround(`Tea with [[Priya Raman]]. ${"Then we walked. ".repeat(40)}`, "[[Priya Raman]]");
+  expect(words.length).toBeLessThanOrEqual(300);
+  expect(words).toMatch(/^Tea with Priya Raman\. .+ (?:Then|we|walked\.)…$/);
+  // Without spaces to end at, it is cut where it is full.
+  expect(wordsAround(`和 [[Priya Raman]]${"走".repeat(400)}`, "[[Priya Raman]]")).toHaveLength(300);
+});
+
 describe("archiving", () => {
   const text = "---\nkibako: person # hers\n# my own words\n---\n## Notes\nTall.\n";
   const person = typeOf("person");
