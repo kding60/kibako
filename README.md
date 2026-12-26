@@ -63,7 +63,7 @@ A problem links to its pattern, and keeps your solution, your slips and when you
 
 Say "save this recipe" or "remember that Hannah got the library job", and your assistant writes the note.
 
-- **Claude Desktop, claude.ai and ChatGPT** connect through a small server. They add notes freely, and anything that changes or deletes one waits in Suggestions for you to approve. Claude Desktop's server runs on your computer; claude.ai and ChatGPT need one you host, which works on the vault's private GitHub repo.
+- **Claude Desktop, claude.ai and ChatGPT** connect through a small server. They add notes freely, and anything that changes or deletes one waits at the top of your Inbox for you to approve. Claude Desktop's server runs on your computer; claude.ai and ChatGPT need one you host, which works on the vault's private GitHub repo.
 - **Claude Code** works in the vault's folder with a skill, which tells it to ask you before it changes or removes anything, and a checker for what it wrote.
 
 <picture>

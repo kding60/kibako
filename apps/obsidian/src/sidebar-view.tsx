@@ -14,7 +14,7 @@ import {
   toggled,
 } from "./arrangement.ts";
 import { Icon, KIBAKO_ICON } from "./icon.tsx";
-import { topLevel } from "./other-notes.ts";
+import { INBOX, topLevel } from "./other-notes.ts";
 import { ReactView } from "./react-view.tsx";
 import { reorderable } from "./reorder.ts";
 import type { Listing, TypeCollection } from "./store.ts";
@@ -33,7 +33,7 @@ import {
 
 export const SIDEBAR_VIEW = "kibako-sidebar";
 
-/** Home, Suggestions and the collections in Obsidian's left sidebar, in place of the folders. */
+/** Home, the Inbox and the collections in Obsidian's left sidebar, in place of the folders. */
 export class SidebarView extends ReactView {
   override navigation = false;
 
@@ -158,28 +158,52 @@ function TypeRow({ host, type, files }: TypeCollection & { host: Host }) {
           {files.length}
         </span>
       </Item>
-      {/* Beside the link, not in it: the count gives way to "add one" under the pointer. */}
-      <button
-        type="button"
-        aria-label={`New ${type.noun}`}
-        onClick={() => host.newNoteOf(type)}
-        className="kibako-rail-add absolute top-0.5 right-1 flex size-7 items-center justify-center rounded-md text-rail-muted opacity-0 outline-none hover:bg-foreground/8 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-hover/type:opacity-100"
-      >
-        <Icon name="plus" />
-      </button>
+      <RowButton icon="plus" label={`New ${type.noun}`} onClick={() => host.newNoteOf(type)} />
     </div>
+  );
+}
+
+/** Beside the row's link, not in it, and only under the pointer: a count gives way to it. In a `group/type`. */
+function RowButton({ icon, label, onClick }: { icon: string; label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className="kibako-rail-add absolute top-0.5 right-1 flex size-7 items-center justify-center rounded-md text-rail-muted opacity-0 outline-none hover:bg-foreground/8 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-hover/type:opacity-100"
+    >
+      <Icon name={icon} />
+    </button>
   );
 }
 
 function CountedRow({
   count,
+  waiting = 0,
   children,
   ...item
-}: Omit<Parameters<typeof Item>[0], "children"> & { count: number; children: string }) {
+}: Omit<Parameters<typeof Item>[0], "children"> & {
+  /** Null where there is no list to count. */
+  count: number | null;
+  /** How many of an assistant's suggestions wait there. */
+  waiting?: number;
+  children: string;
+}) {
   return (
     <Item {...item}>
       <span className="min-w-0 flex-1 truncate">{children}</span>
-      <span className="tabular text-rail-muted text-xs">{count}</span>
+      {waiting > 0 ? (
+        <span className="tabular min-w-5 rounded-full bg-pending px-1.5 text-center font-semibold text-[0.75rem] text-pending-ink leading-5">
+          {waiting}
+          <span className="sr-only"> waiting for review</span>
+        </span>
+      ) : null}
+      {count === null ? null : (
+        <span className="tabular text-rail-muted text-xs">
+          {count}
+          {waiting > 0 ? <span className="sr-only"> notes</span> : null}
+        </span>
+      )}
     </Item>
   );
 }
@@ -370,6 +394,7 @@ export function Sidebar({ host }: { host: Host }) {
   const waiting = store.suggestions.length;
   const listing = store.listing();
   const inbox = store.inboxFolder();
+  const inInbox = current === `folder:${inbox ?? INBOX}`;
   return (
     <nav aria-label="Kibako" className="flex min-h-full flex-col px-3 pt-2 pb-3 text-sidebar-foreground">
       {/* Things to do, in a frame each; the lists below are places to go. */}
@@ -386,29 +411,29 @@ export function Sidebar({ host }: { host: Host }) {
         <Item href={HOME_HREF} icon="house" current={current === "home"}>
           Home
         </Item>
-        <Item href={SUGGESTIONS_HREF} icon="message-square" current={current === "suggestions"}>
-          <span className="flex-1">Suggestions</span>
-          {waiting > 0 ? (
-            <span className="tabular min-w-5 rounded-full bg-pending px-1.5 text-center font-semibold text-[0.75rem] text-pending-ink leading-5">
-              {waiting}
-              <span className="sr-only"> waiting for review</span>
-            </span>
-          ) : null}
-        </Item>
-        {inbox !== null ? (
+        {/* Without a folder it is here for as long as something waits, or the person is still on it. */}
+        {inbox !== null || waiting > 0 || inInbox ? (
           <CountedRow
-            href={folderHref(inbox)}
+            href={inbox === null ? SUGGESTIONS_HREF : folderHref(inbox)}
             icon="inbox"
-            current={current === `folder:${inbox}`}
-            count={listing.inbox.length}
+            current={inInbox}
+            waiting={waiting}
+            // Beside the amber number a 0 would only be misread.
+            count={
+              inbox === null || (waiting > 0 && listing.inbox.length === 0) ? null : listing.inbox.length
+            }
           >
             Inbox
           </CountedRow>
         ) : null}
         {store.days().length > 0 ? (
-          <Item href={JOURNAL_HREF} icon="calendar-days" current={current === "journal"}>
-            Journal
-          </Item>
+          <div className="group/type relative">
+            <Item href={JOURNAL_HREF} icon="calendar-days" current={current === "journal"}>
+              Journal
+            </Item>
+            {/* Not a plus: there is one note a day, and it can be there already. */}
+            <RowButton icon="pencil" label="Write today’s note" onClick={host.openToday} />
+          </div>
         ) : null}
       </div>
       <Sections host={host} listing={listing} />

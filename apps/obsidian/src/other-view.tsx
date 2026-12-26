@@ -112,15 +112,14 @@ export class OtherView extends ReactView {
 
   protected async draw(host: Host): Promise<ReactNode> {
     const inboxFolder = host.store.inboxFolder();
-    // The tab can be older than the way the folder is written now.
-    const only = (isInbox(this.folder) && inboxFolder) || this.folder;
+    const only = this.folder;
     const { categories, inbox, others } = host.store.listing(true);
-    if (!this.category && only !== "" && only === inboxFolder) {
+    if (!this.category && isInbox(only)) {
       const newest = [...inbox].sort((a, b) => b.stat.mtime - a.stat.mtime);
       return (
         <InboxPage
           host={host}
-          folder={only}
+          folder={inboxFolder}
           list={
             await listOf(host.store, newest, SHOWN_ON_PAGE, this.opened.has(only), (file) =>
               host.store.openingOf(file),
@@ -133,8 +132,8 @@ export class OtherView extends ReactView {
         />
       );
     }
-    const inFolder = isInbox(only) ? inbox : others.filter((f) => only === "" || topFolder(f.path) === only);
-    // A tab left open on a folder that has since become a category's shows the category's notes.
+    const inFolder = others.filter((f) => only === "" || topFolder(f.path) === only);
+    // A tab left open on a folder that has since become a category's shows the category's notes, but not the Inbox's.
     const place = only && inFolder.length === 0 ? placeOfNote(`${only}/`, host.store.typesByName()) : null;
     /** The same, for a folder that a type has now. */
     const type =

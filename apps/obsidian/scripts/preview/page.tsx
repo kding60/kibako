@@ -1,6 +1,7 @@
 // Draws one collection or one note with the plugin's own components. Bundled for a browser by preview.ts.
 import {
   firstLine,
+  firstWords,
   headingWords,
   imageFinder,
   noteTypeOf,
@@ -17,10 +18,11 @@ import { createRoot } from "react-dom/client";
 import { UNARRANGED } from "../../src/arrangement.ts";
 import { byCategory, placeOfNote } from "../../src/categories.ts";
 import { commonHeadings, dayName, type Entry, entriesOf } from "../../src/daily-notes.ts";
+import { InboxPage } from "../../src/inbox-page.tsx";
 import { Journal } from "../../src/journal.tsx";
 import { NoteList } from "../../src/other-view.tsx";
 import { Sidebar } from "../../src/sidebar-view.tsx";
-import type { Day, LoadedNote } from "../../src/store.ts";
+import type { Day, LoadedNote, WaitingSuggestion } from "../../src/store.ts";
 import { Collection, type Host, NotePage, noteHref, Root } from "../../src/ui.tsx";
 
 export interface Vault {
@@ -32,7 +34,7 @@ export interface Vault {
 
 declare global {
   interface Window {
-    /** `what`: a type ("recipe") and how to see it ("recipe:list+compact"), a note's path, "sidebar", "journal" or "journal:" and a heading. */
+    /** `what`: a type ("recipe") and how to see it ("recipe:list+compact"), a note's path, "journal" or "journal:" and a heading, "sidebar" or "inbox" (":2": that many suggestions wait; "inbox:2+nofolder"). */
     draw: (vault: Vault, what: string) => Promise<void>;
   }
 }
@@ -78,8 +80,61 @@ function besides(vault: Vault, types: VaultType[], own: VaultType) {
   });
 }
 
+/** As many as wanted, made up: an edit, a long one, a deletion, then the same again. */
+function suggested(count: number): WaitingSuggestion[] {
+  const kinds: Omit<WaitingSuggestion, "file" | "made">[] = [
+    {
+      note: "people/Priya Raman.md",
+      from: "ChatGPT",
+      why: "You said she and Mira moved to Bath last weekend.",
+      change: { before: 'location: "Bristol, UK"', after: 'location: "Bath, UK"' },
+    },
+    {
+      note: "memory/The boiler loses pressure in cold weather.md",
+      from: "Claude",
+      why: "You said the engineer wants it at 1.2 bar, not 1.5.",
+      change: {
+        before: "Top it up to 1.5 bar.",
+        after:
+          "Top it up to 1.2 bar.\nClose both valves again afterwards.\nCall the engineer if it drops twice in a week.",
+      },
+    },
+    { note: "cooking/Kimchi Fried Rice.md", from: "Claude", why: "You have two of these." },
+  ];
+  return Array.from({ length: count }, (_, i) => ({
+    ...(kinds[i % kinds.length] as (typeof kinds)[number]),
+    file: `_suggestions/${i}.md`,
+    made: new Date(2026, 11, 20, 9 + i).toISOString(),
+  }));
+}
+
+/** The inbox of the made-up vault. A suggestion that is decided goes, but no note changes. */
+function InboxPreview({ host, vault, words }: { host: Host; vault: Vault; words: string[] }) {
+  const [suggestions, setSuggestions] = useState(() => suggested(Number(words[0] ?? 0)));
+  const folder = words.includes("nofolder") ? null : "inbox";
+  const rows = vault.texts.flatMap(([path, text]) =>
+    folder && path.startsWith("inbox/")
+      ? [{ file: fileOf(path) as TFile, line: firstWords(text), archived: false }]
+      : [],
+  );
+  const decide = async (item: WaitingSuggestion) => {
+    setSuggestions((left) => left.filter((s) => s !== item));
+    return { ok: true };
+  };
+  const store = { ...host.store, suggestions, typeAt: () => undefined, approve: decide, reject: decide };
+  return (
+    <InboxPage
+      host={{ ...host, store } as unknown as Host}
+      folder={folder}
+      list={{ rows, count: rows.length, archived: 0 }}
+      showAll={() => {}}
+    />
+  );
+}
+
 /** The sidebar over the made-up vault; what is moved or closed stays so until the page goes. */
-function SidebarPreview({ host, vault, types }: { host: Host; vault: Vault; types: VaultType[] }) {
+function SidebarPreview(props: { host: Host; vault: Vault; types: VaultType[]; waiting: number }) {
+  const { host, vault, types, waiting } = props;
   const [sidebar, arrangeSidebar] = useState(UNARRANGED);
   const files = vault.texts
     .filter(([path]) => !path.startsWith("_"))
@@ -92,6 +147,7 @@ function SidebarPreview({ host, vault, types }: { host: Host; vault: Vault; type
   );
   const store = {
     ...host.store,
+    suggestions: suggested(waiting),
     days: () => files.filter((f) => dayName(f.path, "journal")),
     listing: () => byCategory(collections, others),
     inboxFolder: () => (others.some((f) => f.path.startsWith("inbox/")) ? "inbox" : null),
@@ -179,7 +235,7 @@ window.draw = async (vault, what) => {
   const [page, chosen = null] = what.split(":");
   const own = types.find((t) => t.id === page);
   const note = notes.find((n) => n.record.id === what);
-  if (!own && !note && page !== "journal" && page !== "sidebar")
+  if (!own && !note && !["journal", "sidebar", "inbox"].includes(page ?? ""))
     throw new Error(`"${what}" is not a type, nor the path of a note that has one`);
 
   const nothing = () => {};
@@ -193,7 +249,10 @@ window.draw = async (vault, what) => {
   } as unknown as Host;
   const journal = page === "journal" ? await drawJournal(host, vault, chosen) : null;
   const root = createRoot(document.getElementById("pane") as HTMLElement);
-  if (page === "sidebar") return root.render(<SidebarPreview host={host} vault={vault} types={types} />);
+  if (page === "sidebar")
+    return root.render(
+      <SidebarPreview host={host} vault={vault} types={types} waiting={Number(chosen ?? 0)} />,
+    );
   root.render(
     <Root host={host} path={what}>
       {own ? (
@@ -206,6 +265,8 @@ window.draw = async (vault, what) => {
         />
       ) : note ? (
         <NotePage host={host} note={note} edit={nothing} />
+      ) : page === "inbox" ? (
+        <InboxPreview host={host} vault={vault} words={chosen?.split("+") ?? []} />
       ) : (
         journal
       )}

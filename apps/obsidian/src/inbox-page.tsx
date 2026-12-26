@@ -5,9 +5,10 @@ import { useEffect, useRef } from "react";
 import { ROW } from "./home.tsx";
 import { Icon } from "./icon.tsx";
 import { type Listed, NoteList, type Row } from "./other-view.tsx";
+import { Suggestions, waitingTitle } from "./suggestions.tsx";
 import { fileHref, type Host } from "./ui.tsx";
 
-/** What has no place yet, one list with the newest on top, and how to give each note a place. */
+/** What waits for the person: what assistants suggested, then the notes with no place yet, the newest on top. */
 export function InboxPage({
   host,
   folder,
@@ -15,8 +16,8 @@ export function InboxPage({
   showAll,
 }: {
   host: Host;
-  /** The inbox as the vault writes it. */
-  folder: string;
+  /** The inbox as the vault writes it; null without one, and then only suggestions are here. */
+  folder: string | null;
   list: Listed;
   showAll: () => void;
 }) {
@@ -24,6 +25,9 @@ export function InboxPage({
   /** The note whose button was pressed last, where it stood, and whether it has left since. */
   const sorted = useRef<{ path: string; at: number; gone: boolean } | null>(null);
   const { rows } = list;
+  const { suggestions } = host.store;
+  const waiting = suggestions.length;
+  const none = list.count + list.archived === 0;
   // Once it has a place it is gone from here: the note after it takes the keyboard, and after Undo it does itself.
   useEffect(() => {
     const el = box.current;
@@ -39,18 +43,59 @@ export function InboxPage({
     (next ?? el.querySelector<HTMLElement>("button"))?.focus();
   }, [rows]);
   return (
-    <div ref={box} className="mx-auto max-w-[56rem] px-4 pt-7 pb-16 sm:px-8 sm:pt-10">
-      <PageHeader title="Inbox" description="What you wrote down and haven’t given a place yet.">
-        <button type="button" onClick={host.newInInbox} className={buttonClass.outline}>
-          New note
-        </button>
+    <div
+      ref={box}
+      tabIndex={-1}
+      className="mx-auto max-w-[56rem] px-4 pt-7 pb-16 outline-none sm:px-8 sm:pt-10"
+    >
+      <PageHeader
+        title="Inbox"
+        description={
+          folder === null || (none && waiting > 0)
+            ? "Changes your assistants want to make to your notes. Nothing happens until you say so."
+            : waiting > 0
+              ? "Changes for you to approve, and notes you haven’t given a place yet."
+              : "What you wrote down and haven’t given a place yet."
+        }
+      >
+        {folder === null ? null : (
+          <button type="button" onClick={host.newInInbox} className={buttonClass.outline}>
+            New note
+          </button>
+        )}
       </PageHeader>
-      {list.count + list.archived === 0 ? (
+      <Suggestions
+        host={host}
+        items={suggestions}
+        title={waitingTitle(waiting)}
+        className={none ? "" : "mb-11"}
+        onNone={() => {
+          const el = box.current;
+          (
+            el?.querySelector<HTMLElement>("li > a") ??
+            el?.querySelector<HTMLElement>("button") ??
+            el
+          )?.focus();
+        }}
+      />
+      {none && waiting > 0 ? null : folder === null ? (
+        <EmptyState title="Nothing is waiting" illustration="caught-up">
+          When an assistant wants to change or delete something in a note, it asks here first.
+        </EmptyState>
+      ) : none ? (
         <EmptyState title="Your inbox is empty" illustration="caught-up">
-          Write a note here, or keep one in the folder “{folder}”, until you know where it belongs.
+          Write a note here, or keep one in the folder “{folder}”, until you know where it belongs. When an
+          assistant wants to change or delete something in a note, it asks here first.
         </EmptyState>
       ) : (
-        <NoteList host={host} title="Inbox" bare folder={folder} list={list} showAll={showAll}>
+        <NoteList
+          host={host}
+          title={list.count > 0 ? "Notes to sort" : "Archived notes"}
+          bare={waiting === 0}
+          folder={folder}
+          list={list}
+          showAll={showAll}
+        >
           {rows.map((row, at) => (
             <InboxRow
               key={row.file.path}

@@ -1,9 +1,10 @@
 // pnpm preview <type or note> …: the plugin's pages in a browser without a window, for looking at a change.
 //   pnpm preview recipe "cooking/Beef Pho.md" sidebar journal journal:Learned
+//   pnpm preview inbox:4 inbox:2+nofolder sidebar:2   (so many suggestions wait; no inbox folder)
 //   pnpm preview recipe:list+compact stock:compact shelf:small recipe:bare recipe:display   (what Display can do)
 // Takes each from the made-up vault, wide and narrow, light and dark, and prints where the pictures are.
-// Only collections, notes, the sidebar and the Journal, without "Linked from" and waiting suggestions, and tables and
-// callouts only roughly as Obsidian draws them. Home, the other pages and everything Obsidian draws itself need
+// Only collections, notes, the sidebar, the Inbox and the Journal, without "Linked from" and suggestions on a note's
+// own page, and tables and callouts only roughly as Obsidian draws them. Home, the other pages and everything Obsidian draws itself need
 // `pnpm pictures`. Needs Google Chrome.
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -42,7 +43,7 @@ const vault: Vault = {
 // A mistake in the type or the note being worked on is the likeliest thing to go wrong: say it with its line.
 const types = new Map(readdirSync(TYPES).map((f) => [f.replace(/\.md$/, ""), join(TYPES, f)]));
 const wrong = wanted.flatMap((what) => {
-  if (/^(journal(:|$)|sidebar$)/.test(what)) return [];
+  if (/^(journal|sidebar|inbox)(:|$)/.test(what)) return [];
   const [named = ""] = what.split(":");
   const id = types.has(named) ? named : noteTypeOf(notes.get(what) ?? "");
   const file = id && types.get(id);
@@ -119,7 +120,7 @@ async function take(what: string, look: { size: string; width: number; theme: "l
 
 try {
   for (const what of wanted) {
-    const looks = Object.entries(what === "sidebar" ? SIDEBAR : WIDTHS).flatMap(([size, width]) =>
+    const looks = Object.entries(what.startsWith("sidebar") ? SIDEBAR : WIDTHS).flatMap(([size, width]) =>
       (["light", "dark"] as const).map((theme) => ({ size, width, theme })),
     );
     const taken = await Promise.all(looks.map((look) => take(what, look)));
