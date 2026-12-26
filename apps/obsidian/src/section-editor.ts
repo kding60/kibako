@@ -20,6 +20,7 @@ import {
   WidgetType,
 } from "@codemirror/view";
 import { fenceTracker } from "@core/vault";
+import { codeColours, type Prism } from "./code-colours.ts";
 
 /** What a line of a list starts with: its indent, its bullet or number, and its box. */
 const MARK = /^(\s*)([-*+]|\d+[.)])[ \t]+(?:\[(.)\](?:[ \t]+|$))?|^(\s*)([-*+]|\d+[.)])$/;
@@ -396,6 +397,7 @@ export interface SectionEditorOptions {
   /** What could be meant by the end of these words, such as "@pri" or "[[Pri". */
   offer?: (before: string) => Offered | null;
   attach: (file: File) => Promise<{ ok: true; link: string } | { ok: false; message: string }>;
+  prism: () => Promise<Prism>;
   onChange: (words: string) => void;
   onLeave: () => void;
 }
@@ -407,7 +409,7 @@ export interface Offered {
 }
 
 export function sectionEditor(options: SectionEditorOptions): EditorView {
-  const { parent, value, at, item, look, label, offer, attach, onChange, onLeave } = options;
+  const { parent, value, at, item, look, label, offer, attach, prism, onChange, onLeave } = options;
   const complete = (context: CompletionContext): CompletionResult | null => {
     const found = offer?.(context.state.sliceDoc(0, context.pos));
     if (!found) return null;
@@ -442,6 +444,7 @@ export function sectionEditor(options: SectionEditorOptions): EditorView {
       extensions: [
         history(),
         drawing,
+        codeColours(prism),
         EditorView.lineWrapping,
         EditorView.editorAttributes.of({ class: `kibako-write kibako-write-${look}` }),
         EditorView.contentAttributes.of({

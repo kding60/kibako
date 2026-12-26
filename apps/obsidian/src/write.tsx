@@ -1,5 +1,6 @@
 import type { EditorView } from "@codemirror/view";
 import type { EditorProps } from "@core/views";
+import { loadPrism } from "obsidian";
 import { useContext, useImperativeHandle, useLayoutEffect, useRef } from "react";
 import { NoteContext } from "./context.ts";
 import { sectionEditor } from "./section-editor.ts";
@@ -19,6 +20,7 @@ export function Editor({ value, at, item, look, label, focus, attach, onChange, 
       ...first.current,
       parent: box.current,
       offer: (before) => now.current.note?.offer?.(before, now.current.note.path) ?? null,
+      prism: loadPrism,
       attach: (file) => now.current.attach(file),
       onChange: (words) => now.current.onChange(words),
       onLeave: () => now.current.onLeave(),
