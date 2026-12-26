@@ -133,7 +133,7 @@ export class OtherView extends ReactView {
       );
     }
     const inFolder = others.filter((f) => only === "" || topFolder(f.path) === only);
-    // A tab left open on a folder that has since become a category's shows the category's notes.
+    // A tab left open on a folder that has since become a category's shows the category's notes, but not the Inbox's.
     const place = only && inFolder.length === 0 ? placeOfNote(`${only}/`, host.store.typesByName()) : null;
     /** The same, for a folder that a type has now. */
     const type =

@@ -174,8 +174,9 @@ export default class KibakoPlugin extends Plugin {
     await Promise.allSettled([this.store.loadTypes(), this.store.loadSuggestions()]);
     this.store.ready = true;
     // Tabs from when suggestions had a page of their own, which nothing draws any more.
+    // Without `active`, which would bring each one forward.
     const old = this.app.workspace.getLeavesOfType("kibako-suggestions");
-    await Promise.allSettled(old.map((leaf) => this.showSuggestions(leaf)));
+    await Promise.allSettled(old.map((leaf) => leaf.setViewState(this.inboxState())));
     await this.refresh();
     await this.welcome();
   }
@@ -791,14 +792,14 @@ export default class KibakoPlugin extends Plugin {
 
   /** They are at the top of the Inbox, which is there for them also without a folder. */
   private async openSuggestions(pane: PaneType | boolean = false): Promise<void> {
-    await this.showSuggestions(this.app.workspace.getLeaf(pane));
-  }
-
-  private async showSuggestions(leaf: WorkspaceLeaf): Promise<void> {
-    const folder = this.store.inboxFolder() ?? INBOX;
-    await leaf.setViewState({ type: OTHER_VIEW, state: { folder, category: "" }, active: true });
+    const leaf = this.app.workspace.getLeaf(pane);
+    await leaf.setViewState({ ...this.inboxState(), active: true });
     // The Inbox can be open already, and further down.
     if (leaf.view instanceof OtherView) leaf.view.contentEl.scrollTop = 0;
+  }
+
+  private inboxState(): ViewState {
+    return { type: OTHER_VIEW, state: { folder: this.store.inboxFolder() ?? INBOX, category: "" } };
   }
 
   private async openHome(pane: PaneType | boolean): Promise<void> {

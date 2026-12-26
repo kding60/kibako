@@ -63,7 +63,7 @@ function CardsScene() {
   );
 }
 
-/** Suggestions empty: a closed wooden box with a bay-green seal beside it. */
+/** Nothing is waiting, as in an empty Inbox: a closed wooden box with a bay-green seal beside it. */
 function CaughtUpScene() {
   return (
     <>
