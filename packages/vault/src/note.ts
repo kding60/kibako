@@ -3,6 +3,7 @@
 // that hold the value; the rest of the file stays byte for byte as the person wrote it.
 
 import { isMap, isScalar, LineCounter, parseDocument } from "yaml";
+import type { z } from "zod";
 import { checkValues } from "./check-values.ts";
 import { sameValue } from "./equal.ts";
 import {
@@ -15,7 +16,7 @@ import {
   type TaskItem,
 } from "./items.ts";
 import { fenceTracker, type Problem, plain, slug, splice, splitNote } from "./text.ts";
-import type { FieldDef, SectionDef, VaultType } from "./type-file.ts";
+import { type FieldDef, isoOrYearly, type SectionDef, type VaultType } from "./type-file.ts";
 import type { DetailBlock, DetailSpec, JsonObject, PhotoValue } from "./view/index.ts";
 import { readProperties } from "./yaml.ts";
 
@@ -517,14 +518,28 @@ export function setLogDay(
     : UNUSUAL(def.heading);
 }
 
-/** What the views may set in one press: a checkbox, or the rating the person practises with (null: none yet). */
-function canSet(field: FieldDef | undefined, value: unknown): value is boolean | number | null {
+/** What a page may set: a checkbox, a rating, one of a choice's options or a date (null: none, unless it is required). */
+function canSet(field: FieldDef | undefined, value: unknown): value is Settable {
   if (field?.type === "checkbox") return typeof value === "boolean";
-  if (!field?.practice) return false;
-  return (
-    value === null || (Number.isInteger(value) && Number(value) >= 1 && Number(value) <= (field.max ?? 5))
-  );
+  if (field?.type !== "rating" && field?.type !== "choice" && field?.type !== "date") return false;
+  if (value === null) return !field.required;
+  if (field.type === "choice") return typeof value === "string" && (field.options ?? []).includes(value);
+  if (field.type === "date") return typeof value === "string" && isoOrYearly.safeParse(value).success;
+  return Number.isInteger(value) && Number(value) >= 1 && Number(value) <= (field.max ?? 5);
 }
+
+type Settable = boolean | number | string | null;
+
+/** Words that need no quotes in yaml, whoever reads it: Obsidian's own reader takes a bare "no" for a tick. */
+const BARE = /^(?!(?:true|false|yes|no|on|off|y|n|null)$)\p{L}[\p{L}\p{M}\p{N} '’/&+-]*$/iu;
+const inYaml = (value: Settable): string =>
+  typeof value !== "string" || BARE.test(value) || isoOrYearly.safeParse(value).success
+    ? String(value)
+    : JSON.stringify(value);
+
+/** The comment that ends a property's line, with the space before it; a # inside quotes is not one. */
+const commentOf = (line: string): string =>
+  /^[^:]+:(?:\s*(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'))?(?:(?!\s+#).)*(\s+#.*)?$/.exec(line)?.[1] ?? "";
 
 /**
  * Set one property, adding it at the end of the properties when the note has none yet. Only its line changes,
@@ -533,7 +548,22 @@ function canSet(field: FieldDef | undefined, value: unknown): value is boolean |
 export function setProperty(type: VaultType, text: string, key: string, value: unknown): EditResult {
   const field = type.fields.find((f) => f.key === key);
   if (!canSet(field, value)) return { ok: false, message: "That can only be changed in the note itself." };
+  const { yaml } = splitNote(text);
+  const now = yaml === null ? undefined : readProperties(yaml)?.[key];
+  const empty = now === undefined || now === null || now === "" || (Array.isArray(now) && now.length === 0);
+  // What can't be read is not on the page either, and may be words of theirs. A tick or a star is there all the same.
+  if (field?.type !== "checkbox" && !field?.practice && !empty && !reads(type, key, now))
+    return { ok: false, message: `“${key}” has something else written in it. Change it in the note itself.` };
+  if (value !== null && !reads(type, key, value))
+    return { ok: false, message: `“${value}” can’t be written here. Rename it in the type’s file.` };
   return writeProperty(text, key, value);
+}
+
+/** Whether a property says something its field can be. */
+function reads(type: VaultType, key: string, value: unknown): boolean {
+  const field = type.fields.find((f) => f.key === key);
+  const schema = type.schema.shape[key] as z.ZodType | undefined;
+  return field !== undefined && schema?.safeParse(coerce(field, value)).success === true;
 }
 
 /** Put a note away, of any type or of none, or take it out again. Only that line changes. */
@@ -546,18 +576,18 @@ export function setArchived(text: string, archived: boolean): EditResult {
   return writeProperty(text, ARCHIVED_PROPERTY, archived);
 }
 
-function writeProperty(text: string, key: string, value: boolean | number | null): EditResult {
+function writeProperty(text: string, key: string, value: Settable): EditResult {
   const { yaml, bodyStart, lines } = splitNote(text);
   if (yaml === null) return { ok: false, message: "This note has no properties to change." };
   const before = readProperties(yaml);
   if (before === null)
     return { ok: false, message: "The properties at the top of this note can’t be read. Fix them first." };
-  const line = value === null ? `${key}:` : `${key}: ${value}`;
+  const line = value === null ? `${key}:` : `${key}: ${inYaml(value)}`;
   const eol = /\r?\n/.exec(text)?.[0] ?? "\n";
   const at = lines.findIndex((l, i) => i > 0 && i < bodyStart - 1 && l.startsWith(`${key}:`));
   const next =
     at >= 0
-      ? replaceLine(text, at, (old) => `${line}${/\s+#.*$/.exec(old)?.[0] ?? ""}`)
+      ? replaceLine(text, at, (old) => `${line}${commentOf(old)}`)
       : replaceLine(text, bodyStart - 1, (end) => `${line}${eol}${end}`);
   if (!next.ok) return next;
   return sameValue(readProperties(splitNote(next.text).yaml), { ...before, [key]: value })

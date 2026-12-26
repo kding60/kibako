@@ -205,9 +205,24 @@ export type StripBlock =
     }
   | ({ type: "practice"; review?: { field: FieldRef; label: string } } & PracticeField);
 
+/** A field the person can set on the page, in one press or a date. The rating they practise with is a StripBlock. */
+export type FieldEdit = {
+  field: FieldRef;
+  label: string;
+  /** It can be changed, not taken away. */
+  required?: true;
+} & (
+  | { kind: "choice"; options: string[] }
+  | { kind: "rating"; max: number }
+  /** `yearly`: its year may be unknown. */
+  | { kind: "date"; yearly?: true }
+);
+
 export interface DetailSpec {
   header: { title: FieldRef; subtitle?: SubtitleSpec; badges?: FieldRef[] };
   strip?: StripBlock[];
+  /** What can be set on the page, wherever it stands there. */
+  edits?: FieldEdit[];
   main: DetailBlock[];
   /** With one, the page has two columns. */
   sidebar?: DetailBlock[];
