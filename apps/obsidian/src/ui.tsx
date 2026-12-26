@@ -18,7 +18,7 @@ import {
   type ViewRecord,
 } from "@core/views";
 import { cn } from "cn";
-import { type App, Keymap, Notice, type PaneType, Platform, TFile, type WorkspaceLeaf } from "obsidian";
+import { type App, Keymap, Menu, Notice, type PaneType, Platform, TFile, type WorkspaceLeaf } from "obsidian";
 import { Component, type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Arrangement } from "./arrangement.ts";
@@ -27,6 +27,7 @@ import { NoteContext } from "./context.ts";
 import { Icon } from "./icon.tsx";
 import { Markdown } from "./markdown.tsx";
 import { noteDrag, type Target } from "./note-drag.ts";
+import { showNoteMenu } from "./note-menu.ts";
 import type { LoadedNote, Store, WaitingSuggestion } from "./store.ts";
 import { Suggestions } from "./suggestions.tsx";
 
@@ -152,6 +153,18 @@ function dropTarget(host: Host, at: Element, file: TFile): Target | null {
   return there || !host.store.listsByFolder(path) ? null : { el, folder };
 }
 
+/** The note behind a link of ours, or behind the card or row around what was pressed. */
+function pathAt(target: Element): string | null {
+  const href = target.closest("a")?.getAttribute("href");
+  if (href?.startsWith(NOTE)) return decodeURIComponent(href.slice(NOTE.length));
+  if (href?.startsWith(FILE)) return decodeURIComponent(href.slice(FILE.length));
+  return href ? null : (target.closest("[data-record-id]")?.getAttribute("data-record-id") ?? null);
+}
+
+/** Several notes can be on one page: a link is read from the one it is in. */
+const sourceOf = (link: Element | null, path: string): string =>
+  link?.closest<HTMLElement>("[data-source]")?.dataset.source ?? path;
+
 /** The scoped root: palette, fonts, and links that open inside Obsidian. */
 export function Root({ host, path, children }: { host: Host; path: string; children: ReactNode }) {
   const onClick = (event: MouseEvent) => {
@@ -176,11 +189,21 @@ export function Root({ host, path, children }: { host: Host; path: string; child
     else if (href.startsWith(OTHER_HREF))
       host.openOther(pane, decodeURIComponent(href.slice(OTHER_HREF.length)));
     else if (link?.classList.contains("internal-link")) {
-      // Several notes can be on one page: a link is read from the one it is in.
-      const from = link.closest<HTMLElement>("[data-source]")?.dataset.source ?? path;
-      void host.app.workspace.openLinkText(link.dataset.href ?? href, from, pane);
+      void host.app.workspace.openLinkText(link.dataset.href ?? href, sourceOf(link, path), pane);
     } else return;
     event.preventDefault();
+  };
+  const onContextMenu = (event: MouseEvent) => {
+    // Something drawn inside this note, such as a base or another note, has filled the menu already.
+    if (event.defaultPrevented) return;
+    const target = event.target as Element;
+    const at = pathAt(target);
+    const file = at === null ? null : host.app.vault.getAbstractFileByPath(at);
+    if (file instanceof TFile) return showNoteMenu(host, file, event.nativeEvent);
+    const link = target.closest<HTMLElement>("a.internal-link");
+    const to = link?.dataset.href ?? link?.getAttribute("href");
+    if (to)
+      host.app.workspace.handleLinkContextMenu(Menu.forEvent(event.nativeEvent), to, sourceOf(link, path));
   };
   const drag = noteDrag({
     noteOf: (el) => {
@@ -199,6 +222,7 @@ export function Root({ host, path, children }: { host: Host; path: string; child
         className={host.matchTheme ? "kibako kibako-match" : "kibako"}
         onClick={onClick}
         onAuxClick={onClick}
+        onContextMenu={onContextMenu}
         {...drag}
       >
         <ViewHostContext.Provider value={viewHost}>
