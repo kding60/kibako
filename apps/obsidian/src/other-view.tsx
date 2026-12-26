@@ -5,7 +5,8 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { folderOfCategory, isCategory, placeOfNote } from "./categories.ts";
 import { ROW, Section } from "./home.tsx";
 import { Icon } from "./icon.tsx";
-import { byFolder, topFolder } from "./other-notes.ts";
+import { InboxPage } from "./inbox-page.tsx";
+import { byFolder, isInbox, topFolder } from "./other-notes.ts";
 import { ReactView } from "./react-view.tsx";
 import type { Store } from "./store.ts";
 import { categoryHref, collectionHref, fileHref, type Host, OTHER_HREF } from "./ui.tsx";
@@ -13,20 +14,26 @@ import { categoryHref, collectionHref, fileHref, type Host, OTHER_HREF } from ".
 export const OTHER_VIEW = "kibako-other";
 /** Of each folder, until the person asks for the rest: a daily-notes folder can hold years. */
 export const SHOWN = 8;
-/** The same on a category's own page of notes, which "All 12 notes" leads to. */
-const SHOWN_OF_CATEGORY = 50;
+/** The same on a page of one list: a category's notes, which "All 12 notes" leads to, and the inbox. */
+const SHOWN_ON_PAGE = 50;
+const ANY_OF = new Intl.ListFormat("en-US", { type: "disjunction" });
 
-interface Row {
+export interface Row {
   file: TFile;
+  /** Its first words. */
   line: string;
   archived: boolean;
 }
 
-export const rowsOf = (store: Store, files: readonly TFile[]): Promise<Row[]> =>
+export const rowsOf = (
+  store: Store,
+  files: readonly TFile[],
+  wordsOf = (file: TFile) => store.lineOf(file),
+): Promise<Row[]> =>
   Promise.all(
     files.map(async (file) => ({
       file,
-      line: await store.lineOf(file),
+      line: await wordsOf(file),
       archived: store.isArchived(file),
     })),
   );
@@ -45,10 +52,11 @@ export async function listOf(
   files: readonly TFile[],
   shown: number,
   all: boolean,
+  wordsOf?: (file: TFile) => Promise<string>,
 ): Promise<Listed> {
   const here = files.filter((f) => !store.isArchived(f));
   const away = files.filter((f) => store.isArchived(f));
-  const rows = await rowsOf(store, all ? [...here, ...away] : here.slice(0, shown));
+  const rows = await rowsOf(store, all ? [...here, ...away] : here.slice(0, shown), wordsOf);
   return { rows, count: here.length, archived: away.length };
 }
 
@@ -73,7 +81,11 @@ export class OtherView extends ReactView {
   }
 
   getDisplayText(): string {
-    return this.category ? `${this.category} notes` : this.folder || "Other notes";
+    return this.category
+      ? `${this.category} notes`
+      : isInbox(this.folder)
+        ? "Inbox"
+        : this.folder || "Other notes";
   }
 
   override getState(): Record<string, unknown> {
@@ -95,13 +107,33 @@ export class OtherView extends ReactView {
   }
 
   override getIcon(): string {
-    return this.folder ? "folder" : "files";
+    return isInbox(this.folder) ? "inbox" : this.folder ? "folder" : "files";
   }
 
   protected async draw(host: Host): Promise<ReactNode> {
-    const { folder: only } = this;
-    const { categories, others } = host.store.listing(true);
-    const inFolder = others.filter((f) => only === "" || topFolder(f.path) === only);
+    const inboxFolder = host.store.inboxFolder();
+    // The tab can be older than the way the folder is written now.
+    const only = (isInbox(this.folder) && inboxFolder) || this.folder;
+    const { categories, inbox, others } = host.store.listing(true);
+    if (!this.category && only !== "" && only === inboxFolder) {
+      const newest = [...inbox].sort((a, b) => b.stat.mtime - a.stat.mtime);
+      return (
+        <InboxPage
+          host={host}
+          folder={only}
+          list={
+            await listOf(host.store, newest, SHOWN_ON_PAGE, this.opened.has(only), (file) =>
+              host.store.openingOf(file),
+            )
+          }
+          showAll={() => {
+            this.opened.add(only);
+            void this.refresh();
+          }}
+        />
+      );
+    }
+    const inFolder = isInbox(only) ? inbox : others.filter((f) => only === "" || topFolder(f.path) === only);
     // A tab left open on a folder that has since become a category's shows the category's notes.
     const place = only && inFolder.length === 0 ? placeOfNote(`${only}/`, host.store.typesByName()) : null;
     /** The same, for a folder that a type has now. */
@@ -121,13 +153,19 @@ export class OtherView extends ReactView {
       if (path === top) return null;
       return path.slice(top === "" ? 0 : top.length + 1).replaceAll("/", " / ");
     };
+    const elsewhere = [
+      "a collection",
+      "the folder of a collection or category",
+      ...(inboxFolder === null ? [] : ["the inbox"]),
+      ...(host.store.days().length > 0 ? ["the journal"] : []),
+    ];
     const folders = await Promise.all(
       grouped.map(async (folder) => ({
         folder,
         list: await listOf(
           host.store,
           folder.files,
-          category ? SHOWN_OF_CATEGORY : SHOWN,
+          category ? SHOWN_ON_PAGE : SHOWN,
           this.opened.has(folder.path),
         ),
       })),
@@ -150,9 +188,7 @@ export class OtherView extends ReactView {
           description={
             category || only
               ? undefined
-              : host.store.days().length > 0
-                ? "Everything in this vault that isn’t in a collection, the folder of a collection or category, or the journal."
-                : "Everything in this vault that isn’t in a collection or the folder of a collection or category."
+              : `Everything in this vault that isn’t in ${ANY_OF.format(elsewhere)}.`
           }
         />
         {type ? (
@@ -212,6 +248,7 @@ export function NoteList({
   folder,
   list: { rows, count, archived },
   showAll,
+  children = <NoteRows host={host} rows={rows} />,
 }: {
   host: Host;
   title: string;
@@ -220,6 +257,8 @@ export function NoteList({
   folder?: string;
   list: Listed;
   showAll: () => void;
+  /** The rows, when they are not drawn the usual way. */
+  children?: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const shownBefore = useRef<number | null>(null);
@@ -232,7 +271,7 @@ export function NoteList({
   return (
     <div ref={box} data-folder={folder}>
       <Section title={title} bare={bare}>
-        <NoteRows host={host} rows={rows} />
+        {children}
       </Section>
       {rows.length < count + archived ? (
         <button

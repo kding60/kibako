@@ -52,6 +52,9 @@ export function topLevel<T extends { path: string }>(
 export const topFolder = (path: string): string | null =>
   path.includes("/") ? (path.split("/")[0] ?? null) : null;
 
+/** A folder at the top of the vault for what has no place yet: it has a page of its own beside the Journal. */
+export const isInbox = (folder: string): boolean => folderKey(folder) === "inbox";
+
 /** Folders A to Z, loose notes first; in each, what changed last comes first. */
 export function byFolder<T extends Listed>(files: readonly T[]): Folder<T>[] {
   const folders = new Map<string, T[]>();

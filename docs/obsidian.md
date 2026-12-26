@@ -32,7 +32,7 @@ Then turn on Kibako in Settings → Community plugins. Run the same command agai
   <img src="images/home.webp" alt="Home: two changes waiting for review, the collections with those for Study under their own heading, recently changed notes, and promises, reviews and birthdays coming up.">
 </picture>
 
-The left sidebar has a **Kibako | Folders** switch at the top. Kibako has **New note** with a button beside it to find a note by name, then Home, Suggestions, Journal and every type with its count; the plus beside a type starts a note of that type. Folders is Obsidian's own file list. "Kibako: Switch sidebar between Kibako and folders" does the same from the command palette, and can have a hotkey. Turning the plugin on in Obsidian's settings opens both the sidebar and Home, so turning it off and on brings them back if you have closed them.
+The left sidebar has a **Kibako | Folders** switch at the top. Kibako has **New note** with a button beside it to find a note by name, then Home, Suggestions, Inbox, Journal and every type with its count; the plus beside a type starts a note of that type. Folders is Obsidian's own file list. "Kibako: Switch sidebar between Kibako and folders" does the same from the command palette, and can have a hotkey. Turning the plugin on in Obsidian's settings opens both the sidebar and Home, so turning it off and on brings them back if you have closed them.
 
 Collections that belong together can share a category: put `category: Study` in each of their type files, and the sidebar lists them under **Study** instead of under Collections. The heading opens a page with those collections, what is coming up in them and what changed last. Only the listing changes; the notes stay in their folders.
 
@@ -42,7 +42,7 @@ A note without a type can go with a collection, such as one on what makes you fi
 
 A note can go with a whole category instead, such as a cheat sheet that is neither a problem nor a topic: keep it in the folder that holds the category’s collections, here `study/`, or in a folder there that isn’t a collection’s. This works while every type kept in that folder has the same category. A folder at the top of the vault with the category’s name works too, wherever its types are: for a category Life whose collections are in `ideas/` and `people/`, that is `life/`. The sidebar has **Notes** for these under the collections, and the category’s page lists them. Those kept in a collection’s own folder are only on that collection’s page.
 
-With a mouse you can drag such a note to where it belongs, from any list it is in: onto a collection, a category or a folder in the sidebar, or onto another folder’s list on the page of Other notes. An outline shows where it would go. This moves the file, and links to it follow, as with Obsidian’s own “Move file to…”; **Undo** in the message moves it back. The note stays an ordinary one: dropped on Ideas it is under **Notes** there, and **Turn into…** makes it an idea. Dropped on a category, it goes in the folder that holds the category’s collections, such as `study/`, or else in one with the category’s name, which is made when it isn’t there. Cards can’t be dragged, since the type in their properties says which collection they are in, and neither can days of the Journal. On a phone, use “Move file to…”.
+With a mouse you can drag such a note to where it belongs, from any list it is in: onto a collection, a category, the Inbox or a folder in the sidebar, or onto another folder’s list on the page of Other notes. An outline shows where it would go. This moves the file, and links to it follow, as with Obsidian’s own “Move file to…”; **Undo** in the message moves it back. The note stays an ordinary one: dropped on Ideas it is under **Notes** there, and **Turn into…** makes it an idea. Dropped on a category, it goes in the folder that holds the category’s collections, such as `study/`, or else in one with the category’s name, which is made when it isn’t there. Cards can’t be dragged, since the type in their properties says which collection they are in, and neither can days of the Journal. On a phone, use “Move file to…”.
 
 Home and the sidebar are built from your types, so a new file in `_types/` appears there by itself. The first sentence of a type file says what the collection is for, on its category's page and while the collection is still empty.
 
@@ -79,9 +79,17 @@ It is for reading back. You write in the note as always: the pencil beside a day
 
 Kibako reads the folder and the date format from Daily notes' settings and changes nothing in the notes. They have no type, so assistants connected through a Kibako server don't see them.
 
+### Inbox
+
+A folder named `inbox` at the top of your vault, in capitals or not, is for what you wrote down and haven’t given a place yet. The sidebar has **Inbox** for it, under Suggestions, with how many notes are in it, folders inside it included. Its page has them in one list, newest first, with enough of each to know it by, and **New note** starts one there.
+
+When you know where a note belongs, point at it and press **Move to…**: choose a category or a collection, and the note is kept with the ordinary notes there, or drag it to one in the sidebar. **Undo** in the message moves it back. After a move the next note in the list has the keyboard. **Turn into…** makes it a card instead and opens it, and changes only its properties, not its folder. On a phone, or in a narrow pane, both are behind the three dots beside the note. Drop a note on Inbox to put it back.
+
+Make the folder to have an inbox, and delete it, or name it under “Folders to hide” in Kibako’s settings, to be without. When the folder is a collection’s or a category’s, the notes are listed there instead.
+
 ### Other notes
 
-The rest of your ordinary notes, the ones without a `kibako` property, have their own heading in the sidebar, **Other notes**, with your folders and loose notes under it, except those in a collection’s or a category’s folder, which are listed there. The heading opens a page of all of them, by folder, with their first line and when they changed; a folder opens a page of its own. A note opens in the editor as always, and they appear in Home's "Recently changed". Your templates folder is left out, and so is any folder you name under "Folders to hide" in Kibako's settings.
+The rest of your ordinary notes, the ones without a `kibako` property, have their own heading in the sidebar, **Other notes**, with your folders and loose notes under it, except those in the inbox and in a collection’s or a category’s folder, which are listed there. The heading opens a page of all of them, by folder, with their first line and when they changed; a folder opens a page of its own. A note opens in the editor as always, and they appear in Home's "Recently changed". Your templates folder is left out, and so is any folder you name under "Folders to hide" in Kibako's settings.
 
 **Turn into…** makes one a recipe, a person or any other type. It is on the note's row, in the note's menu and in the command palette. It adds the `kibako` property and changes nothing else, and the note stays in its folder. If its headings don't fit the type, the note's page says which lines to fix. To undo it, delete the property.
 

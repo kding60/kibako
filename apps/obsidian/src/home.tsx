@@ -19,6 +19,7 @@ import {
   categoryHref,
   collectionHref,
   fileHref,
+  folderHref,
   type Host,
   JOURNAL_HREF,
   noteHref,
@@ -55,7 +56,8 @@ export function Home({
   recent: Recent[];
 }) {
   const waiting = host.store.suggestions;
-  const { alone, categories, others } = listing;
+  const { alone, categories, inbox, others } = listing;
+  const inboxFolder = host.store.inboxFolder();
   const collections = [...alone, ...categories.flatMap((c) => c.collections)];
   const empty = collections.every((c) => c.files.length + c.archived.length === 0) && waiting.length === 0;
   return (
@@ -88,7 +90,7 @@ export function Home({
         {collections.length > 0 && (!host.railShown || empty)
           ? inOrder(
               [
-                ...(alone.length > 0 || others.length > 0 || days > 0
+                ...(alone.length > 0 || inbox.length > 0 || others.length > 0 || days > 0
                   ? [{ key: COLLECTIONS, category: null }]
                   : []),
                 ...categories.map((category) => ({ key: sectionOf(category.name), category })),
@@ -99,6 +101,14 @@ export function Home({
               category === null ? (
                 <Section key={key} title="Collections" className="lg:col-start-1" listClassName={TWO_ACROSS}>
                   <CollectionRows collections={alone} />
+                  {inboxFolder !== null ? (
+                    <NotesRow
+                      title="Inbox"
+                      icon="inbox"
+                      href={folderHref(inboxFolder)}
+                      count={inbox.length}
+                    />
+                  ) : null}
                   <NotesRow title="Journal" icon="calendar-days" href={JOURNAL_HREF} count={days} />
                   <NotesRow title="Other notes" icon="files" href={OTHER_HREF} count={others.length} />
                 </Section>

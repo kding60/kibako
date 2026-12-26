@@ -1,5 +1,6 @@
 // How the collections, and the notes that are in none, are gathered under the categories the types name.
 // No Obsidian here.
+import { isInbox, topFolder } from "./other-notes.ts";
 
 interface Placed {
   folder: string;
@@ -69,6 +70,36 @@ export function placeOfNote<T extends Placed>(
   return null;
 }
 
+/** A list an ordinary note can be put in: a category's notes, or those beside a collection. */
+export interface Destination {
+  name: string;
+  /** The category a collection is in; null for a category itself, and for a collection in none. */
+  category: string | null;
+  isCategory: boolean;
+  folder: string;
+}
+
+/** Every such list the note at `path` is not in yet, in this order: a category stands above its collections. */
+export function destinations<T extends Placed & { name: string }>(
+  { alone, categories }: { alone: { type: T }[]; categories: { name: string; collections: { type: T }[] }[] },
+  types: readonly T[],
+  path: string,
+): Destination[] {
+  const ofType = ({ type }: { type: T }, category: string | null) => ({
+    name: type.name,
+    category,
+    isCategory: false,
+    folder: folderOfType(type, types),
+  });
+  return [
+    ...alone.map((c) => ofType(c, null)),
+    ...categories.flatMap(({ name, collections }) => [
+      { name, category: null, isCategory: true, folder: folderOfCategory(name, types) },
+      ...collections.map((c) => ofType(c, name)),
+    ]),
+  ].filter((d): d is Destination => d.folder !== null && !isKeptIn(path, d.folder, types));
+}
+
 type Place<T> = ReturnType<typeof placeOfNote<T & Placed>>;
 
 const isSame = <T extends Placed>(a: Place<T>, b: Place<T>): boolean => {
@@ -107,12 +138,13 @@ export function isKeptIn<T extends Placed>(path: string, folder: string, types: 
 
 /**
  * The collections in no category, then the categories A to Z, each collection and each category with the `notes`
- * kept in its folder, and the notes that are in none. Each note is in one of these. All keep the order they are given.
+ * kept in its folder, and the notes that are in none, those in the inbox apart. Each note is in one of these. All keep
+ * the order they are given.
  */
 export function byCategory<T extends Listed, N extends { path: string }>(
   collections: readonly T[],
   notes: readonly N[],
-): { alone: WithNotes<T, N>[]; categories: Category<T, N>[]; others: N[] } {
+): { alone: WithNotes<T, N>[]; categories: Category<T, N>[]; inbox: N[]; others: N[] } {
   const all = collections.map((c): WithNotes<T, N> => ({ ...c, notes: [] }));
   const alone: WithNotes<T, N>[] = [];
   const categories: Category<T, N>[] = [];
@@ -126,11 +158,12 @@ export function byCategory<T extends Listed, N extends { path: string }>(
     if (known) known.collections.push(collection);
     else categories.push({ name: category, collections: [collection], notes: [] });
   }
+  const inbox: N[] = [];
   const others: N[] = [];
   const types = all.map((c) => c.type);
   const listOf = (path: string): N[] => {
     const place = placeOfNote(path, types);
-    if (!place) return others;
+    if (!place) return isInbox(topFolder(path) ?? "") ? inbox : others;
     const list =
       "type" in place
         ? all.find((c) => c.type === place.type)
@@ -145,5 +178,5 @@ export function byCategory<T extends Listed, N extends { path: string }>(
     ofFolder.set(folder, list);
     list.push(note);
   }
-  return { alone, categories: categories.sort((a, b) => a.name.localeCompare(b.name)), others };
+  return { alone, categories: categories.sort((a, b) => a.name.localeCompare(b.name)), inbox, others };
 }

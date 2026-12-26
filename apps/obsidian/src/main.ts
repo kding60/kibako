@@ -2,6 +2,7 @@ import { newNoteText, type VaultType } from "@core/vault";
 import { type BrowseState, currentBrowse, inView, narrow, pickOne } from "@core/vault/view";
 import type { ViewActions, ViewRecord } from "@core/views";
 import {
+  type App,
   debounce,
   type FuzzyMatch,
   FuzzySuggestModal,
@@ -18,16 +19,16 @@ import {
   type ViewState,
   WorkspaceLeaf,
 } from "obsidian";
-import { type Arrangement, UNARRANGED } from "./arrangement.ts";
+import { type Arrangement, arranged, UNARRANGED } from "./arrangement.ts";
 import { baseFileText } from "./base-file.ts";
 import { CARDS_VIEW, cardsOptions, KibakoCardsView } from "./cards-view.tsx";
-import { placeOf, placeOfNote } from "./categories.ts";
+import { type Destination, destinations, placeOf, placeOfNote } from "./categories.ts";
 import { CATEGORY_VIEW, CategoryView } from "./category-view.tsx";
 import { inFolder } from "./daily-notes.ts";
 import { HOME_VIEW, HomeView } from "./home-view.tsx";
 import { addKibakoIcon, KIBAKO_ICON } from "./icon.tsx";
 import { JOURNAL_VIEW, JournalView } from "./journal-view.tsx";
-import { folderKey, topFolder } from "./other-notes.ts";
+import { folderKey, isInbox, topFolder } from "./other-notes.ts";
 import { OTHER_VIEW, OtherView } from "./other-view.tsx";
 import { PAGE_VIEW, PageView } from "./page-view.tsx";
 import { ReactView } from "./react-view.tsx";
@@ -212,6 +213,8 @@ export default class KibakoPlugin extends Plugin {
       turnInto: (file) => this.turnInto(file),
       archive: (file, archived) => void this.archive(file, archived),
       move: (file, folder) => void this.move(file, folder),
+      moveTo: (file) => this.moveTo(file),
+      newInInbox: () => void this.newInInbox(),
       openSettings: () => {
         // Not in Obsidian's published types, but what its own "Settings" button does.
         const { setting } = this.app as unknown as {
@@ -242,7 +245,9 @@ export default class KibakoPlugin extends Plugin {
     if (view instanceof CategoryView) return `category:${view.category}`;
     if (view instanceof OtherView) {
       if (view.category !== "") return `notes:${view.category}`;
-      return view.folder === "" ? "other" : `folder:${view.folder}`;
+      if (view.folder === "") return "other";
+      // The tab can be older than the way the folder is written now.
+      return `folder:${(isInbox(view.folder) && this.store.inboxFolder()) || view.folder}`;
     }
     const { file } = view as { file?: TFile | null };
     if (!file) return null;
@@ -464,7 +469,10 @@ export default class KibakoPlugin extends Plugin {
         folderKey(daily.folder) !== "" &&
         inFolder(`${folder}/`, daily.folder) &&
         this.store.days().some((day) => inFolder(day.file.path, folder));
-      const loose = this.store.listing(true).others.some((file) => topFolder(file.path) === folder);
+      const { inbox, others } = this.store.listing(true);
+      const loose =
+        folder === this.store.inboxFolder() ||
+        [...inbox, ...others].some((file) => topFolder(file.path) === folder);
       if (!place && !journal && !loose) return;
       event.stopPropagation();
       const pane = Keymap.isModEvent(event);
@@ -686,7 +694,8 @@ export default class KibakoPlugin extends Plugin {
         wanted;
       const from = file.path.slice(0, Math.max(file.path.lastIndexOf("/"), 0));
       const to = normalizePath(`${folder}/${file.name}`);
-      const where = folder || "the top of the vault";
+      const where =
+        folder !== "" && folder === this.store.inboxFolder() ? "the Inbox" : folder || "the top of the vault";
       if (to === file.path) return;
       if (this.app.vault.getAbstractFileByPath(to)) {
         new Notice(`There is already a “${file.basename}” in ${where}. Rename one of them first.`);
@@ -707,6 +716,33 @@ export default class KibakoPlugin extends Plugin {
         });
       });
       new Notice(said, 10_000);
+    });
+  }
+
+  private moveTo(file: TFile): void {
+    const { store, app, settings } = this;
+    const listed = arranged(store.listing(), settings.sidebar);
+    // Not where it would be out of sight, or a day of the journal.
+    const places = destinations(listed, store.typesByName(), file.path).filter(({ folder }) =>
+      store.listsByFolder(`${folder}/${file.name}`),
+    );
+    if (places.length === 0) new Notice("There is no collection or category to move it to yet.");
+    else new PlacePicker(app, file, places, ({ folder }) => void this.move(file, folder)).open();
+  }
+
+  /** Named like the notes Obsidian makes itself, with its name ready to be typed. */
+  private newInInbox(): Promise<void> {
+    return this.make("note inbox", async () => {
+      const folder = this.store.inboxFolder();
+      if (folder === null) return;
+      const free = (n: number): string => {
+        const path = `${folder}/Untitled${n > 0 ? ` ${n}` : ""}.md`;
+        return this.app.vault.getAbstractFileByPath(path) ? free(n + 1) : path;
+      };
+      const file = await this.app.vault.create(free(0), "");
+      await this.app.workspace
+        .getLeaf(false)
+        .openFile(file, { state: { mode: "source" }, eState: { rename: "all" } });
     });
   }
 
@@ -838,6 +874,33 @@ export default class KibakoPlugin extends Plugin {
 
 /** "recipe" → "Recipe". */
 const nounOf = ({ noun }: VaultType) => noun.charAt(0).toUpperCase() + noun.slice(1);
+
+class PlacePicker extends FuzzySuggestModal<Destination> {
+  constructor(
+    app: App,
+    file: TFile,
+    private places: Destination[],
+    private then: (place: Destination) => void,
+  ) {
+    super(app);
+    this.setPlaceholder(`Move “${file.basename}” to…`);
+  }
+  getItems(): Destination[] {
+    return this.places;
+  }
+  getItemText({ name }: Destination): string {
+    return name;
+  }
+  override renderSuggestion(match: FuzzyMatch<Destination>, el: HTMLElement): void {
+    super.renderSuggestion(match, el);
+    const { isCategory, category } = match.item;
+    const beside = isCategory ? "Category" : category;
+    if (beside) el.createSpan({ text: beside, cls: "kibako-picker-collection" });
+  }
+  onChooseItem(place: Destination): void {
+    this.then(place);
+  }
+}
 
 class TypePicker extends FuzzySuggestModal<VaultType> {
   constructor(

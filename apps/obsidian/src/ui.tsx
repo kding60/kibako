@@ -61,6 +61,10 @@ export interface Host {
   archive: (file: TFile, archived: boolean) => void;
   /** Moves an ordinary note to this folder; "" is the top of the vault. */
   move: (file: TFile, folder: string) => void;
+  /** Ask where this ordinary note belongs, then move it there. */
+  moveTo: (file: TFile) => void;
+  /** Start an ordinary note in the inbox. */
+  newInInbox: () => void;
   /** Obsidian's own search for a note by its name. */
   findNote: () => void;
   /** Ask which type, then start a note of it. */
