@@ -9,6 +9,7 @@ import {
   type RefObject,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -20,7 +21,9 @@ import { Answer } from "./answer.tsx";
 import type { Asking, Queued } from "./asking.ts";
 import { type Did, type Part, questionsIn, type Turn, turnOf } from "./chat.ts";
 import { answerTo, type Command, commandIn, matching } from "./commands.ts";
+import { deleteChats } from "./delete-chats.ts";
 import type { OpenNow } from "./open-now.ts";
+import { Past } from "./past.tsx";
 import { lookedFor, offeredFor, type Place, placesIn, without } from "./places.ts";
 
 const SMALL = "h-8 sm:h-7 px-2.5 text-[0.8125rem]";
@@ -190,6 +193,7 @@ function Exchange({
   toBox: () => void;
   askAgain: () => void;
 }) {
+  const chatId = asking.id;
   const turn = asking.shownOf(answers);
   const newest = answers.at(-1) ?? turn;
   const command = commandIn(turn.asked)?.name;
@@ -260,7 +264,7 @@ function Exchange({
         brief
         onNone={toBox}
         onDecided={({ file, note, change }, approved) =>
-          asking.decided({ file, note, deletes: !change }, approved ? "approved" : "rejected")
+          asking.decided({ file, note, deletes: !change }, approved ? "approved" : "rejected", chatId)
         }
       />
       {state === "answering" && (turn.stopping || turn.doing || rows.at(-1)?.kind !== "said") ? (
@@ -414,6 +418,11 @@ function useEnd() {
     setAway(false);
     if (pane) pane.scrollTop = pane.scrollHeight;
   }, []);
+  const toTop = useCallback(() => {
+    const pane = all.current?.closest<HTMLElement>(".kibako-pane");
+    held.current = false;
+    if (pane) pane.scrollTop = 0;
+  }, []);
   useEffect(() => {
     const el = all.current;
     const pane = el?.closest<HTMLElement>(".kibako-pane");
@@ -440,7 +449,7 @@ function useEnd() {
       grown.disconnect();
     };
   }, []);
-  return { all, away, toEnd };
+  return { all, away, toEnd, toTop };
 }
 
 /** How much of the pane's bottom Obsidian's status bar covers: it lies over whichever pane is in that corner. */
@@ -476,7 +485,7 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
   const [words, setWords] = useState("");
   const [, redraw] = useState(0);
   const box = useRef<HTMLTextAreaElement>(null);
-  const { all, away, toEnd } = useEnd();
+  const { all, away, toEnd, toTop } = useEnd();
   const covered = useCovered(all);
   const last = turns.at(-1)?.state;
   const answering = last === "answering";
@@ -492,6 +501,11 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
   useSyncExternalStore(asking.onChange, () => asking.showing);
   const questions = questionsIn(turns);
   const queue = useSyncExternalStore(asking.onChange, () => asking.queue);
+  const past = useSyncExternalStore(asking.onChange, () => asking.past);
+  const [isLooking, setLooking] = useState(false);
+  useLayoutEffect(() => {
+    if (isLooking) toTop();
+  }, [isLooking, toTop]);
   const [chosen, setChosen] = useState<string | null>(null);
   const [isHidden, setHidden] = useState(false);
   const commandsOf = (written: string) =>
@@ -585,6 +599,7 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
     write("");
     if (command.kind === "say") start(command.starter, "");
     else if (command.kind === "new") restart();
+    else if (command.kind === "history") return setLooking(true);
     else if (command.kind === "use") asking.use(command.model.id);
     else if (command.kind === "run") send(`/${command.name}`);
     else {
@@ -596,6 +611,12 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
     asking.clear(words);
     toEnd();
     toBox();
+  };
+  /** The box is there again only once this is drawn. */
+  const back = () => {
+    setLooking(false);
+    toEnd();
+    setPuts((n) => n + 1);
   };
   const submit = () => {
     const pointedAt = options[at];
@@ -623,8 +644,9 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
     }
     toBox();
   };
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once the new words are in the box
+  // Once the new words are in the box, or the box is there again.
   useEffect(() => {
+    if (puts > 0 && put.current === null) box.current?.focus();
     if (put.current !== null) box.current?.setSelectionRange(put.current, put.current);
     put.current = null;
   }, [puts]);
@@ -658,30 +680,61 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
       submit();
     }
   };
+  if (isLooking)
+    return (
+      <div ref={all} className="min-h-full px-4 text-foreground">
+        <Past
+          chats={past}
+          now={{ id: asking.id, answering }}
+          covered={covered}
+          open={(id) => {
+            asking.open(id, words);
+            back();
+          }}
+          remove={(id) => deleteChats(asking, [id], words)}
+          settings={asking.keeps ? null : host.openSettings}
+          close={back}
+        />
+      </div>
+    );
   return (
     <div ref={all} className="flex min-h-full flex-col px-4 text-foreground">
+      <div className="kibako-ask-paper kibako-ask-top sticky top-0 z-10 -mx-4 flex h-11 shrink-0 items-center gap-0.5 pr-2.5 pl-4">
+        {/* Before a question there is a heading below. */}
+        {turns.length === 0 ? null : (
+          <h2 className="truncate font-medium text-muted-foreground text-xs">
+            {/* The first question is still right below it when it is the only one. */}
+            {questions.length > 1 ? turns[0]?.asked : <span className="sr-only">Kibako AI</span>}
+          </h2>
+        )}
+        <span className="grow" />
+        <button
+          type="button"
+          className={cn(buttonClass.quiet, ICON_BUTTON, "shrink-0")}
+          aria-label="Chats"
+          onClick={() => setLooking(true)}
+        >
+          <Icon name="history" />
+        </button>
+        {turns.length > 0 ? (
+          <button
+            type="button"
+            className={cn(buttonClass.quiet, ICON_BUTTON, "shrink-0")}
+            aria-label="New chat"
+            onClick={restart}
+          >
+            <Icon name="square-pen" />
+          </button>
+        ) : null}
+      </div>
       {turns.length === 0 ? (
         <Start open={shared ? open : null} />
       ) : (
         <>
-          <div className="kibako-ask-paper kibako-ask-top sticky top-0 z-10 -mx-4 flex h-11 items-center justify-between gap-3 pr-2.5 pl-4">
-            <h2 className="truncate font-medium text-muted-foreground text-xs">
-              {/* The first question is still right below it when it is the only one. */}
-              {questions.length > 1 ? turns[0]?.asked : <span className="sr-only">Kibako AI</span>}
-            </h2>
-            <button
-              type="button"
-              className={cn(buttonClass.quiet, ICON_BUTTON)}
-              aria-label="New chat"
-              onClick={restart}
-            >
-              <Icon name="square-pen" />
-            </button>
-          </div>
           <ol aria-label="Chat" className="kibako-ask-chat m-0 grow list-none space-y-7 p-0 pt-2">
             {questions.map((answers) => (
               <Exchange
-                key={answers[0].id}
+                key={`${asking.id} ${answers[0].id}`}
                 host={host}
                 asking={asking}
                 turns={turns}

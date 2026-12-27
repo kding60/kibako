@@ -32,7 +32,9 @@ export class AskView extends ReactView {
   }
 
   focusBox(): void {
-    this.contentEl.querySelector("textarea")?.focus();
+    // Or the first of the chats, while those are listed.
+    const first = this.contentEl.querySelector<HTMLElement>("textarea, ol button");
+    (first ?? this.contentEl.querySelector("button"))?.focus();
   }
 
   protected draw(host: Host): ReactNode {

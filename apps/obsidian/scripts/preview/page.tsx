@@ -23,6 +23,7 @@ import { pinToggled, UNARRANGED } from "../../src/arrangement.ts";
 import { Ask } from "../../src/ask/ask.tsx";
 import { Asking } from "../../src/ask/asking.ts";
 import type { Listener } from "../../src/ask/claude.ts";
+import type { Kept as KeptChat } from "../../src/ask/history.ts";
 import type { OpenNow } from "../../src/ask/open-now.ts";
 import { named } from "../../src/ask/places.ts";
 import { byCategory, placeOfNote } from "../../src/categories.ts";
@@ -255,7 +256,38 @@ const PLACES = named(
   })),
 );
 
-/** Kibako AI: "ask" before a question, "ask:left" with a note left out, "ask:busy" while it reads, "ask:queue" with two questions waiting, "ask:chat" with one answered and one change waiting, "ask:again" with another answer in the place of the first, "ask:failed", and "ask:/", "ask:/model ", "ask:@" or anything else that begins so and is written in the box. */
+const EARLIER: KeptChat[] = [
+  ["What can I cook tonight with what is in season, in half an hour and without the oven?", 0.2],
+  ["Quiz me on this problem. Don't show the solution or hint at it before I have tried.", 1, "LRU Cache"],
+  ["Who did I meet in Lisbon?", 6],
+  [
+    "Compare @Dune with the other science fiction I have read, and say which one I should read again first",
+    40,
+  ],
+  ["Save this recipe", 400],
+].map(([asked, days, about = ""], n) => ({
+  id: String(n),
+  changed: Date.now() - Number(days) * 86_400_000,
+  session: null,
+  turns: [
+    {
+      id: 0,
+      asked: String(asked),
+      again: false,
+      about: String(about),
+      parts: [],
+      wrote: false,
+      state: "done",
+    },
+  ],
+  isWhole: false,
+  shown: [],
+  decisions: [],
+  about: null,
+  queue: [],
+}));
+
+/** Kibako AI: "ask" before a question, "ask:left" with a note left out, "ask:busy" while it reads, "ask:queue" with two questions waiting, "ask:chat" with one answered and one change waiting, "ask:again" with another answer in the place of the first, "ask:failed", "ask:past" with a list of earlier chats, "ask:none" with none yet, "ask:off" when none are kept, and "ask:/", "ask:/model ", "ask:@" or anything else that begins so and is written in the box. */
 async function drawAsk(host: Host, vault: Vault, types: VaultType[], words: string): Promise<ReactNode> {
   const title = words === "left" ? "Longest Substring Without Repeating Characters" : "Two Sum";
   const path = `study/problems/${title}.md`;
@@ -274,6 +306,13 @@ async function drawAsk(host: Host, vault: Vault, types: VaultType[], words: stri
     keepModels: () => {},
     keepModel: () => {},
     refused: () => {},
+    openAt: () => open,
+    recalls: () => false,
+    forget: () => {},
+    keeps: () => words !== "off",
+    history: { all: async () => EARLIER, put: async () => {}, remove: async () => {} },
+    lastChat: () => null,
+    keepLast: () => {},
     connect: async (listener) => {
       to = listener;
       return { send: () => {}, run: () => {}, stop: () => {}, use: () => {}, close: () => {} };
@@ -302,6 +341,10 @@ async function drawAsk(host: Host, vault: Vault, types: VaultType[], words: stri
     const input = { path: "study/problems/Koko Eating Bananas.md" };
     const use = { type: "tool_use", id: "1", name: "mcp__kibako__read_note", input };
     to.line({ type: "assistant", message: { content: [use] } });
+  } else if (words === "past") {
+    await asking.restore();
+    await asking.ask("Which of these should I practise next?");
+    to.line({ type: "result", is_error: false });
   } else if (words === "queue") {
     await asking.ask("What does it have in common with Koko Eating Bananas?");
     say("Both look for one value that fits, but [[Koko Eating Bananas]] searches over the *answer*.");
@@ -344,7 +387,9 @@ async function drawAsk(host: Host, vault: Vault, types: VaultType[], words: stri
     ];
   }
   const store = { ...host.store, suggestions, typeAt: () => own };
-  return <Ask host={{ ...host, store } as unknown as Host} asking={asking} open={open} />;
+  return (
+    <Ask host={{ ...host, store, openSettings: () => {} } as unknown as Host} asking={asking} open={open} />
+  );
 }
 
 /** The sidebar over the made-up vault; what is moved or closed stays so until the page goes. */
@@ -585,6 +630,8 @@ window.draw = async (vault, what) => {
     return root.render(<SidebarPreview host={overAll()} words={chosen?.split("+") ?? []} />);
   if (page === "ask") {
     const drawn = await drawAsk(host, vault, types, chosen ?? "");
+    if (["past", "none", "off"].includes(chosen ?? ""))
+      setTimeout(() => document.querySelector<HTMLElement>('[aria-label="Chats"]')?.click(), 50);
     if (/^[/@]/.test(chosen ?? ""))
       setTimeout(() => {
         const box = document.querySelector("textarea") as HTMLTextAreaElement;
