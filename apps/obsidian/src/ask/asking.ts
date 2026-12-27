@@ -10,6 +10,8 @@ import { type Place, placesIn } from "./places.ts";
 /** What the plugin knows about the vault. */
 export interface Vault {
   openNow: () => OpenNow | null;
+  /** Whether the person lets it have this note without a type, like those with one. */
+  mayHave: (path: string) => boolean;
   /** What is open in words for the assistant, and how much of it that is, for the person. */
   inWords: (open: OpenNow) => Promise<{ words: string; about: string }>;
   /** The notes and folders that can be added with an @. */
@@ -94,7 +96,7 @@ const keyOf = (open: OpenNow) => `${open.kind}:${open.path}`;
 
 export class Asking {
   readonly chat: Chat;
-  /** Where the person chose otherwise: a typed note that stays out, or an ordinary one that goes along. */
+  /** Where the person chose otherwise, by pressing its name in the box. */
   private chosen = new Map<string, boolean>();
   /** What the assistant was told last, so that it is not told again with every question. */
   private told = NOTHING;
@@ -323,6 +325,12 @@ export class Asking {
     this.tell();
   }
 
+  /** The person lets it have other notes than before: the program that runs now was started with those. */
+  reachChanged(): void {
+    this.chat.close();
+    this.tell();
+  }
+
   /** The same array until Claude Code names others. */
   models: readonly Model[];
   get model(): string {
@@ -379,9 +387,9 @@ export class Asking {
     return [...this.picked.values()];
   }
 
-  /** Whether this goes along. An ordinary note, such as a day of the journal, only when the person says so. */
+  /** Whether this goes along. An ordinary note that it may not have by itself, only when the person says so. */
   shares(open: OpenNow): boolean {
-    return this.chosen.get(keyOf(open)) ?? open.kind !== "ordinary";
+    return this.chosen.get(keyOf(open)) ?? (open.kind !== "ordinary" || this.vault.mayHave(open.path));
   }
 
   share(open: OpenNow, along: boolean): void {

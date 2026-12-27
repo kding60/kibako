@@ -1,27 +1,9 @@
 // Which ordinary notes the Kibako views list, and in what order. No Obsidian here.
+import { folderKey, INBOX } from "@core/vault";
 
 interface Listed {
   path: string;
   stat: { mtime: number };
-}
-
-/** "/Daily/ " → "daily": the way folders are compared, as most computers do. */
-export const folderKey = (folder: string) =>
-  folder
-    .trim()
-    .replace(/^\/+|\/+$/g, "")
-    .toLowerCase();
-
-/** Kibako's own files (`_types`, `_suggestions`, `_site.md`) and everything in a folder that is left out. */
-export function isLeftOut(path: string, folders: readonly string[]): boolean {
-  const low = path.toLowerCase();
-  return (
-    path.startsWith("_") ||
-    folders.some((f) => {
-      const key = folderKey(f);
-      return key !== "" && low.startsWith(`${key}/`);
-    })
-  );
 }
 
 export interface Folder<T> {
@@ -52,8 +34,15 @@ export function topLevel<T extends { path: string }>(
 export const topFolder = (path: string): string | null =>
   path.includes("/") ? (path.split("/")[0] ?? null) : null;
 
-/** What the inbox is called while the vault has no folder for it: its page also has what assistants suggested. */
-export const INBOX = "inbox";
+/** Folders the person named, after one in the vault got another name or place; the same array when none is it. */
+export function foldersMoved(folders: string[], from: string, to: string): string[] {
+  const old = folderKey(from);
+  const isIn = (folder: string) => `${folderKey(folder)}/`.startsWith(`${old}/`);
+  const trimmed = (folder: string) => folder.trim().replace(/^\/+|\/+$/g, "");
+  return folders.some(isIn)
+    ? folders.map((folder) => (isIn(folder) ? to + trimmed(folder).slice(from.length) : folder))
+    : folders;
+}
 
 /** A folder at the top of the vault for what has no place yet: it has a page of its own beside the Journal. */
 export const isInbox = (folder: string): boolean => folderKey(folder) === INBOX;

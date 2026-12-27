@@ -1,5 +1,6 @@
+import { isLeftOut } from "@core/vault";
 import { expect, it } from "vitest";
-import { byFolder, isLeftOut, topLevel } from "../src/other-notes.ts";
+import { byFolder, foldersMoved, topLevel } from "../src/other-notes.ts";
 
 it.each([
   ["_types/recipe.md", true],
@@ -32,4 +33,11 @@ it("lists the vault's own folders, counting what is deeper inside, and loose not
     ],
     loose: [{ path: "Loose.md" }, { path: "Zed.md" }],
   });
+});
+
+it("a hidden folder stays hidden under its new name", () => {
+  const hidden = ["/Private/", "work/old", "privates"];
+  expect(foldersMoved(hidden, "private", "life/Mine")).toEqual(["life/Mine", "work/old", "privates"]);
+  expect(foldersMoved(hidden, "work", "jobs")).toEqual(["/Private/", "jobs/old", "privates"]);
+  expect(foldersMoved(hidden, "work/older", "x")).toBe(hidden);
 });

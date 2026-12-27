@@ -1,6 +1,5 @@
 // Which ordinary notes are daily notes, and what of them the Journal shows. No Obsidian here.
-import { headingWords, type Part, startOf } from "@core/vault";
-import { folderKey } from "./other-notes.ts";
+import { folderKey, headingWords, type Part, startOf } from "@core/vault";
 
 /** What Obsidian's own Daily notes is set to. */
 export interface DailyNotes {

@@ -1,4 +1,4 @@
-import { newNoteText, type VaultType } from "@core/vault";
+import { folderKey, INBOX, isLeftOut, newNoteText, type VaultType } from "@core/vault";
 import { arrange, type BrowseState, currentBrowse, inView, narrow, pickOne } from "@core/vault/view";
 import type { ViewActions, ViewRecord } from "@core/views";
 import {
@@ -46,7 +46,7 @@ import {
 } from "./ask/claude.ts";
 import { deleteChats } from "./ask/delete-chats.ts";
 import { type History, historyIn } from "./ask/history.ts";
-import { aboutNote, collectionInWords, INSTRUCTIONS, noteInWords, type OpenNow } from "./ask/open-now.ts";
+import { aboutNote, collectionInWords, instructionsFor, noteInWords, type OpenNow } from "./ask/open-now.ts";
 import { baseFileText } from "./base-file.ts";
 import { CARDS_VIEW, cardsOptions, KibakoCardsView } from "./cards-view.tsx";
 import { type Destination, destinations, nearestFirst, placeOf, placeOfNote } from "./categories.ts";
@@ -58,7 +58,7 @@ import { addKibakoIcon, KIBAKO_ICON } from "./icon.tsx";
 import { JOURNAL_VIEW, JournalView } from "./journal-view.tsx";
 import { linkOffers } from "./link-offers.ts";
 import { LinkSuggest } from "./link-suggest.ts";
-import { folderKey, INBOX, isInbox, topFolder } from "./other-notes.ts";
+import { foldersMoved, isInbox, topFolder } from "./other-notes.ts";
 import { OTHER_VIEW, OtherView } from "./other-view.tsx";
 import { PAGE_VIEW, PageView } from "./page-view.tsx";
 import { ReactView } from "./react-view.tsx";
@@ -81,6 +81,8 @@ interface Settings {
   linkWithAt: boolean;
   /** Keep the chats of Kibako AI, to go back to. */
   keepChats: boolean;
+  /** Kibako AI has notes without a type too, except those in the folders that are left out. */
+  askAllNotes: boolean;
   /** Folders whose ordinary notes Kibako lists nowhere. */
   hiddenFolders: string[];
   /** The Kibako sidebar and Home have been shown once; after that the person's own choice stays. */
@@ -96,6 +98,7 @@ const DEFAULTS: Settings = {
   showCalendar: false,
   linkWithAt: true,
   keepChats: true,
+  askAllNotes: true,
   hiddenFolders: [],
   welcomed: false,
   sidebar: UNARRANGED,
@@ -249,9 +252,10 @@ export default class KibakoPlugin extends Plugin {
   /** Another device's settings came in with a sync. */
   override async onExternalSettingsChange(): Promise<void> {
     const { keepChats } = this.settings;
+    const reach = this.allNotesBut();
     await this.loadSettings();
     if (keepChats !== this.settings.keepChats) this.asking?.keepsChanged();
-    this.store.hiddenFolders = this.settings.hiddenFolders;
+    this.hide(reach);
     if (this.store.ready) await this.refresh();
   }
 
@@ -384,9 +388,20 @@ export default class KibakoPlugin extends Plugin {
     return path ? this.typeOfBase(path) : null;
   }
 
-  async saveSettings(next: Partial<Settings>): Promise<void> {
-    this.settings = { ...this.settings, ...next };
+  /** For Kibako AI: null when it has only notes with a type, otherwise the folders whose other notes it doesn't get. */
+  private allNotesBut(): string[] | null {
+    return this.settings.askAllNotes ? this.store.leftOut() : null;
+  }
+  /** After the settings changed; `reach` is what `allNotesBut` said before. */
+  private hide(reach: string[] | null): void {
     this.store.hiddenFolders = this.settings.hiddenFolders;
+    if (JSON.stringify(reach) !== JSON.stringify(this.allNotesBut())) this.asking?.reachChanged();
+  }
+
+  async saveSettings(next: Partial<Settings>): Promise<void> {
+    const reach = this.allNotesBut();
+    this.settings = { ...this.settings, ...next };
+    this.hide(reach);
     await this.saveData(this.settings);
     await this.refresh();
   }
@@ -483,6 +498,9 @@ export default class KibakoPlugin extends Plugin {
         // Obsidian says this of each file in a folder too.
         const pins = pinsMoved(this.settings.sidebar, old, file.path);
         if (pins !== this.settings.sidebar) void this.arrangeSidebar(pins);
+        // Or what the person hides would be shown, and Kibako AI could read it.
+        const hiddenFolders = foldersMoved(this.settings.hiddenFolders, old, file.path);
+        if (hiddenFolders !== this.settings.hiddenFolders) void this.saveSettings({ hiddenFolders });
       }),
     );
     const placed = debounce(() => {
@@ -530,6 +548,7 @@ export default class KibakoPlugin extends Plugin {
     const openNow = () => this.openNow();
     const asking = new Asking({
       openNow,
+      mayHave: (path) => this.settings.askAllNotes && !isLeftOut(path, this.store.leftOut()),
       inWords: (open) => this.inWords(open),
       ...addable(this.app, this.store, (file) => this.saveEditorsOf(file)),
       waits: (file) => this.app.vault.adapter.exists(file),
@@ -641,7 +660,8 @@ export default class KibakoPlugin extends Plugin {
       {
         server,
         vault: adapter.getBasePath(),
-        instructions: INSTRUCTIONS,
+        allNotesBut: this.allNotesBut(),
+        instructions: instructionsFor(this.settings.askAllNotes),
         model: modelOf(this.app.loadLocalStorage(MODEL)),
         folder: adapter.getFullPath(this.manifest.dir ?? this.app.vault.configDir),
         session,
@@ -1377,7 +1397,7 @@ class KibakoSettings extends PluginSettingTab {
     new Setting(containerEl)
       .setName("Folders to hide")
       .setDesc(
-        "One per line. Kibako doesn’t list notes without a type from these folders. Your templates folder is always left out.",
+        "One per line. Kibako doesn’t list notes without a type from these folders, and Kibako AI can’t find them. Your templates folder is always left out.",
       )
       .addTextArea((t) =>
         t
@@ -1387,6 +1407,16 @@ class KibakoSettings extends PluginSettingTab {
       );
     if (!Platform.isDesktopApp) return;
     new Setting(containerEl).setName("Kibako AI").setHeading();
+    new Setting(containerEl)
+      .setName("Use all notes")
+      .setDesc(
+        "On: it can also find, read and add to notes without a type, such as days of your journal, except in the folders to hide above and your templates. Off: it gets those only when you add or share them. This counts from your next question.",
+      )
+      .addToggle((t) =>
+        t
+          .setValue(plugin.settings.askAllNotes)
+          .onChange((askAllNotes) => void plugin.saveSettings({ askAllNotes })),
+      );
     new Setting(containerEl)
       .setName("Keep chats")
       .setDesc(

@@ -3,7 +3,7 @@
 // choice is theirs alone: what every assistant is told.
 import { sameValue } from "./equal.ts";
 import { ARCHIVED_PROPERTY, imageTarget, noteTypeOf, parseNote } from "./note.ts";
-import { splitNote } from "./text.ts";
+import { fenceTracker, splitNote } from "./text.ts";
 import type { VaultType } from "./type-file.ts";
 import { readProperties } from "./yaml.ts";
 
@@ -33,8 +33,60 @@ const BLANK_ITEM = /^\s*(?:[-*+]|\d+[.)])(?:\s+\[.\])?\s*$/;
 /** Lines that can hide or swallow the text around them. */
 const HIDES = /%%|<!--|-->|^\s*(?:(?:[-*+>]|\d+[.)])\s*)*(?:`{3,}|~{3,}|<(?!https?:|mailto:)[a-z/!?])/i;
 
-/** True when `after` is `before` with things added: every line, property and list item is still there. */
-export function isAddition(type: VaultType, before: string, after: string): boolean {
+const HEADING = /^ {0,3}(#{1,6})\s/;
+const ITEM = /^(?:[-*+]|\d+[.)])\s/;
+/** Turns the line above it into a heading or a table. */
+const UNDERLINES = /^[\s>|:=-]*[=-][\s>|:=-]*$/;
+
+/** Each line that is not empty, with the headings and the list items it stands under. */
+function inPlace(lines: readonly string[]): string[] {
+  const isCode = fenceTracker();
+  let headings: { level: number; line: string }[] = [];
+  let above: { indent: number; line: string }[] = [];
+  return lines.flatMap((line) => {
+    const level = isCode(line) ? undefined : HEADING.exec(line)?.[1]?.length;
+    if (line.trim() === "") return [];
+    if (level !== undefined) {
+      headings = headings.filter((h) => h.level < level);
+      above = [];
+    }
+    const indent = (/^\s*/.exec(line)?.[0] ?? "").replaceAll("\t", "    ").length;
+    above = above.filter((a) => a.indent < indent);
+    const place = [...headings, ...above, { line }].map((one) => one.line).join("\n");
+    if (level !== undefined) headings.push({ level, line });
+    else above.push({ indent, line });
+    return [place];
+  });
+}
+
+/**
+ * Whether whole lines were put in at one place, where they leave what is around them as it is. For a note without
+ * a type, which has no fields and sections to compare: when in doubt it says no, and the person is asked.
+ */
+function isPutIn(before: readonly string[], after: readonly string[]): boolean {
+  const count = after.length - before.length;
+  let at = 0;
+  while (at < before.length && before[at] === after[at]) at += 1;
+  if (count < 0 || before.slice(at).some((line, i) => line !== after[at + count + i])) return false;
+  const added = after.slice(at, at + count);
+  if (added.some((line) => HIDES.test(line) || line.includes("$$"))) return false;
+  const isEmpty = (line: string | undefined) => line === undefined || line.trim() === "";
+  const [above, first, last, below = ""] = [before[at - 1], added[0], added.at(-1), before[at]];
+  if (!isEmpty(above) && !isEmpty(first) && UNDERLINES.test(first ?? "")) return false;
+  // What follows could become part of what was added, or lose what it was part of.
+  const standsAlone =
+    isEmpty(below) ||
+    HEADING.test(below) ||
+    (ITEM.test(below) && /^(?:\s+\S|[-*+]\s|\d+[.)]\s)/.test(last ?? "")) ||
+    (isEmpty(above) && isEmpty(last));
+  return standsAlone && keepsAll(inPlace(before), inPlace(after));
+}
+
+/**
+ * True when `after` is `before` with things added: every line, property and list item is still there. `type` is
+ * null for a note without one.
+ */
+export function isAddition(type: VaultType | null, before: string, after: string): boolean {
   const a = splitNote(before);
   const b = splitNote(after);
   const old = readProperties(a.yaml);
@@ -46,6 +98,7 @@ export function isAddition(type: VaultType, before: string, after: string): bool
   const comments = (yaml: string | null) => (yaml ?? "").split("\n").filter((l) => /(^|\s)#/.test(l));
   if (!keepsAll(comments(a.yaml), comments(b.yaml))) return false;
 
+  if (type === null) return isPutIn(a.lines.slice(a.bodyStart), b.lines.slice(b.bodyStart));
   const body = (n: typeof a) =>
     n.lines
       .slice(n.bodyStart)
@@ -71,20 +124,22 @@ export function isAddition(type: VaultType, before: string, after: string): bool
   );
 }
 
-/** A picture markdown loads, and a tag with an attribute that can load something. */
+/**
+ * A picture markdown loads, and a tag with an attribute that can load something. An address can also be written
+ * with escapes (`https:\/\/`, `&#47;`) or a slash less.
+ */
 const LOADS =
-  /!\[[^\]]*\]\(\s*<?\s*(?:[a-z][a-z\d+.-]*:)?\/\/[^\s)>]*|!\[(?!\[)[^\]]*\](?!\()|<[a-z][\w:-]*[\s/][^>]*\b(?:src|srcset|href|style|poster|data|background)\s*=[^>]*/gi;
+  /!\[[^\]]*\]\(\s*<?\s*(?=\/\/|[^\s)>]*[:\\&])[^\s)>]*|!\[(?!\[)[^\]]*\](?!\()|<[a-z][\w:-]*[\s/][^>]*\b(?:src|srcset|href|style|poster|data|background)\s*=[^>]*/gi;
 
 /**
  * Whether showing `after` loads something from the web that `before` did not. The address itself can carry words
- * out of other notes, to whoever wrote what the assistant has just read.
+ * out of other notes, to whoever wrote what the assistant has just read. `pictures` are the properties that hold one.
  */
-export function loadsMore(type: VaultType, before: string | null, after: string): boolean {
+export function loadsMore(pictures: readonly string[], before: string | null, after: string): boolean {
   const loaded = (text: string) => [
     ...(text.match(LOADS) ?? []),
-    ...type.fields
-      .filter((f) => f.type === "image")
-      .map((f) => imageTarget(readProperties(splitNote(text).yaml)?.[f.key]) ?? "")
+    ...pictures
+      .map((key) => imageTarget(readProperties(splitNote(text).yaml)?.[key]) ?? "")
       .filter((target) => target.includes("//")),
   ];
   const had = new Set(loaded(before ?? ""));
@@ -92,17 +147,41 @@ export function loadsMore(type: VaultType, before: string | null, after: string)
 }
 
 /** Properties only the person sets: the type's pin checkboxes. */
-const ownKeys = (type: VaultType): string[] => type.fields.filter((f) => f.pin).map((f) => f.key);
+export const ownKeys = (type: VaultType): string[] => type.fields.filter((f) => f.pin).map((f) => f.key);
 
-/** `before` is null for a new note. */
-export function judge(type: VaultType, before: string | null, after: string): Verdict {
-  const next = readProperties(splitNote(after).yaml);
+export const pictureKeys = (type: VaultType): string[] =>
+  type.fields.filter((f) => f.type === "image").map((f) => f.key);
+
+/** What `kibako` says, when a note without a type is to stay one; null when that is all right. */
+function staysOrdinary(before: string | null, after: string): string | null {
+  const named = (text: string) => noteTypeOf(text) ?? readProperties(splitNote(text).yaml)?.kibako ?? null;
+  if (before !== null && named(before) !== null)
+    return "This note names a type that can't be read. Leave it as it is until the user has fixed that.";
+  return named(after) === null
+    ? null
+    : 'Leave out "kibako": the user turns a note into one with a type, in Obsidian.';
+}
+
+/** `before` is null for a new note, and `type` for a note without one. `own` are the properties only the person sets. */
+export function judge(
+  type: VaultType | null,
+  before: string | null,
+  after: string,
+  own: readonly string[],
+): Verdict {
+  const typed = type ? null : staysOrdinary(before, after);
+  if (typed !== null) return { kind: "refuse", message: typed };
+  const { yaml } = splitNote(after);
+  const next = readProperties(yaml);
+  // It was so before, and the person never had a reason to mend it.
+  if (next === null && type === null && before !== null && splitNote(before).yaml === yaml)
+    return { kind: "suggest", because: "the note's properties can't be read" };
   if (next === null)
     return { kind: "refuse", message: "The properties (between the two --- lines) are not valid yaml." };
-  if (noteTypeOf(after) !== type.id || next.kibako !== type.id)
+  if (type && (noteTypeOf(after) !== type.id || next.kibako !== type.id))
     return { kind: "refuse", message: `Keep "kibako: ${type.id}" in the properties.` };
   const old = before === null ? {} : (readProperties(splitNote(before).yaml) ?? {});
-  for (const key of ownKeys(type)) {
+  for (const key of own) {
     const was = old[key] ?? false;
     const is = next[key] ?? false;
     if (!sameValue(was, is))
@@ -119,7 +198,7 @@ export function judge(type: VaultType, before: string | null, after: string): Ve
       kind: "suggest",
       because: away ? "it archives the note" : "it takes the note out of the archive",
     };
-  if (ownKeys(type).some((key) => old[key] === true))
+  if (type && own.some((key) => old[key] === true))
     return { kind: "suggest", because: "every assistant is told this note" };
   if (!isAddition(type, before, after))
     return { kind: "suggest", because: "it changes what is already there" };

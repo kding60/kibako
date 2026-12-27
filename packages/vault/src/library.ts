@@ -1,7 +1,9 @@
-// The vault as an assistant's server sees it: only typed notes, read and searched by type, and written
+// The vault as an assistant's server sees it: typed notes, read and searched by type, and written
 // through the same checks as everything else. Storage comes in through `VaultFiles` (a folder, a GitHub
-// repository). Notes without a type are never listed, returned or changed.
-import { judge, loadsMore } from "./access.ts";
+// repository). Notes without a type are never listed, returned or changed, unless the person lets this
+// assistant have them (`allNotes`).
+import { judge, loadsMore, ownKeys, pictureKeys } from "./access.ts";
+import { folderKey, INBOX, isLeftOut } from "./folders.ts";
 import { imageFinder } from "./images.ts";
 import { noteTypeOf, parseNote, type VaultNote } from "./note.ts";
 import {
@@ -14,9 +16,10 @@ import {
   suggestionText,
   versionOf,
 } from "./suggestions.ts";
-import { firstParagraph, type Problem, splice } from "./text.ts";
+import { firstParagraph, type Problem, splice, splitNote } from "./text.ts";
 import { parseTypeFile, typeIdAt, type VaultType } from "./type-file.ts";
 import { isArchived } from "./view/index.ts";
+import { readProperties } from "./yaml.ts";
 
 export interface VaultSnapshot {
   /** Markdown files outside hidden folders, by vault path. */
@@ -39,13 +42,14 @@ const no = (message: string): { ok: false; message: string } => ({ ok: false, me
 interface Entry {
   path: string;
   text: string;
-  type: VaultType;
-  note: VaultNote;
+  /** Null for a note without one. */
+  type: VaultType | null;
+  note: Pick<VaultNote, "title" | "data" | "problems">;
 }
 
 export interface NoteSummary {
   path: string;
-  type: string;
+  type: string | null;
   title: string;
   /** The first line that matched, when the match was not in the title. */
   line?: string;
@@ -76,6 +80,22 @@ export interface LibraryOptions {
   now?: () => Date;
   /** What loads something from the web is not added without the person seeing it first. */
   askAboutWeb?: boolean;
+  /** Notes without a type too, except those in these folders. Only for an assistant the person lets have them. */
+  allNotes?: { leaveOut: readonly string[] };
+}
+
+function ordinary(path: string, text: string): Entry {
+  const { title, archived } = readProperties(splitNote(text).yaml) ?? {};
+  return {
+    path,
+    text,
+    type: null,
+    note: {
+      title: typeof title === "string" && title.trim() !== "" ? title.trim() : fileTitle(path),
+      data: { archived: archived === true },
+      problems: [],
+    },
+  };
 }
 
 export class VaultLibrary {
@@ -89,6 +109,11 @@ export class VaultLibrary {
   constructor(files: VaultFiles, options: LibraryOptions = {}) {
     this.files = files;
     this.options = options;
+  }
+
+  /** Whether notes without a type are here too. */
+  get hasAllNotes(): boolean {
+    return this.options.allNotes !== undefined;
   }
 
   private async load() {
@@ -118,19 +143,23 @@ export class VaultLibrary {
         resolveImage: (target) =>
           /^https?:\/\//i.test(target) || find(target, path).length > 0 ? { src: target } : null,
       });
+    const { allNotes } = this.options;
     const entries: Entry[] = [];
     for (const [path, text] of notes) {
-      const type = isNotePath(path) ? types.get(noteTypeOf(text) ?? "") : undefined;
-      if (!type) continue;
+      if (!isNotePath(path)) continue;
+      const type = types.get(noteTypeOf(text) ?? "") ?? null;
+      if (!type && (!allNotes || isLeftOut(path, allNotes.leaveOut))) continue;
       const known = this.kept.get(path);
-      entries.push(
-        known?.text === text && known.type === type
-          ? known
-          : { path, text, type, note: parse(type, path, text) },
-      );
+      if (known?.text === text && known.type === type) entries.push(known);
+      else entries.push(type ? { path, text, type, note: parse(type, path, text) } : ordinary(path, text));
     }
     this.kept = new Map(entries.map((e) => [e.path, e]));
-    return { notes, types, guides, entries, parse };
+    /** Of a note without a type those of every type: it may be given one later. */
+    const keysOf = (type: VaultType | null) => {
+      const all = type ? [type] : [...types.values()];
+      return { own: all.flatMap(ownKeys), pictures: all.flatMap(pictureKeys) };
+    };
+    return { notes, others, types, guides, entries, keysOf, parse };
   }
 
   async types(): Promise<{ id: string; name: string; notes: number; archived: number; about: string }[]> {
@@ -156,8 +185,9 @@ export class VaultLibrary {
     const { entries } = await this.load();
     const words = fold(query).split(/\s+/).filter(Boolean);
     const found = entries.flatMap((e) => {
-      if (typeId !== undefined && e.type.id !== typeId) return [];
-      const title = fold(e.note.title);
+      if (typeId !== undefined && e.type?.id !== typeId) return [];
+      // A person knows a note without a type by its file and its folder.
+      const title = fold(e.type ? e.note.title : `${e.note.title} ${e.path}`);
       const text = fold(e.text);
       if (!words.every((w) => title.includes(w) || text.includes(w))) return [];
       const inTitle = words.every((w) => title.includes(w));
@@ -169,7 +199,7 @@ export class VaultLibrary {
           inTitle,
           archived: isArchived(e.note),
           path: e.path,
-          type: e.type.id,
+          type: e.type?.id ?? null,
           title: e.note.title,
           line: line?.trim().slice(0, 200),
         },
@@ -207,44 +237,71 @@ export class VaultLibrary {
   async pinned(): Promise<PinnedNote[]> {
     const { entries } = await this.load();
     return entries
-      .filter((e) => !isArchived(e.note) && e.type.fields.some((f) => f.pin && e.note.data[f.key] === true))
+      .filter((e) => !isArchived(e.note) && e.type?.fields.some((f) => f.pin && e.note.data[f.key] === true))
       .slice(0, MAX_PINNED)
       .map((e) => {
-        const text = e.type.sections.find((s) => s.type === "text" && typeof e.note.data[s.key] === "string");
+        const text = e.type?.sections.find(
+          (s) => s.type === "text" && typeof e.note.data[s.key] === "string",
+        );
         const details = text ? String(e.note.data[text.key]).replace(/\s+/g, " ").trim() : "";
         return { path: e.path, title: e.note.title, details: details.slice(0, MAX_PINNED_DETAILS) };
       });
   }
 
+  /** Where a note without a type goes: a folder that is there, by the name it has, or the inbox. */
+  private folderFor({ notes, others }: VaultSnapshot, folder = ""): Outcome<string> {
+    const wanted = folderKey(folder) || INBOX;
+    const deep = wanted.split("/").length;
+    const above = (path: string) => path.split("/").slice(0, -1).slice(0, deep).join("/");
+    const at = [...notes.keys(), ...others].find((path) => folderKey(above(path)) === wanted);
+    if (at === undefined && wanted !== INBOX)
+      return no(
+        `There is no folder "${folder}" with anything in it. Use another, or leave it out for the inbox.`,
+      );
+    const found = at === undefined ? INBOX : above(at);
+    return isLeftOut(`${found}/`, this.options.allNotes?.leaveOut ?? [])
+      ? no(`The user keeps "${found}" to themselves. Choose another folder.`)
+      : { ok: true, value: found };
+  }
+
   async create(input: {
-    type: string;
+    /** Without one it is an ordinary note, which goes in `folder`. */
+    type?: string;
+    folder?: string;
     name: string;
     text: string;
     from: string;
     allowDuplicate?: boolean;
   }): Promise<Outcome<Saved>> {
-    const { types, entries, notes, parse } = await this.load();
-    const type = types.get(input.type);
-    if (!type)
+    const { types, entries, notes, others, keysOf, parse } = await this.load();
+    const type = types.get(input.type ?? "") ?? null;
+    if (!type && (input.type !== undefined || !this.hasAllNotes))
       return no(`There is no type "${input.type}". Types: ${[...types.keys()].join(", ") || "none yet"}.`);
+    if (type && input.folder !== undefined)
+      return no(`Leave out the folder: notes of type "${type.id}" go in ${type.folder}.`);
+    const folder = type
+      ? { ok: true as const, value: type.folder }
+      : this.folderFor({ notes, others }, input.folder);
+    if (!folder.ok) return folder;
     const name = input.name.trim().replace(/\.md$/i, "");
     // The characters Obsidian and file systems refuse in a name.
     if (name === "" || name.length > 120 || /[\\/:*?"<>|#^[\]\p{Cc}]/u.test(name) || /^[._]/.test(name))
       return no(`Choose another name: 1 to 120 characters, without \\ / : * ? " < > | # ^ [ ].`);
     if (input.text.length > MAX_NOTE) return no("The note is too long.");
-    const path = `${type.folder}/${name}.md`;
-    if (!isNotePath(path)) return no(`Notes of type "${type.id}" can't be saved in ${type.folder}.`);
+    const path = `${folder.value}/${name}.md`;
+    if (!isNotePath(path)) return no(`Notes can't be saved in ${folder.value}.`);
     const taken = [...notes.keys()].find((p) => p.toLowerCase() === path.toLowerCase());
     if (taken) return no(`There is already a note at "${taken}". Read it and change it instead.`);
 
     const text = input.text.endsWith("\n") ? input.text : `${input.text}\n`;
-    const verdict = judge(type, null, text);
+    const { own, pictures } = keysOf(type);
+    const verdict = judge(type, null, text, own);
     if (verdict.kind === "refuse") return no(verdict.message);
-    if (this.options.askAboutWeb && loadsMore(type, null, text))
+    if (this.options.askAboutWeb && loadsMore(pictures, null, text))
       return no(
         "Not saved. Leave out what loads from the web, such as a picture, and add it with change_note afterwards: the user approves that.",
       );
-    const note = parse(type, path, text);
+    const note = type ? parse(type, path, text) : ordinary(path, text).note;
     const wrong = errorsIn(note);
     if (wrong.length > 0) return no(`Not saved. Fix this and try again:\n${wrong.join("\n")}`);
     const same = entries.find((e) => e.type === type && fold(e.note.title) === fold(note.title));
@@ -267,13 +324,14 @@ export class VaultLibrary {
     from: string;
     why?: string;
   }): Promise<Outcome<Saved>> {
-    const { entries, notes, parse } = await this.load();
+    const { entries, notes, keysOf, parse } = await this.load();
     const entry = entries.find((e) => e.path === input.path);
     if (!entry) return no(`There is no note at "${input.path}". Use search_notes to find its path.`);
     const { text, type } = entry;
     const now = text.replaceAll("\r\n", "\n");
     const old = input.oldText.replaceAll("\r\n", "\n");
-    const pieces = old === "" ? 0 : now.split(old).length - 1;
+    const isEmpty = old === "" && now.trim() === "";
+    const pieces = isEmpty ? 1 : old === "" ? 0 : now.split(old).length - 1;
     if (pieces !== 1)
       return no(
         pieces === 0
@@ -281,18 +339,20 @@ export class VaultLibrary {
           : `old_text is in the note ${pieces} times. Include more of the lines around it.`,
       );
     const at = now.indexOf(old);
-    const words = input.newText.replaceAll("\r\n", "\n");
+    const given = input.newText.replaceAll("\r\n", "\n");
+    const words = isEmpty && !given.endsWith("\n") ? `${given}\n` : given;
     const next = now.slice(0, at) + words + now.slice(at + old.length);
     if (next === now) return no("Nothing would change.");
     if (next.length > MAX_NOTE) return no("The note would be too long.");
-    const judged = judge(type, now, next);
+    const { own, pictures } = keysOf(type);
+    const judged = judge(type, now, next, own);
     if (judged.kind === "refuse") return no(judged.message);
     const verdict =
-      judged.kind === "apply" && this.options.askAboutWeb && loadsMore(type, now, next)
+      judged.kind === "apply" && this.options.askAboutWeb && loadsMore(pictures, now, next)
         ? { kind: "suggest" as const, because: "it loads something from the web" }
         : judged;
     const known = new Set(entry.note.problems.map((p) => p.message));
-    const wrong = errorsIn(parse(type, input.path, next), known);
+    const wrong = type ? errorsIn(parse(type, input.path, next), known) : [];
     if (wrong.length > 0) return no(`Not saved. Fix this and try again:\n${wrong.join("\n")}`);
     if (verdict.kind === "suggest")
       return this.suggest(
@@ -376,7 +436,7 @@ export function suggestionsIn(
   });
 }
 
-function errorsIn(note: VaultNote, known: ReadonlySet<string> = new Set()): string[] {
+function errorsIn(note: Pick<VaultNote, "problems">, known: ReadonlySet<string> = new Set()): string[] {
   return note.problems
     .filter((p) => p.severity === "error" && !known.has(p.message))
     .map((p) => `Line ${p.line}: ${p.message}`);
