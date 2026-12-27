@@ -297,6 +297,7 @@ async function drawAsk(host: Host, vault: Vault, types: VaultType[], words: stri
   let to: Listener = { line: () => {}, gone: () => {} };
   const asking = new Asking({
     openNow: () => open,
+    mayHave: () => true,
     inWords: async () => ({ words: "", about: open.title }),
     places: () => PLACES,
     placeInWords: async ({ name }) => ({ words: "", about: name }),

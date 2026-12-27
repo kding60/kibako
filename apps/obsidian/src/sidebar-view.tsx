@@ -1,3 +1,4 @@
+import { INBOX } from "@core/vault";
 import { cn } from "cn";
 import { Platform, type TFile } from "obsidian";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -20,7 +21,7 @@ import {
 } from "./arrangement.ts";
 import { Icon, KIBAKO_ICON } from "./icon.tsx";
 import logo from "./logo.svg";
-import { INBOX, topLevel } from "./other-notes.ts";
+import { topLevel } from "./other-notes.ts";
 import { ReactView } from "./react-view.tsx";
 import { reorderable } from "./reorder.ts";
 import type { Listing, TypeCollection } from "./store.ts";

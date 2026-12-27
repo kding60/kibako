@@ -7,6 +7,7 @@ import {
   firstLine,
   firstWords,
   headingWords,
+  isLeftOut,
   labelOf,
   noteTypeOf,
   type Part,
@@ -46,7 +47,7 @@ import {
   filledIn,
   sameHeading,
 } from "./daily-notes.ts";
-import { isInbox, isLeftOut, topFolder } from "./other-notes.ts";
+import { isInbox, topFolder } from "./other-notes.ts";
 
 /** A title as a file's name, without what a phone or another computer would refuse. */
 export const fileNameOf = (title: string): string =>
@@ -268,9 +269,14 @@ export class Store {
     });
   }
 
+  /** Folders whose ordinary notes are in none of Kibako's lists, and not for Kibako AI. */
+  leftOut(): string[] {
+    return [...this.hiddenFolders, ...this.templateFolders()];
+  }
+
   /** Every note that is in no collection, except templates and the folders the person hides. */
   ordinaryNotes(): TFile[] {
-    const out = [...this.hiddenFolders, ...this.templateFolders()];
+    const out = this.leftOut();
     return this.app.vault
       .getMarkdownFiles()
       .filter((f) => !isLeftOut(f.path, out) && !this.types.has(this.typeIdOf(f) ?? ""));
@@ -425,7 +431,7 @@ export class Store {
 
   /** Whether an ordinary note at this path, there or not, is listed by its folder. */
   listsByFolder(path: string): boolean {
-    const hidden = isLeftOut(path, [...this.hiddenFolders, ...this.templateFolders()]);
+    const hidden = isLeftOut(path, this.leftOut());
     return !hidden && this.dateOf({ path }) === null;
   }
 
@@ -437,7 +443,7 @@ export class Store {
 
   /** The files that link to this one, from Obsidian's own index (no file read). */
   private linkingTo(target: TFile): TFile[] {
-    const out = [...this.hiddenFolders, ...this.templateFolders()];
+    const out = this.leftOut();
     return Object.entries(this.app.metadataCache.resolvedLinks)
       .filter(([source, links]) => links[target.path] && source !== target.path)
       .map(([source]) => this.app.vault.getAbstractFileByPath(source))

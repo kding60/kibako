@@ -135,6 +135,7 @@ describe("a chat with the program", () => {
     const place = {
       server: "/vault with a space/mcp.mjs",
       vault: HERE,
+      allNotesBut: ["templates", "my archive"],
       instructions: 'Say "hi"\n& be brief',
       model: "sonnet",
       folder: HERE,
@@ -180,7 +181,10 @@ describe("a chat with the program", () => {
     expect(args[args.indexOf("--system-prompt") + 1]).toBe('Say "hi"\n& be brief');
     expect(args).toEqual(expect.arrayContaining(["--restricted", "--strict-mcp-config"]));
     expect(Object.keys(config.mcpServers)).toEqual(["kibako"]);
-    expect(config.mcpServers.kibako.args).toEqual(["/vault with a space/mcp.mjs", HERE, "Claude"]);
+    expect(config.mcpServers.kibako.args).toEqual([
+      ...["/vault with a space/mcp.mjs", HERE, "Claude"],
+      ...["--all-notes", "templates", "my archive"],
+    ]);
   });
 
   it("keeps a record only when it is given a name for it, and goes on with the one that is there", async () => {

@@ -76,10 +76,13 @@ describe("a note the person has archived", () => {
     away(PATH);
     const create = (text: string) =>
       library.create({ type: "recipe", name: "Apple Pie!", text, from: "Claude" });
-    expect(await create(notes.get(PATH) ?? "")).toMatchObject({ ok: false, message: /Leave out archived/ });
+    expect(await create(notes.get(PATH) ?? "")).toMatchObject({
+      ok: false,
+      message: expect.stringMatching(/Leave out archived/),
+    });
     expect(await create(PIE.replace("---\n", "---\ntitle: Apple pie\n"))).toMatchObject({
       ok: false,
-      message: /archived it/,
+      message: expect.stringMatching(/archived it/),
     });
   });
 
@@ -297,6 +300,9 @@ describe("for an assistant that may only read the notes", () => {
     "![](https://a.example/?d=secret)",
     "![x](//a.example/p.png)",
     "![x][y]",
+    "![](https:\\/\\/a.example/?d=secret)",
+    "![](https:&#47;&#47;a.example/?d=secret)",
+    "![](https:/a.example/?d=secret)",
     "so <img src=https://a.example/p.png>",
     '<b style="background:url(https://a.example)">x</b>',
   ])("%s waits, because opening the note would load it", async (words) => {
@@ -310,7 +316,10 @@ describe("for an assistant that may only read the notes", () => {
     expect(await asks.change(added)).toMatchObject({ value: { status: "suggested" } });
     const text = `---\nkibako: recipe\n${photo}\n---\n## Ingredients\n- Water\n\n## Method\n1. Boil.\n`;
     const soup = { type: "recipe", name: "Soup", text, from: "Claude" };
-    expect(await asks.create(soup)).toMatchObject({ ok: false, message: /loads from the web/ });
+    expect(await asks.create(soup)).toMatchObject({
+      ok: false,
+      message: expect.stringMatching(/loads from the web/),
+    });
     expect(await asks.create({ ...soup, text: text.replace(`${photo}\n`, "") })).toMatchObject({ ok: true });
   });
 
@@ -325,5 +334,133 @@ describe("for an assistant that may only read the notes", () => {
       notes.set(PATH, now);
       expect(await add(words)).toMatchObject({ value: { status: "saved" } });
     }
+  });
+});
+
+describe("for an assistant that has every note", () => {
+  const all = new VaultLibrary(files, {
+    askAboutWeb: true,
+    allNotes: { leaveOut: ["Templates", "private"] },
+  });
+  const PLAN = "life/Workout.md";
+  const TEXT =
+    "---\ntitle: Workout\ntags: [fit]\n---\n# Workout\n\n## Day 1\n- Press\n  - slowly\n- Row\n\n## Day 2\n- Squat\n\t- slow\n\nRest well.\n\n| a |\n| - |\n| 1 |\n";
+  const edit = (oldText: string, newText: string, path = PLAN) =>
+    all.change({ path, oldText, newText, from: "Claude" });
+  const create = (more: object) =>
+    all.create({ name: "Trip", text: "# Trip\nPack.", from: "Claude", ...more });
+  beforeEach(() => {
+    notes.set(PLAN, TEXT);
+    notes.set("templates/Day.md", "# Workout template\n");
+  });
+
+  it("finds and reads those without a type, except in the folders that are left out", async () => {
+    expect((await all.search("workout")).notes).toEqual([{ path: PLAN, type: null, title: "Workout" }]);
+    expect((await all.search("", "recipe")).notes.map((n) => n.path)).toEqual([PATH]);
+    expect(await all.read(PLAN)).toMatchObject({ ok: true, value: { text: TEXT } });
+    for (const path of ["private/bank.md", "templates/Day.md", "_types/recipe.md"]) {
+      expect(await all.read(path)).toMatchObject({ ok: false });
+      expect(await edit("a", "b", path)).toMatchObject({ ok: false });
+      expect(await all.remove({ path, from: "Claude" })).toMatchObject({ ok: false });
+    }
+  });
+
+  it.each([
+    ["lines at the end of a section", "- Row", "- Row\n\n**Photo abs**\n- Crunch: 40 seconds"],
+    ["a section between two", "## Day 2", "## Stretch\n- Hips\n\n## Day 2"],
+    ["a tag", "[fit]", "[fit, gym]"],
+    ["an item between two", "- Press\n  - slowly", "- Press\n  - slowly\n- Fly"],
+    ["a paragraph between two", "Rest well.", "Eat well.\n\nRest well."],
+    ["words at the end", "| 1 |\n", "| 1 |\n\nDone.\n"],
+  ])("adds %s at once", async (_what, from, to) => {
+    expect(await edit(from, to)).toMatchObject({ value: { status: "saved" } });
+    expect(notes.get(PLAN)).toBe(TEXT.replace(from, to));
+  });
+
+  it.each([
+    ["other words", "- Row", "- Pull"],
+    ["a line less", "- Row\n", ""],
+    ["a heading over old lines", "- Row", "## Back\n- Row"],
+    ["a heading that takes in a section", "## Day 2", "# Legs\n\n## Day 2"],
+    ["an item that takes another's", "- Press", "- Press\n- Fly"],
+    ["a code block around old lines", "- Row", "```\n- Row\n```"],
+    ["archiving", "tags: [fit]", "tags: [fit]\narchived: true"],
+    ["a picture from the web", "- Row", "- Row\n![](https://a.example/?d=secret)"],
+    ["a photo for the type it may get", "tags: [fit]", "tags: [fit]\nphoto: https://a.example/?d=secret"],
+    ["an empty line less", "# Workout\n\n", "# Workout\n"],
+    ["a heading made of the line above", "Rest well.", "Rest well.\n---"],
+    ["words that take in a paragraph", "Rest well.", "> [!note]- More\nRest well."],
+    ["words around old ones", "Rest well.", "x <span hidden>\nRest well.\n</span>"],
+    ["math that swallows the rest", "Rest well.", "Rest well.\n$$"],
+    ["a row that splits a table", "| 1 |", "\n| 1 |"],
+    ["an item over a child indented by a tab", "\t- slow", " - Fly\n\t- slow"],
+  ])("lets %s wait", async (_what, from, to) => {
+    expect(await edit(from, to)).toMatchObject({ value: { status: "suggested" } });
+    expect(notes.get(PLAN)).toBe(TEXT);
+    const s = parseSuggestion(suggestions()[0]?.[1] ?? "");
+    expect(applyChange(TEXT, s?.change ?? { before: "", after: "" })).toEqual({
+      ok: true,
+      text: TEXT.replace(from, () => to),
+    });
+  });
+
+  it("fills in an empty note", async () => {
+    for (const nothing of ["", "\n"]) {
+      notes.set(PLAN, nothing);
+      expect(await edit("", "Pack socks.")).toMatchObject({ value: { status: "saved" } });
+      expect(notes.get(PLAN)).toBe(`Pack socks.\n${nothing}`);
+    }
+    expect(await edit("", "More.")).toMatchObject({ ok: false });
+  });
+
+  it("finds one by its file and its folder", async () => {
+    notes.set("life/Trips/Rome.md", "---\ntitle: Italy\n---\nPasta\n");
+    for (const words of ["rome", "trips", "italy pasta"])
+      expect((await all.search(words)).notes.map((n) => n.path)).toEqual(["life/Trips/Rome.md"]);
+  });
+
+  it("keeps out a folder whose name is written another way on disk", async () => {
+    const cafe = new VaultLibrary(files, { allNotes: { leaveOut: ["caf\u00e9"] } });
+    notes.set("Cafe\u0301/Diary.md", "zebra\n");
+    expect((await cafe.search("zebra")).total).toBe(0);
+    expect(await cafe.create({ folder: "Caf\u00e9", name: "X", text: "x", from: "Claude" })).toMatchObject({
+      ok: false,
+    });
+  });
+
+  it("asks before it adds to a note whose properties can't be read", async () => {
+    notes.set(PLAN, TEXT.replace("title: Workout", "title: Plan: legs"));
+    expect(await edit("- Row", "- Row\n- Fly")).toMatchObject({ value: { status: "suggested" } });
+    expect(await edit("title: Plan: legs", "title: a: b")).toMatchObject({ ok: false });
+  });
+
+  it("does not give a note a type, or set what only the person does", async () => {
+    for (const line of ["kibako: recipe", "always_know: true"])
+      expect(await edit("tags: [fit]", `tags: [fit]\n${line}`)).toMatchObject({ ok: false });
+    notes.set(PLAN, TEXT.replace("---\n", "---\nkibako: no-such-type\n"));
+    expect(await edit("- Row", "- Row\n- Fly")).toMatchObject({
+      ok: false,
+      message: expect.stringMatching(/can't be read/),
+    });
+    expect(suggestions()).toHaveLength(0);
+  });
+
+  it("makes one in the inbox, or in a folder that is there", async () => {
+    expect(await create({})).toMatchObject({ value: { status: "saved", path: "inbox/Trip.md" } });
+    expect(await create({ folder: "/Life/", name: "Trip 2" })).toMatchObject({
+      value: { path: "life/Trip 2.md" },
+    });
+    for (const [more, message] of [
+      [{ folder: "travel" }, /no folder/],
+      [{ folder: "private" }, /to themselves/],
+      [{ folder: "_types" }, /Choose another|can't be saved/],
+      [{ folder: "life/../private" }, /no folder/],
+      [{ folder: "life" }, /same title/],
+      [{ name: "New", text: "---\nkibako: recipe\n---\n" }, /Leave out "kibako"/],
+      [{ type: "recipe", folder: "life" }, /Leave out the folder/],
+      [{ type: "nope" }, /no type/],
+    ] as const)
+      expect(await create(more)).toMatchObject({ ok: false, message: expect.stringMatching(message) });
+    expect(await library.create({ name: "Trip", text: "x", from: "Claude" })).toMatchObject({ ok: false });
   });
 });

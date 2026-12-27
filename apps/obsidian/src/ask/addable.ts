@@ -77,7 +77,7 @@ export function addable(
       .sort((a, b) => b.file.stat.mtime - a.file.stat.mtime);
     if (files.length === 0) throw new Error(`${path} is gone`);
     const fits = wholeOnes(files).length === files.length;
-    // Of a note with a type the assistant can read the rest; of another this is all it gets.
+    // Of a note with a type the assistant can always read the rest; of another this may be all it gets.
     const whole = wholeOnes(fits ? files : files.filter(({ type }) => type === null));
     const listed = fits ? [] : files.filter(({ type }) => type !== null);
     const records = (await store.readAll(listed.map(({ file }) => file))).map((note) => note.record);

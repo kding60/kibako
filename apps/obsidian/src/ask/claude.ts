@@ -255,6 +255,8 @@ const NAME = "Claude";
 export interface Place {
   server: string;
   vault: string;
+  /** Null when it has only notes with a type; otherwise the folders whose other notes it doesn't get. */
+  allNotesBut: readonly string[] | null;
   instructions: string;
   model: string;
   /** Where it runs. Not the vault itself, or its chats would be among those that `claude --resume` lists there. */
@@ -286,12 +288,12 @@ export function removeRecord(sys: System, session: string): void {
 }
 
 /**
- * Only Kibako's own tools, which add to typed notes and leave every other change to the person: no commands, no
+ * Only Kibako's own tools, which add to notes and leave every other change to the person: no commands, no
  * files, no web, and none of the person's other servers, settings or skills.
  */
 export const argumentsFor = (
   node: string,
-  { server, vault, instructions, model, session }: Place,
+  { server, vault, allNotesBut, instructions, model, session }: Place,
   goesOn = false,
 ): string[] => [
   "-p",
@@ -302,7 +304,14 @@ export const argumentsFor = (
   "--strict-mcp-config",
   ...[
     "--mcp-config",
-    JSON.stringify({ mcpServers: { kibako: { command: node, args: [server, vault, NAME] } } }),
+    JSON.stringify({
+      mcpServers: {
+        kibako: {
+          command: node,
+          args: [server, vault, NAME, ...(allNotesBut ? ["--all-notes", ...allNotesBut] : [])],
+        },
+      },
+    }),
   ],
   ...["--allowedTools", "mcp__kibako"],
   ...["--permission-prompts", "none"],

@@ -90,6 +90,7 @@ function setUp(first: OpenNow | null, on = computer()) {
   const places = vi.fn(() => PLACES);
   const vault: ConstructorParameters<typeof Asking>[0] = {
     openNow: () => open,
+    mayHave: () => false,
     inWords: async (it) => {
       if (unreadable) throw new Error("gone");
       return { words: noteInWords(it, `text of ${it.title}`), about: it.title };
@@ -244,6 +245,18 @@ describe("what is sent", () => {
     expect(screen.queryByRole("button", { name: "Explain this" })).toBeNull();
     await ask("Still?");
     expect(panel.sent[2]).not.toContain("Pie");
+  });
+
+  it("a note without a type goes along like any other when the person lets it have those", async () => {
+    const panel = setUp(DAY);
+    panel.vault.mayHave = (path) => path === DAY.path;
+    await panel.redraw();
+    await ask("Hello");
+    expect(panel.sent[0]).toContain("text of 2026-12-26");
+    await done(panel);
+    fireEvent.click(screen.getByRole("button", { name: /^2026-12-26 goes along/ }));
+    await ask("Now?");
+    expect(panel.sent[1]).not.toContain("text of");
   });
 
   it("Enter sends, but not with Shift, while a word is composed, or with nothing written", async () => {
@@ -1284,6 +1297,16 @@ describe("chats that are kept", () => {
     await press(/^First question/);
     await ask("More");
     expect(panel.sent.at(-1)).toContain("You: First answer");
+  });
+
+  it("the next question goes to one with the notes that the person lets it have now", async () => {
+    const panel = setUp(PIE);
+    await answered(panel, "First", "Yes");
+    await act(async () => panel.asking.reachChanged());
+    expect(panel.connection.close).toHaveBeenCalled();
+    await ask("Second");
+    expect(panel.connects.mock.calls.map(([, goesOn]) => goesOn)).toEqual([false, true]);
+    expect(panel.sent.at(-1)).toContain("text of Pie");
   });
 
   it("when they are not to be kept, nothing is, by Claude Code neither", async () => {
