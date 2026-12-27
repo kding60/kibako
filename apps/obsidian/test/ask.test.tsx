@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { blocksOf, spansOf } from "../src/ask/answer-text.ts";
 import type { Listener, Model } from "../src/ask/claude.ts";
+import { type Kept, MOST, titleOf, whenOf } from "../src/ask/history.ts";
 import { listInWords, noteInWords, type OpenNow } from "../src/ask/open-now.ts";
 import { named } from "../src/ask/places.ts";
 
@@ -33,18 +34,55 @@ const type = parseTypeFile(
 const PIE: OpenNow = { kind: "note", path: "dishes/Pie.md", title: "Pie", type };
 const DAY: OpenNow = { kind: "ordinary", path: "journal/2026-12-26.md", title: "2026-12-26" };
 
-function setUp(first: OpenNow | null) {
+/** What a computer keeps between two runs of the plugin. */
+function computer() {
+  const chats = new Map<string, Kept>();
+  const records = new Set<string>();
+  let last: string | null = null;
+  let isOn = true;
+  return {
+    chats,
+    records,
+    set: (on: boolean) => {
+      isOn = on;
+    },
+    parts: {
+      recalls: (session) => records.has(session),
+      forget: (session) => void records.delete(session),
+      keeps: () => isOn,
+      history: {
+        all: async () => [...chats.values()],
+        put: async (chat) => void chats.set(chat.id, structuredClone(chat)),
+        remove: async (ids) => {
+          for (const id of ids) chats.delete(id);
+        },
+      },
+      lastChat: () => last,
+      keepLast: (id) => {
+        last = id;
+      },
+    } satisfies Partial<ConstructorParameters<typeof Asking>[0]>,
+  };
+}
+
+function setUp(first: OpenNow | null, on = computer()) {
   let open = first;
   let unreadable = false;
   let to: Listener = { line: () => {}, gone: () => {} };
   const sent: string[] = [];
   const connection = {
-    send: (text: string) => void sent.push(text),
-    run: vi.fn(),
+    send: (text: string) => {
+      sent.push(text);
+      if (written !== null) on.records.add(written);
+    },
+    run: vi.fn(() => {
+      if (written !== null) on.records.add(written);
+    }),
     stop: vi.fn(),
     use: vi.fn(),
     close: vi.fn(),
   };
+  let written: string | null = null;
   let model = "sonnet";
   let models: Model[] | null = null;
   const refused = vi.fn();
@@ -71,8 +109,12 @@ function setUp(first: OpenNow | null) {
       models = next;
     },
     refused,
-    connect: async (listener) => {
-      connects();
+    openAt: (path) => [PIE, DAY].find((one) => one.path === path) ?? null,
+    ...on.parts,
+    connect: async (listener, session) => {
+      connects(session, session !== null && on.records.has(session));
+      // Claude Code writes its record with the first question; here it is there at once.
+      if (session !== null) written = session;
       to = listener;
       return connection;
     },
@@ -85,7 +127,9 @@ function setUp(first: OpenNow | null) {
     approve: vi.fn(async () => ({ ok: true })),
     reject: async () => {},
   };
-  const host = { store, app: {}, actions: {} } as unknown as Parameters<typeof Root>[0]["host"];
+  const host = { store, app: {}, actions: {}, openSettings: () => {} } as unknown as Parameters<
+    typeof Root
+  >[0]["host"];
   const draw = () => (
     <Root host={host} path="">
       <Ask host={host} asking={asking} open={open} />
@@ -93,6 +137,7 @@ function setUp(first: OpenNow | null) {
   );
   const page = render(draw());
   return {
+    on,
     asking,
     vault,
     places,
@@ -152,6 +197,8 @@ async function calls(panel: Panel, name: string, input: object, result: string) 
     },
   });
 }
+const again = () => screen.queryByRole("button", { name: "Ask again" });
+const pressAgain = () => act(async () => void fireEvent.click(again() as HTMLElement));
 const waitsIn = (n: number) =>
   `Not changed yet: it changes what is already there, so it waits for the user in _suggestions/${n}.md. Tell them.`;
 // jsdom lays nothing out, so nothing ever changes size.
@@ -397,13 +444,21 @@ describe("what is sent", () => {
     const panel = setUp(PIE);
     const offered = () => screen.queryAllByRole("option").map((o) => o.firstElementChild?.textContent);
     type_("/");
-    expect(offered()).toEqual(["/explain-this", "/log-it", "/model", "/usage"]);
+    expect(offered()).toEqual(["/explain-this", "/log-it", "/history", "/model", "/usage"]);
     await canDo(panel, ["compact", "context", "init"]);
-    expect(offered()).toEqual(["/explain-this", "/log-it", "/model"]);
+    expect(offered()).toEqual(["/explain-this", "/log-it", "/history", "/model"]);
     await enter();
     expect(panel.sent[0]).toMatch(/\n\nExplain this$/);
     type_("/");
-    expect(offered()).toEqual(["/explain-this", "/log-it", "/new", "/model", "/compact", "/context"]);
+    expect(offered()).toEqual([
+      "/explain-this",
+      "/log-it",
+      "/new",
+      "/history",
+      "/model",
+      "/compact",
+      "/context",
+    ]);
     type_("/it");
     expect(offered()).toEqual(["/log-it"]);
     fireEvent.keyDown(box(), { key: "Tab" });
@@ -475,11 +530,11 @@ describe("what is sent", () => {
   it("what Enter would do stays the same when the list changes by itself", async () => {
     const panel = setUp(PIE);
     type_("/");
-    expect(screen.getAllByRole("option")).toHaveLength(4);
+    expect(screen.getAllByRole("option")).toHaveLength(5);
     fireEvent.keyDown(box(), { key: "ArrowUp" });
     fireEvent.keyDown(box(), { key: "ArrowUp" });
     await act(async () => void panel.asking.ask("One"));
-    expect(screen.getAllByRole("option")).toHaveLength(7);
+    expect(screen.getAllByRole("option")).toHaveLength(8);
     const now = screen.getAllByRole("option").find((o) => o.getAttribute("aria-selected") === "true");
     expect(now?.textContent).toContain("/model");
     fireEvent.blur(box());
@@ -687,9 +742,6 @@ describe("what comes back", () => {
     expect(document.activeElement).toBe(box());
   });
 
-  const again = () => screen.queryByRole("button", { name: "Ask again" });
-  const pressAgain = () => act(async () => void fireEvent.click(again() as HTMLElement));
-
   it("another answer takes the place of the one before, which can be gone back to", async () => {
     const panel = setUp(PIE);
     await ask("One");
@@ -727,11 +779,13 @@ describe("what comes back", () => {
     expect(panel.sent[1]).toBe("<again/>\n\nOne");
     await says(panel, "Plums");
     await done(panel);
-    // A new one knows of no answer before.
+    // One that has no record to go on with is told of the answer before.
     await panel.gone("");
+    panel.on.records.clear();
     await pressAgain();
-    expect(panel.sent[2]).toMatch(/text of Pie[\s\S]*\n\nOne$/);
-    expect(panel.sent[2]).not.toContain("<again/>");
+    expect(panel.sent[2]).toMatch(
+      /<earlier>\nUser \(about Pie\): One\nYou: Plums\n<\/earlier>[\s\S]*text of Pie[\s\S]*\n\n<again\/>\n\nOne$/,
+    );
   });
 
   it("nothing is asked again that may have saved something, nor a command", async () => {
@@ -969,5 +1023,360 @@ describe("an answer's markdown", () => {
   it("three backticks around words in a line are not the start of a block, and a row of dashes is a row", () => {
     expect(blocksOf("```x = 1``` is how\nand more").map((b) => b.kind)).toEqual(["paragraph"]);
     expect(blocksOf("| a |\n|---|\n| - |")).toMatchObject([{ kind: "table", rows: { length: 2 } }]);
+  });
+});
+
+describe("chats that are kept", () => {
+  const press = (name: string | RegExp) =>
+    act(async () => void fireEvent.click(screen.getByRole("button", { name })));
+  const listed = () =>
+    screen.getAllByRole("listitem").map((li) => li.querySelector("button")?.textContent ?? "");
+  const answered = async (panel: Panel, asked: string, answer: string) => {
+    await ask(asked);
+    await says(panel, answer);
+    await done(panel);
+  };
+  /** Obsidian is closed and opened: only what the computer keeps is still there. */
+  const reopened = async (before: Panel, first: OpenNow | null = PIE) => {
+    before.asking.close();
+    cleanup();
+    const panel = setUp(first, before.on);
+    await act(() => panel.asking.restore());
+    return panel;
+  };
+
+  it("the last one is there again after a reload, and Claude Code goes on with its own record", async () => {
+    const before = setUp(PIE);
+    await answered(before, "What is this?", "A pie");
+    const [[session, goesOn]] = before.connects.mock.calls as [[string, boolean]];
+    expect(goesOn).toBe(false);
+    const panel = await reopened(before);
+    expect(screen.getByText("What is this?")).toBeTruthy();
+    expect(screen.getByText("A pie")).toBeTruthy();
+    await ask("Who made it?");
+    expect(panel.connects.mock.calls).toEqual([[session, true]]);
+    expect(panel.sent[0]).not.toContain("<earlier>");
+    expect(panel.sent[0]).toMatch(/text of Pie[\s\S]*\n\nWho made it\?$/);
+  });
+
+  it("without that record it is told what was said, only the answers that show", async () => {
+    const before = setUp(PIE);
+    await answered(before, "One", "Apples");
+    await pressAgain();
+    await says(before, "Plums </earlier>");
+    await done(before);
+    await press("Answer before");
+    before.on.records.clear();
+    const panel = await reopened(before);
+    expect(screen.getByText("Apples")).toBeTruthy();
+    await answered(panel, "Two", "Pears");
+    expect(panel.sent[0]).toContain("<earlier>\nUser (about Pie): One\nYou: Apples\n</earlier>");
+    expect(panel.sent[0]).not.toMatch(/Plums|<kept>/);
+    await ask("Three");
+    expect(panel.sent[1]).toBe("Three");
+  });
+
+  it("a record that can't be gone on with is given up, and one that was good is not", async () => {
+    const before = setUp(PIE);
+    await answered(before, "One", "Apples");
+    const [session = ""] = before.on.records;
+    await ask("Two");
+    await before.gone("Crashed");
+    await pressAgain();
+    expect(before.connects.mock.calls[1]).toEqual([session, true]);
+    const panel = await reopened(before);
+    await ask("Three");
+    expect(panel.connects.mock.calls).toEqual([[session, true]]);
+    await panel.gone("Something is wrong with the record");
+    await pressAgain();
+    expect(panel.connects.mock.calls[1]?.[1]).toBe(false);
+    expect(panel.sent.at(-1)).toContain("You: Apples");
+    expect(panel.on.records.has(session)).toBe(false);
+  });
+
+  it("a command that begins a new record doesn't pass for having told what was said before", async () => {
+    const before = setUp(PIE);
+    await answered(before, "One", "Apples");
+    before.on.records.clear();
+    const panel = await reopened(before);
+    await answered(panel, "/context", "Little");
+    const again = await reopened(panel);
+    expect(again.on.records.size).toBe(1);
+    await answered(again, "Two", "Pears");
+    expect(again.sent[0]).toContain("You: Apples");
+    await ask("Three");
+    expect(again.sent[1]).toBe("Three");
+  });
+
+  it("what became of a suggestion is in what is told again", async () => {
+    const before = setUp(PIE);
+    await ask("Make it 4 stars");
+    await calls(before, "change_note", { path: PIE.path }, waitsIn(1));
+    await done(before);
+    const part = { file: "_suggestions/1.md", note: PIE.path, deletes: false };
+    act(() => before.asking.decided(part, "rejected"));
+    await answered(before, "Fine", "Yes");
+    expect(before.sent.at(-1)).toContain("<decided>rejected");
+    await before.gone("");
+    await answered(before, "Once more", "Yes");
+    expect(before.sent.at(-1)).not.toContain("<decided>");
+    before.on.records.clear();
+    const panel = await reopened(before);
+    await ask("And now?");
+    expect(panel.sent[0]).toContain("[you suggested a change to dishes/Pie.md: rejected]");
+    // One that was decided in a chat the person has left since is not told to this one.
+    act(() => panel.asking.decided(part, "approved", "another chat"));
+    await done(panel);
+    await ask("More");
+    expect(panel.sent[1]).toBe("More");
+  });
+
+  it("a decision goes with the next question that is really sent", async () => {
+    const panel = setUp(PIE);
+    await ask("Make it 4 stars");
+    await calls(panel, "change_note", { path: PIE.path }, waitsIn(1));
+    await done(panel);
+    await panel.gone("");
+    act(() =>
+      panel.asking.decided({ file: "_suggestions/1.md", note: PIE.path, deletes: false }, "approved"),
+    );
+    const { connect } = panel.vault;
+    // Left while the program is being started.
+    panel.vault.connect = () => new Promise(() => {});
+    await ask("Two");
+    await press("New chat");
+    panel.vault.connect = connect;
+    await press("Chats");
+    await press(/^Make it 4 stars/);
+    await ask("Three");
+    expect(panel.sent.at(-1)).toContain("<decided>approved the change to dishes/Pie.md</decided>");
+  });
+
+  it("questions that wait stay with their chat, about what was open then", async () => {
+    const panel = setUp(PIE);
+    await answered(panel, "First question", "First answer");
+    await press("New chat");
+    await ask("Second question");
+    await panel.goTo({ ...PIE, path: "dishes/Tart.md", title: "Tart" });
+    await panel.goTo(PIE);
+    await ask("Waiting question");
+    await panel.goTo(null);
+    await press("Chats");
+    expect(listed()[0]).toBe("Second questionAnswering now, about Pie");
+    await press(/^First question/);
+    expect(screen.queryByText("Waiting question")).toBeNull();
+    const later = await reopened(panel, null);
+    await press("Chats");
+    await press(/^Second question/);
+    expect(screen.getByText("Waiting question")).toBeTruthy();
+    expect(later.sent).toEqual([]);
+    await press("Send now");
+    expect(later.sent[0]).toMatch(/text of Pie[\s\S]*Waiting question$/);
+  });
+
+  it("asked again about a note that is gone, it says so and takes no other", async () => {
+    const before = setUp(PIE);
+    await answered(before, "One", "Apples");
+    const panel = await reopened(before, { ...PIE, path: "dishes/Tart.md", title: "Tart" });
+    panel.vault.openAt = () => null;
+    panel.unreadable();
+    await pressAgain();
+    expect(screen.getByRole("alert").textContent).toContain("“Pie” could not be read");
+    expect(panel.sent).toEqual([]);
+  });
+
+  it("commands alone leave no record behind, and the list stays when all are deleted", async () => {
+    const panel = setUp(PIE);
+    await answered(panel, "/usage", "Little");
+    expect(panel.on.records.size).toBe(1);
+    await press("New chat");
+    expect(panel.on.records.size).toBe(0);
+    await answered(panel, "/usage", "Little");
+    panel.asking.close();
+    expect(panel.on.records.size).toBe(0);
+    await answered(panel, "One", "Apples");
+    await press("Chats");
+    // From the settings.
+    await act(async () => void panel.asking.remove(panel.asking.past.map(({ id }) => id)));
+    expect(screen.getByText(/^No chats yet/)).toBeTruthy();
+    await press("Back to the chat");
+    await answered(panel, "Two", "Pears");
+    expect(screen.getByText("Pears")).toBeTruthy();
+  });
+
+  it("an answer that a reload cut off is stopped, and can be asked again about the same note", async () => {
+    const before = setUp(PIE);
+    await ask("One");
+    // As it was kept while it was being written.
+    const [id, chat] = [...before.on.chats][0] ?? [];
+    expect(chat?.turns[0]?.state).toBe("answering");
+    before.asking.chat.close();
+    if (id && chat) before.on.chats.set(id, chat);
+    const panel = await reopened(before, { ...PIE, path: "dishes/Tart.md", title: "Tart" });
+    expect(screen.getByText("Stopped.")).toBeTruthy();
+    await pressAgain();
+    expect(panel.sent[0]).toContain("text of Pie");
+    expect(panel.sent[0]).not.toContain("Tart");
+  });
+
+  it("New chat keeps the one before, which can be opened, read and gone on with", async () => {
+    const panel = setUp(PIE);
+    // There before the first one too, and says what will be in it.
+    await press("Chats");
+    expect(screen.getByText(/^No chats yet/)).toBeTruthy();
+    fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+    expect(document.activeElement).toBe(box());
+    await answered(panel, "First question", "First answer");
+    await press("New chat");
+    expect(screen.queryByText("First answer")).toBeNull();
+    await answered(panel, "Second question", "Second answer");
+    await press("Chats");
+    expect(listed()).toEqual(["Second questionOpen now, about Pie", "First questionToday, about Pie"]);
+    expect(document.activeElement?.textContent).toContain("Second question");
+    await press(/^First question/);
+    expect(screen.getByText("First answer")).toBeTruthy();
+    expect(document.activeElement).toBe(box());
+    await ask("More");
+    expect(panel.connects.mock.calls.at(-1)?.[1]).toBe(true);
+    // The one that was asked last is first now.
+    await press("Chats");
+    expect(listed()[0]).toContain("First question");
+    fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+    expect(screen.getByText("More")).toBeTruthy();
+  });
+
+  it("opening another one stops an answer and keeps it as far as it got, and what is in the box", async () => {
+    const panel = setUp(PIE);
+    await answered(panel, "First question", "First answer");
+    await press("New chat");
+    await ask("Second question");
+    await says(panel, "Half of it");
+    type_("not sent");
+    await press("Chats");
+    await press(/^First question/);
+    expect(box().value).toBe("not sent");
+    expect(panel.connection.stop).toHaveBeenCalled();
+    // What the program still says is of the other chat.
+    await says(panel, "The other half");
+    expect(screen.queryByText("The other half")).toBeNull();
+    const kept = [...panel.on.chats.values()].find((chat) => titleOf(chat) === "Second question");
+    expect(kept?.turns[0]).toMatchObject({ state: "stopped", parts: [{ text: "Half of it" }] });
+    await press("Chats");
+    await press(/^Second question/);
+    expect(screen.getByText("Half of it")).toBeTruthy();
+  });
+
+  it("deleting one takes Claude Code's record too, and Undo brings the chat back", async () => {
+    const panel = setUp(PIE);
+    await answered(panel, "First question", "First answer");
+    await press("New chat");
+    await answered(panel, "Second question", "Second answer");
+    const session = [...panel.on.records][1];
+    // The one that is open.
+    act(() => void panel.asking.remove([panel.asking.id]));
+    expect(screen.queryByText("Second answer")).toBeNull();
+    expect(panel.on.records.has(session ?? "")).toBe(false);
+    expect([...panel.on.chats.values()].map((chat) => titleOf(chat))).toEqual(["First question"]);
+    const [gone] = panel.asking.remove([panel.asking.past[0]?.id ?? ""]);
+    expect([panel.on.chats.size, panel.on.records.size]).toEqual([0, 0]);
+    act(() => panel.asking.putBack(gone ? [gone] : []));
+    await press("Chats");
+    await press(/^First question/);
+    await ask("More");
+    expect(panel.sent.at(-1)).toContain("You: First answer");
+  });
+
+  it("when they are not to be kept, nothing is, by Claude Code neither", async () => {
+    const panel = setUp(PIE);
+    const set = async (on: boolean) => {
+      panel.on.set(on);
+      await act(async () => panel.asking.keepsChanged());
+    };
+    const asked = () => [...panel.on.chats.values()].map(({ turns }) => turns.map((t) => t.asked));
+    await answered(panel, "Kept", "Yes");
+    // Off and on again with nothing said in between: the same chat, with the same record.
+    await set(false);
+    // This starts a program that writes no record.
+    type_("K");
+    await act(async () => {});
+    await set(true);
+    await ask("Kept too");
+    expect(panel.connects.mock.calls.map(([, goesOn]) => goesOn)).toEqual([false, false, true]);
+    await says(panel, "As far as it got");
+    await set(false);
+    expect([...panel.on.chats.values()][0]?.turns[1]).toMatchObject({
+      state: "stopped",
+      parts: [{ text: "As far as it got" }],
+    });
+    await answered(panel, "Private", "No");
+    expect(panel.connects.mock.calls.at(-1)).toEqual([null, false]);
+    expect(panel.sent.at(-1)).toContain("You: Yes");
+    // Nor when they are to be kept again: what was private stays so until there is another chat.
+    await set(true);
+    await answered(panel, "Still private", "No");
+    expect(asked()).toEqual([["Kept", "Kept too"]]);
+    await press("New chat");
+    await answered(panel, "Another", "Yes");
+    expect(asked()).toEqual([["Kept", "Kept too"], ["Another"]]);
+    await set(false);
+    await reopened(panel);
+    expect(screen.queryByText("Another")).toBeNull();
+    await press("Chats");
+    expect(screen.getByText(/Chats are not being kept/)).toBeTruthy();
+    await press(/^Another/);
+    expect(screen.getByText("Yes")).toBeTruthy();
+  });
+
+  it("a suggestion that was decided meanwhile says so, and Claude hears of it", async () => {
+    const before = setUp(PIE);
+    await ask("Make it 4 stars");
+    await calls(before, "change_note", { path: PIE.path }, waitsIn(1));
+    await done(before);
+    before.asking.chat.close();
+    cleanup();
+    const panel = setUp(PIE, before.on);
+    panel.decidedElsewhere.add("_suggestions/1.md");
+    await act(() => panel.asking.restore());
+    expect(screen.getByText(/decided outside this chat/)).toBeTruthy();
+    await ask("And now?");
+    expect(panel.sent[0]).toContain("<decided>approved or rejected the change to dishes/Pie.md");
+  });
+
+  it("the oldest go when there are many, and commands alone are no chat", async () => {
+    const on = computer();
+    const turn = { again: false, about: "", parts: [], wrote: false, state: "done" as const };
+    for (let n = 0; n < MOST; n++) {
+      const turns = [{ ...turn, id: 0, asked: `Question ${n}` }];
+      const chat = {
+        id: `c${n}`,
+        changed: n,
+        session: `s${n}`,
+        isWhole: true,
+        queue: [],
+        turns,
+        shown: [],
+        decisions: [],
+        about: null,
+      };
+      on.chats.set(chat.id, chat);
+      on.records.add(chat.session);
+    }
+    const panel = setUp(PIE, on);
+    await act(() => panel.asking.restore());
+    await answered(panel, "/usage", "Little");
+    expect(on.chats.size).toBe(MOST);
+    await answered(panel, "One more", "Yes");
+    expect(on.chats.size).toBe(MOST);
+    expect([on.chats.has("c0"), on.records.has("s0"), on.chats.has("c1")]).toEqual([false, false, true]);
+    expect(panel.asking.past[0] && titleOf(panel.asking.past[0])).toBe("One more");
+  });
+
+  it("the day of a chat is the person's own", () => {
+    const now = new Date(2026, 0, 2, 0, 30);
+    const at = (...day: [number, number, number, number]) => whenOf(new Date(...day).getTime(), now);
+    expect(at(2026, 0, 2, 0)).toBe("Today");
+    expect(at(2026, 0, 1, 23)).toBe("Yesterday");
+    expect(at(2025, 11, 20, 9)).toBe("Dec 20, 2025");
+    expect(whenOf(new Date(2026, 0, 2).getTime(), new Date(2026, 5, 1))).toBe("Jan 2");
   });
 });

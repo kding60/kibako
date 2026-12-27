@@ -801,6 +801,12 @@ body:not(.is-mobile) .kibako li:is(:hover, :has(> .kibako-turn :focus-visible)) 
 body:not(.is-mobile) .kibako-ask-chat > li:not(:last-child, :hover, :focus-within) .kibako-ask-under {
   opacity: 0;
 }
+/* The bin of the chat that is pointed at. */
+@media (hover: hover) {
+  .kibako-ask-past:not(:hover, :has(:focus-visible)) > :last-child {
+    opacity: 0;
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
   .kibako-ask-chat > li {
     animation: kibako-ask-asked 180ms ease-out;

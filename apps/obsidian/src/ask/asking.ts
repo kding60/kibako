@@ -1,9 +1,10 @@
 // Kibako AI's chat and what goes along with each question. One for the whole plugin, so that closing the
 // panel or moving it to another side does not end the chat.
-import { CantAsk, Chat, type Decided, questionsIn, type Suggested, type Turn } from "./chat.ts";
+import { CantAsk, Chat, type Decided, type Part, questionsIn, type Suggested, type Turn } from "./chat.ts";
 import { type Connection, type Listener, type Model, USUAL_MODEL, USUAL_MODELS } from "./claude.ts";
 import { commandIn } from "./commands.ts";
-import { AGAIN, keptInWords, NOTHING_OPEN, type OpenNow } from "./open-now.ts";
+import { type About, asLeft, type History, inOrder, isWorthKeeping, type Kept, MOST } from "./history.ts";
+import { AGAIN, earlierInWords, keptInWords, NOTHING_OPEN, type OpenNow } from "./open-now.ts";
 import { type Place, placesIn } from "./places.ts";
 
 /** What the plugin knows about the vault. */
@@ -17,7 +18,19 @@ export interface Vault {
   placeInWords: (place: Place) => Promise<{ words: string; about: string }>;
   /** Whether a suggestion is still there to be decided. */
   waits: (file: string) => Promise<boolean>;
-  connect: (to: Listener) => Promise<Connection>;
+  /** The same as `openNow`, of what was open once; null when it is gone. */
+  openAt: (path: string) => OpenNow | null;
+  /** With the name of Claude Code's own record of the chat, which it goes on with when there is one; null for none. */
+  connect: (to: Listener, session: string | null) => Promise<Connection>;
+  /** Whether Claude Code has that record. */
+  recalls: (session: string) => boolean;
+  forget: (session: string) => void;
+  /** Whether the person wants chats kept. */
+  keeps: () => boolean;
+  history: History;
+  /** The chat that was open last, by its id. */
+  lastChat: () => string | null;
+  keepLast: (id: string | null) => void;
   /** Kept for the next chats too. */
   model: () => string;
   keepModel: (id: string) => void;
@@ -49,6 +62,34 @@ const NOTHING = { today: "", open: "", added: new Map<string, string>() };
 const aboutAll = (shared: { about: string } | null, added: ReadonlyMap<string, { about: string }>) =>
   [...(shared ? [shared] : []), ...added.values()].map(({ about }) => about).join(", ");
 
+const aboutOf = ({ open, places }: Along): About => ({ open: open?.path ?? null, places });
+const newId = (): string => crypto.randomUUID();
+/** While an answer is being written. */
+const KEEP_EVERY = 2000;
+
+const BECAME = {
+  approved: "approved",
+  rejected: "rejected",
+  elsewhere: "approved or rejected, not known which",
+  waits: "still waits",
+};
+/** An answer in words for the assistant, with what it did. */
+const saidIn = (parts: readonly Part[]): string =>
+  parts
+    .flatMap((part) =>
+      part.kind === "said"
+        ? [part.text.trim()]
+        : part.kind === "saved"
+          ? [`[you saved ${part.note}]`]
+          : part.kind === "suggested"
+            ? [
+                `[you suggested ${part.deletes ? "deleting" : "a change to"} ${part.note}: ${BECAME[part.decided ?? "waits"]}]`,
+              ]
+            : [],
+    )
+    .filter((text) => text !== "")
+    .join("\n");
+
 const keyOf = (open: OpenNow) => `${open.kind}:${open.path}`;
 
 export class Asking {
@@ -62,6 +103,26 @@ export class Asking {
   private decisions: string[] = [];
   /** Those that went with the last question. */
   private toldOf: string[] = [];
+  /** The last question had with it what was said before. */
+  private toldEarlier = false;
+  /** Changes with every other chat. */
+  id = newId();
+  private session: string | null = null;
+  private isWhole = false;
+  /** The program that runs now has answered, so there was nothing wrong with the record it goes on with. */
+  private isProven = false;
+  /** Something was said in it while chats were not to be kept: from there on it isn't. */
+  private isPrivate = false;
+  /** How many of the decisions go with the question that is being sent, and whether what was said before does. */
+  private going = { decisions: 0, earlier: false };
+  private changed = 0;
+  /** What went along with the last question of a chat that was opened again. */
+  private about: About | null = null;
+  /** The chats that are kept, newest first, with this one. The same array until it changes. */
+  past: readonly Kept[] = [];
+  /** What was kept of this one last. */
+  private written: unknown = null;
+  private keeping: ReturnType<typeof setTimeout> | null = null;
 
   /** Asked in this order, one after the other. The same array until it changes. */
   queue: readonly Queued[] = [];
@@ -79,7 +140,8 @@ export class Asking {
   constructor(private vault: Vault) {
     this.accepted = vault.model();
     this.models = vault.models() ?? USUAL_MODELS;
-    this.chat = new Chat(vault.connect, {
+    const connect = (to: Listener) => vault.connect(to, this.recorded());
+    this.chat = new Chat(connect, {
       changed: (model, isDone) => {
         if (isDone) this.accepted = model;
         else {
@@ -90,7 +152,23 @@ export class Asking {
       },
       // One that failed would most likely be followed by others that do.
       ended: (state) => {
+        if (state === "done") {
+          this.isProven = true;
+          // Heard for certain.
+          this.toldOf = [];
+        }
         if (typeof state === "string") this.next();
+      },
+      sent: () => {
+        const { decisions, earlier } = this.going;
+        this.toldOf = this.decisions.slice(0, decisions);
+        this.decisions = this.decisions.slice(decisions);
+        this.toldEarlier = earlier;
+        this.isWhole = true;
+      },
+      // When it could not go on with its record, the next one is told what was said instead.
+      gone: () => {
+        if (!this.isProven) this.session = null;
       },
       can: ({ models, commands }) => {
         this.commands = commands;
@@ -104,6 +182,145 @@ export class Asking {
         this.tell();
       },
     });
+    this.chat.subscribe(() => {
+      const turns = this.chat.shown();
+      if (turns === this.written) return;
+      if (!this.chat.answering || turns.length !== this.past.find(({ id }) => id === this.id)?.turns.length)
+        this.keepNow();
+      else this.keeping ??= setTimeout(() => this.keepNow(), KEEP_EVERY);
+    });
+  }
+
+  get keeps(): boolean {
+    return this.vault.keeps();
+  }
+  private get isKept(): boolean {
+    return this.vault.keeps() && !this.isPrivate;
+  }
+  /** Claude Code has a record of this chat to go on with. */
+  private get isRecorded(): boolean {
+    return this.isKept && this.session !== null && this.vault.recalls(this.session);
+  }
+  /** For a program that starts now. */
+  private recorded(): string | null {
+    this.isProven = false;
+    // A record that is begun now has nothing of what was said before.
+    if (!this.isRecorded) this.isWhole = false;
+    if (!this.isKept) return null;
+    this.session ??= newId();
+    return this.session;
+  }
+
+  // ---- The chats that are kept ----
+
+  private keepNow(isKept = this.isKept): void {
+    if (this.keeping) clearTimeout(this.keeping);
+    this.keeping = null;
+    const { id, session, isWhole, changed, last } = this;
+    const turns = this.chat.shown();
+    if (!isKept || !isWorthKeeping(turns)) return;
+    this.written = turns;
+    const chat: Kept = {
+      id,
+      session,
+      isWhole,
+      changed,
+      turns,
+      shown: [...this.kept],
+      decisions: [...this.decisions],
+      about: last ? aboutOf(last) : this.about,
+      queue: this.queue.map((one) => ({ asked: one.asked, about: aboutOf(one) })),
+    };
+    const before = this.past.find((one) => one.id === id)?.session;
+    if (before && before !== session) this.vault.forget(before);
+    const all = inOrder([chat, ...this.past]);
+    this.past = all.slice(0, MOST);
+    if (this.vault.keeps()) this.vault.keepLast(id);
+    void this.vault.history.put(chat);
+    if (all.length > MOST) this.drop(all.slice(MOST));
+    this.tell();
+  }
+  private drop(chats: readonly Kept[]): void {
+    void this.vault.history.remove(chats.map(({ id }) => id));
+    for (const { session } of chats) if (session !== null) this.vault.forget(session);
+  }
+
+  /** Reads what was kept, and opens the chat that was open last. */
+  async restore(): Promise<void> {
+    const first = this.id;
+    const all = await this.vault.history.all();
+    this.past = inOrder([...this.past, ...all]);
+    const last = this.past.find(({ id }) => id === this.vault.lastChat());
+    // Unless the person was faster.
+    if (last && this.vault.keeps() && this.id === first && this.chat.shown().length === 0) this.show(last);
+    this.tell();
+  }
+
+  /** Another chat in the place of this one, which stays kept. */
+  open(id: string, words = ""): void {
+    const chat = this.past.find((one) => one.id === id);
+    if (!chat || id === this.id) return;
+    this.leave(words);
+    this.show(chat);
+  }
+  private show(chat: Kept): void {
+    this.id = chat.id;
+    this.session = chat.session;
+    this.isWhole = chat.isWhole;
+    this.isPrivate = false;
+    this.changed = chat.changed;
+    this.kept = new Map(chat.shown);
+    this.decisions = [...chat.decisions];
+    this.about = chat.about;
+    this.queue = chat.queue.map(({ asked, about }) => ({
+      id: this.nextId++,
+      asked,
+      ...this.alongAgain(about),
+    }));
+    const turns = asLeft(chat.turns);
+    this.written = turns;
+    this.chat.load(turns);
+    if (this.vault.keeps()) this.vault.keepLast(chat.id);
+    this.tell();
+    // Its suggestions may have been decided since.
+    void this.lookForDecided();
+  }
+
+  /** Those chats, and Claude Code's records of them. What was removed, to put it back. */
+  remove(ids: readonly string[], words?: string): Kept[] {
+    // Before its record is removed, or it would write some more of it.
+    if (ids.includes(this.id)) {
+      this.leave(words);
+      this.startAnew();
+    }
+    const gone = this.past.filter(({ id }) => ids.includes(id));
+    this.past = this.past.filter((chat) => !gone.includes(chat));
+    this.drop(gone);
+    this.tell();
+    return gone;
+  }
+  putBack(chats: readonly Kept[]): void {
+    const back = chats.map((chat) => ({ ...chat, session: null, isWhole: false }));
+    this.past = inOrder([...this.past, ...back]);
+    for (const chat of back) void this.vault.history.put(chat);
+    this.tell();
+  }
+
+  /** The person wants chats kept from now on, or no longer. What is kept already stays. */
+  keepsChanged(): void {
+    if (this.vault.keeps()) {
+      // One that was started meanwhile writes no record of what is said next.
+      if (!this.isPrivate) this.chat.close();
+      this.keepNow();
+      return;
+    }
+    const wasKept = !this.isPrivate;
+    // The program is writing a record.
+    this.chat.close();
+    // As far as it got until now.
+    this.keepNow(wasKept);
+    this.vault.keepLast(null);
+    this.tell();
   }
 
   /** The same array until Claude Code names others. */
@@ -186,6 +403,7 @@ export class Asking {
   async say(asked: string): Promise<void> {
     if (!this.chat.answering && this.queue.length === 0) return this.ask(asked);
     this.queue = [...this.queue, { id: this.nextId++, asked, ...this.alongWith(asked) }];
+    this.keepNow();
     this.tell();
     if (!this.chat.answering) this.next();
   }
@@ -207,10 +425,16 @@ export class Asking {
   }
   unsay(id: number): void {
     this.queue = this.queue.filter((one) => one.id !== id);
+    this.keepNow();
     this.tell();
   }
 
   async ask(asked: string, again = false, along = this.alongWith(asked)): Promise<void> {
+    if (this.chat.answering) return;
+    this.changed = Date.now();
+    if (!this.vault.keeps()) this.isPrivate = true;
+    // Kept from the start, in case there is never an answer.
+    if (!commandIn(asked)) this.last = along;
     const prepare = async (isOn: () => boolean) => {
       const command = commandIn(asked);
       if (command) {
@@ -220,7 +444,6 @@ export class Asking {
         return { about: "", sent: command };
       }
       const { open, places } = along;
-      this.last = along;
       const shared = open && (await this.wordsOf(open, along.seen));
       const added = new Map<string, { words: string; about: string }>();
       // The open note goes along as it is.
@@ -228,9 +451,8 @@ export class Asking {
         if (open?.kind === "collection" || open?.path !== place.path)
           added.set(place.path, await this.wordsOfPlace(place, along));
       await this.lookForDecided();
+      const words = again ? `${AGAIN}\n\n${asked}` : asked;
       // Nothing of it was told when it was left while the notes were read.
-      // One that was started anew knows of no answer before.
-      const words = again && !this.chat.isFresh ? `${AGAIN}\n\n${asked}` : asked;
       return isOn() ? { sent: this.sentWith(words, shared, added), about: aboutAll(shared, added) } : null;
     };
     await this.chat.ask(asked, prepare, again);
@@ -267,18 +489,20 @@ export class Asking {
     const today = `<today>${new Date().toLocaleDateString("sv")}</today>`;
     const open = shared?.words ?? NOTHING_OPEN;
     const { told } = this;
+    const earlier = this.earlier();
     const sent = [
       ...(today === told.today ? [] : [today]),
+      ...(earlier === "" ? [] : [earlier]),
       ...(open === told.open ? [] : [open]),
-      ...this.keptBefore(),
+      // Only the answers that are shown are in what was said earlier.
+      ...(earlier === "" ? this.keptBefore() : []),
       ...(this.decisions.length > 0 ? [`<decided>${this.decisions.join("; ")}</decided>`] : []),
       ...[...added].flatMap(([path, { words }]) => (told.added.get(path) === words ? [] : [words])),
       asked,
     ].join("\n\n");
     const words = [...added].map(([path, one]) => [path, one.words] as const);
     this.told = { today, open, added: new Map([...told.added, ...words]) };
-    this.toldOf = this.decisions;
-    this.decisions = [];
+    this.going = { decisions: this.decisions.length, earlier: earlier !== "" };
     return sent;
   }
 
@@ -286,8 +510,20 @@ export class Asking {
   private forget(): void {
     const { isFresh, isSummedUp, isDropped } = this.chat;
     if (isFresh || isSummedUp || isDropped) this.told = NOTHING;
-    if (isFresh) this.decisions = [];
-    else if (isDropped) this.decisions.unshift(...this.toldOf);
+    if (isFresh || isDropped) this.decisions.unshift(...this.toldOf.splice(0));
+    if (isDropped && this.toldEarlier) this.isWhole = false;
+  }
+
+  /** What was said before the last question, when the program that is asked now doesn't know it. */
+  private earlier(): string {
+    const before = this.chat.shown().slice(0, -1);
+    if (before.length === 0 || (this.isWhole && (!this.chat.isFresh || this.isRecorded))) return "";
+    return earlierInWords(
+      questionsIn(before).flatMap((answers) => {
+        const { asked, about, parts } = this.shownOf(answers);
+        return commandIn(asked) ? [] : [{ asked, about, answer: saidIn(parts) }];
+      }),
+    );
   }
 
   /** The answer to show of these to one question. */
@@ -297,6 +533,7 @@ export class Asking {
   }
   keep(answers: readonly [Turn, ...Turn[]], { id }: Turn): void {
     this.kept = new Map(this.kept).set(answers[0].id, id);
+    this.keepNow();
     this.tell();
   }
   /** Changes whenever another answer is shown. */
@@ -307,7 +544,7 @@ export class Asking {
   private keptBefore(): string[] {
     // The last one is the question that is being asked.
     const before = questionsIn(this.chat.shown().slice(0, -1)).at(-1);
-    if (!before || this.chat.isFresh || this.chat.shown().at(-1)?.again) return [];
+    if (!before || this.chat.shown().at(-1)?.again) return [];
     const shown = this.shownOf(before);
     const said = shown.parts.flatMap((part) => (part.kind === "said" ? [part.text] : [])).join(" ");
     return shown === before.at(-1) || said.trim() === "" ? [] : [keptInWords(said)];
@@ -320,16 +557,30 @@ export class Asking {
     const first = questionsIn(this.chat.shown()).at(-1)?.[0].id;
     this.kept = new Map([...this.kept].filter(([question]) => question !== first));
     const again = !this.chat.takeBack() || last.again;
-    await this.ask(last.asked, again, this.last ?? undefined);
+    await this.ask(last.asked, again, this.last ?? (this.about ? this.alongAgain(this.about) : undefined));
+  }
+  private alongAgain({ open: path, places }: About): Along {
+    // One that is gone is known by its name still, and can't be read when its turn comes.
+    const title = path?.replace(/^.*\/|\.\w+$/g, "") ?? "";
+    const open =
+      path === null ? null : (this.vault.openAt(path) ?? { kind: "ordinary" as const, path, title });
+    return { open, places: [...places] };
   }
 
   /** The person can also decide in the Inbox or on the note's own page. */
   private async lookForDecided(): Promise<void> {
+    const { id } = this;
     for (const part of this.chat.undecided)
-      if (!(await this.vault.waits(part.file))) this.decided(part, "elsewhere");
+      if (!(await this.vault.waits(part.file)) && id === this.id) this.decided(part, "elsewhere");
   }
 
-  decided({ file, note, deletes }: Pick<Suggested, "file" | "note" | "deletes">, how: Decided): void {
+  /** `id`: of the chat it was decided in, when the person may be in another since. That one finds out by itself. */
+  decided(
+    { file, note, deletes }: Pick<Suggested, "file" | "note" | "deletes">,
+    how: Decided,
+    id = this.id,
+  ): void {
+    if (id !== this.id) return;
     const what = `${deletes ? "deleting" : "the change to"} ${note.replace(/[<>\n]/g, " ")}`;
     this.decisions.push(
       how === "elsewhere"
@@ -339,14 +590,40 @@ export class Asking {
     this.chat.decided(file, how);
   }
 
-  /** What was shared or added by hand was for that chat, except what the box still names; what was left out stays out. */
+  /** A new chat. The one before stays kept. */
   clear(words = ""): void {
-    const named = placesIn(words, this.known);
-    this.picked = new Map(named.map((place) => [place.name, place]));
+    this.leave(words);
+    this.startAnew();
+  }
+  /** An answer that is being written ends here, and is kept as far as it got. */
+  close(): void {
+    this.chat.close();
+    // One with only commands in it isn't kept.
+    if (this.session !== null && !this.past.some(({ id }) => id === this.id)) this.vault.forget(this.session);
+  }
+  /** What was shared or added by hand was for that chat, except what the box still names; what was left out stays out. */
+  private leave(words?: string): void {
+    this.close();
+    if (words !== undefined) {
+      const named = placesIn(words, this.known);
+      this.picked = new Map(named.map((place) => [place.name, place]));
+    }
     for (const [key, along] of this.chosen) if (along) this.chosen.delete(key);
     this.queue = [];
+    this.last = null;
+    this.toldOf = [];
+    this.toldEarlier = false;
+  }
+  private startAnew(): void {
+    this.id = newId();
+    this.session = null;
+    this.isWhole = false;
+    this.isPrivate = false;
     this.kept = new Map();
+    this.decisions = [];
+    this.about = null;
+    this.vault.keepLast(null);
+    this.chat.load([]);
     this.tell();
-    this.chat.clear();
   }
 }

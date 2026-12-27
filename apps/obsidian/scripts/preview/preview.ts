@@ -2,7 +2,7 @@
 //   pnpm preview recipe "cooking/Beef Pho.md" sidebar journal journal:Learned journal:calendar
 //   pnpm preview inbox:4 inbox:2+nofolder sidebar:0+pinned   (so many suggestions wait; no inbox folder; notes pinned)
 //   pnpm preview home:2 category:Study other
-//   pnpm preview ask ask:left ask:busy ask:queue ask:chat ask:again ask:failed ask:/ "ask:/model " ask:@
+//   pnpm preview ask ask:left ask:busy ask:queue ask:chat ask:again ask:failed ask:past ask:none ask:off ask:/ "ask:/model " ask:@
 //   pnpm preview recipe:list+compact stock:compact shelf:small recipe:bare recipe:display   (what Display can do)
 // Takes each from the made-up vault, wide and narrow, light and dark, and prints where the pictures are.
 // Without suggestions on a note's own page, and with tables and callouts only roughly as Obsidian draws them.
@@ -113,7 +113,10 @@ async function take(what: string, look: { size: string; width: number; theme: "l
   await page.goto(pathToFileURL(join(out, "index.html")).href);
   await page.evaluate((name) => document.body.classList.add(`theme-${name}`), look.theme);
   await page.evaluate(([v, w]) => window.draw(v, w), [vault, what] as const);
-  await page.locator("h1, h2").first().waitFor({ timeout: 5000 });
+  // Attached is enough: a chat's own heading can be for screen readers only.
+  await page.locator("h1, h2").first().waitFor({ state: "attached", timeout: 5000 });
+  // The list of chats opens a moment after the panel is drawn.
+  if (/^ask:(past|none|off)$/.test(what)) await page.getByRole("heading", { name: "Chats" }).waitFor();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   // Those further down wait until they are scrolled to, which nobody does here.
   await page.evaluate(async () => {

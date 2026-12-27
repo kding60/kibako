@@ -46,9 +46,14 @@ export class Menu {
   }
 }
 export const addIcon = () => {};
+/** Those that Lucide calls something else now. */
+const RENAMED: Record<string, string> = { history: "rotate-ccw-clock", "trash-2": "trash" };
 /** Obsidian's icons are Lucide's, by the same names. */
 export function setIcon(el: HTMLElement, name: string): void {
-  const icon = icons[name.replace(/(?:^|-)(\w)/g, (_, c: string) => c.toUpperCase()) as keyof typeof icons];
+  const icon =
+    icons[
+      (RENAMED[name] ?? name).replace(/(?:^|-)(\w)/g, (_, c: string) => c.toUpperCase()) as keyof typeof icons
+    ];
   el.innerHTML = icon ? renderToStaticMarkup(createElement(icon, { strokeWidth: 1.75 })) : "";
 }
 export const Keymap = { isModEvent: () => false };

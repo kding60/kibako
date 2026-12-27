@@ -8,6 +8,10 @@ export interface System {
   env: Record<string, string | undefined>;
   home: string;
   exists: (path: string) => boolean;
+  /** The names of what is in a folder; none when there is no such folder. */
+  namesIn: (folder: string) => string[];
+  /** A file, or a folder with all that is in it. */
+  remove: (path: string) => void;
   spawn: typeof Spawn;
 }
 
@@ -16,7 +20,7 @@ export function thisComputer(): System | null {
   if (typeof process === "undefined" || typeof require !== "function") return null;
   try {
     const { spawn } = require("node:child_process") as { spawn: typeof Spawn };
-    const { statSync } = require("node:fs") as typeof import("node:fs");
+    const { readdirSync, rmSync, statSync } = require("node:fs") as typeof import("node:fs");
     const { homedir } = require("node:os") as typeof import("node:os");
     const exists = (path: string) => {
       try {
@@ -26,7 +30,15 @@ export function thisComputer(): System | null {
         return false;
       }
     };
-    return { platform: process.platform, env: process.env, home: homedir(), exists, spawn };
+    const namesIn = (folder: string) => {
+      try {
+        return readdirSync(folder);
+      } catch {
+        return [];
+      }
+    };
+    const remove = (path: string) => rmSync(path, { recursive: true, force: true });
+    return { platform: process.platform, env: process.env, home: homedir(), exists, namesIn, remove, spawn };
   } catch {
     return null;
   }
@@ -245,13 +257,43 @@ export interface Place {
   vault: string;
   instructions: string;
   model: string;
+  /** Where it runs. Not the vault itself, or its chats would be among those that `claude --resume` lists there. */
+  folder: string;
+  /** By which Claude Code keeps a record of the chat; null for none. */
+  session: string | null;
+}
+
+/** It is part of a path that can be removed. */
+const SESSION = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+/** Claude Code's own records of a chat: a file, and a folder for answers of tools that were too long for it. */
+function recordsOf(sys: System, session: string): string[] {
+  if (!SESSION.test(session)) return [];
+  const all = joined(sys, sys.env.CLAUDE_CONFIG_DIR || joined(sys, sys.home, ".claude"), "projects");
+  // By its name and not by the folder it should be in, whose name is Claude Code's to choose.
+  return sys.namesIn(all).flatMap((project) =>
+    sys
+      .namesIn(joined(sys, all, project))
+      .filter((name) => name === `${session}.jsonl` || name === session)
+      .map((name) => joined(sys, all, project, name)),
+  );
+}
+/** Whether a chat can be gone on with. Claude Code removes its records after a month. */
+export const hasRecord = (sys: System, session: string): boolean =>
+  recordsOf(sys, session).some((path) => path.endsWith(".jsonl"));
+export function removeRecord(sys: System, session: string): void {
+  for (const path of recordsOf(sys, session)) sys.remove(path);
 }
 
 /**
  * Only Kibako's own tools, which add to typed notes and leave every other change to the person: no commands, no
  * files, no web, and none of the person's other servers, settings or skills.
  */
-export const argumentsFor = (node: string, { server, vault, instructions, model }: Place): string[] => [
+export const argumentsFor = (
+  node: string,
+  { server, vault, instructions, model, session }: Place,
+  goesOn = false,
+): string[] => [
   "-p",
   ...["--input-format", "stream-json", "--output-format", "stream-json"],
   ...["--include-partial-messages", "--verbose"],
@@ -264,10 +306,11 @@ export const argumentsFor = (node: string, { server, vault, instructions, model 
   ],
   ...["--allowedTools", "mcp__kibako"],
   ...["--permission-prompts", "none"],
-  // The chat is only in the panel, not among those `claude --resume` lists.
-  "--no-session-persistence",
+  ...(session === null ? ["--no-session-persistence"] : [goesOn ? "--resume" : "--session-id", session]),
   ...["--model", model],
   ...["--system-prompt", instructions],
+  // Or a chat that is gone on with keeps the instructions of the Kibako it was begun with.
+  ...(session === null ? [] : ["--system-prompt-snapshot", "off"]),
 ];
 
 /** One line of what Claude Code writes. */
@@ -297,19 +340,24 @@ export function connect(
   place: Place,
   to: Listener,
 ): Connection {
-  const child: ChildProcess = sys.spawn(claude.file, [...claude.first, ...argumentsFor(node, place)], {
-    cwd: place.vault,
-    // What Claude Code remembers about work in this folder is not about these notes.
-    env: {
-      ...sys.env,
-      PATH: path,
-      CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
-      // Or it reads any file that is written with an @ before it, also inside the note that goes along.
-      CLAUDE_CODE_DISABLE_ATTACHMENTS: "1",
+  const goesOn = place.session !== null && hasRecord(sys, place.session);
+  const child: ChildProcess = sys.spawn(
+    claude.file,
+    [...claude.first, ...argumentsFor(node, place, goesOn)],
+    {
+      cwd: place.folder,
+      // What Claude Code remembers about work in this folder is not about these notes.
+      env: {
+        ...sys.env,
+        PATH: path,
+        CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
+        // Or it reads any file that is written with an @ before it, also inside the note that goes along.
+        CLAUDE_CODE_DISABLE_ATTACHMENTS: "1",
+      },
+      stdio: ["pipe", "pipe", "pipe"],
+      windowsHide: true,
     },
-    stdio: ["pipe", "pipe", "pipe"],
-    windowsHide: true,
-  });
+  );
   let open = true;
   let rest = "";
   let complaint = "";

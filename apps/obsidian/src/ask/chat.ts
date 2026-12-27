@@ -55,6 +55,10 @@ export interface News {
   can?: (abilities: Abilities) => void;
   /** There is room for the next question. Not when the chat itself was ended. */
   ended?: (state: Turn["state"]) => void;
+  /** The question has gone to the program. */
+  sent?: () => void;
+  /** The program ended by itself, before what it was busy with is said to have ended. */
+  gone?: () => void;
 }
 
 const isIn = (part: Part, file: string): part is Suggested =>
@@ -77,6 +81,14 @@ export function questionsIn(turns: readonly Turn[]): [Turn, ...Turn[]][] {
   }
   return questions;
 }
+
+/** Nothing answers it any more. */
+export const turnIsOver = (turn: Turn): Turn => ({
+  ...turn,
+  state: turn.state === "answering" ? "stopped" : turn.state,
+  doing: undefined,
+  stopping: false,
+});
 
 type Block = { type?: string; text?: string; id?: string; name?: string; input?: Record<string, unknown> } & {
   tool_use_id?: string;
@@ -177,7 +189,10 @@ export class Chat {
     return this.turns.at(-1)?.state === "answering";
   }
 
-  /** The assistant knows nothing that was said before: the program that did is gone, or was never asked. */
+  /**
+   * The program that knew what was said before is gone, or was never asked. The next one knows it only when it goes
+   * on with a record of the chat.
+   */
   get isFresh(): boolean {
     return this.fresh;
   }
@@ -218,6 +233,7 @@ export class Chat {
       gone: (why) => {
         if (run !== this.run) return;
         this.drop();
+        this.news.gone?.();
         if (this.answering) this.finish(this.stopping ? "stopped" : { failed: reasonFor(why) });
         else this.unwell = true;
       },
@@ -296,6 +312,7 @@ export class Chat {
         this.summedUp = false;
         this.dropped = false;
         connection.send(sent);
+        this.news.sent?.();
       } else connection.run(sent.name, sent.more);
     } catch (error) {
       if (!isOn()) return;
@@ -336,11 +353,12 @@ export class Chat {
     this.connection.use(model);
   }
 
-  /** Ends the program and forgets everything. */
-  clear(): void {
+  /** Ends the program, and shows these in the place of what was said: none for a new chat. */
+  load(turns: readonly Turn[]): void {
     this.close();
     this.unwell = false;
-    this.turns = [];
+    this.turns = turns;
+    this.nextId = Math.max(-1, ...turns.map(({ id }) => id)) + 1;
     this.tell();
   }
 

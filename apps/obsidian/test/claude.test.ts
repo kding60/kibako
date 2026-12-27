@@ -1,12 +1,19 @@
 // Finding Claude Code on any computer, and running it: here a stand-in, so that no test needs an account.
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Chat, type News, type Question } from "../src/ask/chat.ts";
-import { connect, findPrograms, type System } from "../src/ask/claude.ts";
+import {
+  connect,
+  findPrograms,
+  hasRecord,
+  removeRecord,
+  type System,
+  thisComputer,
+} from "../src/ask/claude.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FAKE = join(HERE, "fake-claude.mjs");
@@ -17,6 +24,8 @@ const computer = (platform: string, env: System["env"], files: string[], shell =
   env,
   home: platform === "win32" ? "C:\\Users\\ann" : "/Users/ann",
   exists: (path) => files.includes(path),
+  namesIn: () => [],
+  remove: () => {},
   // Only the person's shell is asked for anything while looking.
   spawn: ((_file: string, _args: string[], options: object) =>
     spawn(
@@ -104,12 +113,14 @@ describe("a chat with the program", () => {
     for (const chat of chats.splice(0)) chat.close();
   });
   const started: { exitCode: number | null }[] = [];
-  const open = (news?: News) => {
+  const open = (news?: News, session: string | null = null, home = "") => {
     const sys: System = {
       platform: process.platform,
-      env: process.env,
-      home: "",
+      env: { ...process.env, CLAUDE_CONFIG_DIR: undefined },
+      home,
       exists: existsSync,
+      namesIn: (folder) => (existsSync(folder) ? readdirSync(folder) : []),
+      remove: () => {},
       spawn: ((...args: Parameters<typeof spawn>) => {
         const child = spawn(...args);
         started.push(child);
@@ -126,6 +137,8 @@ describe("a chat with the program", () => {
       vault: HERE,
       instructions: 'Say "hi"\n& be brief',
       model: "sonnet",
+      folder: HERE,
+      session,
     };
     const chat = new Chat(async (to) => connect(sys, programs, place, to), news);
     chats.push(chat);
@@ -168,6 +181,46 @@ describe("a chat with the program", () => {
     expect(args).toEqual(expect.arrayContaining(["--restricted", "--strict-mcp-config"]));
     expect(Object.keys(config.mcpServers)).toEqual(["kibako"]);
     expect(config.mcpServers.kibako.args).toEqual(["/vault with a space/mcp.mjs", HERE, "Claude"]);
+  });
+
+  it("keeps a record only when it is given a name for it, and goes on with the one that is there", async () => {
+    const home = mkdtempSync(join(tmpdir(), "kibako-home-"));
+    const session = "0b0f6d4e-93a1-4c7c-8d55-1f2a3b4c5d6e";
+    const argumentsOf = async (named: string | null): Promise<string[]> => {
+      const turn = await ask(open(undefined, named, home), "arguments");
+      const [said] = turn?.parts ?? [];
+      return JSON.parse(said?.kind === "said" ? said.text : "").args;
+    };
+    expect(await argumentsOf(null)).toContain("--no-session-persistence");
+    const first = await argumentsOf(session);
+    expect(first[first.indexOf("--session-id") + 1]).toBe(session);
+    expect(first).not.toContain("--no-session-persistence");
+    const project = join(home, ".claude", "projects", "-a-vault");
+    mkdirSync(project, { recursive: true });
+    writeFileSync(join(project, `${session}.jsonl`), "");
+    const next = await argumentsOf(session);
+    expect(next[next.indexOf("--resume") + 1]).toBe(session);
+    expect(next).not.toContain("--session-id");
+    rmSync(home, { recursive: true });
+  });
+
+  it("removes the record of one chat, and nothing else for a name that is none", () => {
+    const home = mkdtempSync(join(tmpdir(), "kibako-home-"));
+    const [mine, other] = ["0b0f6d4e-93a1-4c7c-8d55-1f2a3b4c5d6e", "1b0f6d4e-93a1-4c7c-8d55-1f2a3b4c5d6e"];
+    const project = join(home, "projects", "-a-vault");
+    mkdirSync(join(project, mine), { recursive: true });
+    writeFileSync(join(project, mine, "long.txt"), "");
+    for (const name of [mine, other]) writeFileSync(join(project, `${name}.jsonl`), "");
+    const sys = { ...(thisComputer() as System), env: { CLAUDE_CONFIG_DIR: home } };
+    for (const name of ["", ".", "..", "*", `../-a-vault/${mine}`]) {
+      expect(hasRecord(sys, name)).toBe(false);
+      removeRecord(sys, name);
+    }
+    expect(hasRecord(sys, mine)).toBe(true);
+    expect(readdirSync(project)).toHaveLength(3);
+    removeRecord(sys, mine);
+    expect(readdirSync(project)).toEqual([`${other}.jsonl`]);
+    rmSync(home, { recursive: true });
   });
 
   it("changes the model within the chat, and says when it can't", async () => {

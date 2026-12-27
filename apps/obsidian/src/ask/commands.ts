@@ -6,6 +6,8 @@ import type { Model } from "./claude.ts";
 export type Command = { name: string; does: string } & (
   | { kind: "say"; starter: Starter }
   | { kind: "new" }
+  /** The chats that were had before. */
+  | { kind: "history" }
   /** Goes on to the models. */
   | { kind: "model" }
   | { kind: "use"; model: Model; now: boolean }
@@ -50,6 +52,7 @@ export function commandsFor(offer: Offer): Command[] {
   const { starters, commands, hasChat } = offer;
   const own: Command[] = [
     ...(hasChat ? [{ kind: "new", name: "new", does: "Start a new chat" } as const] : []),
+    { kind: "history", name: "history", does: "Go back to an earlier chat" },
     { kind: "model", name: "model", does: "Choose which Claude answers" },
   ];
   return [
