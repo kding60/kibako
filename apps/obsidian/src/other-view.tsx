@@ -307,7 +307,7 @@ export function NoteRows({ host, rows }: { host: Host; rows: Row[] }) {
         </span>
         <RelativeTime
           value={new Date(file.stat.mtime)}
-          className="kibako-when tabular w-24 shrink-0 whitespace-nowrap text-right text-muted-foreground text-xs"
+          className="kibako-when tabular w-24 shrink-0 self-start whitespace-nowrap pt-0.5 text-right text-muted-foreground text-xs"
         />
       </a>
       {/* Beside the link, not in it: the date gives way to this under the pointer. */}
