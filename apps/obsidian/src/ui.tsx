@@ -588,10 +588,11 @@ export function NotePage({
       ref={page}
       tabIndex={-1}
       className={cn(
-        "mx-auto px-4 py-6 outline-none min-[26rem]:px-6 sm:px-8 sm:py-8",
-        cover ? "max-w-[70rem]" : "max-w-[48rem] [--measure:none]",
+        // With nothing beside them, words are as wide as the page.
+        "mx-auto px-4 py-6 outline-none [--measure:none] min-[26rem]:px-6 sm:px-8 sm:py-8",
+        cover ? "max-w-[70rem]" : "max-w-[48rem]",
         // Until there is room for the second column, it stands under the first.
-        !cover && two && "lg:max-w-[70rem] lg:[--measure:62ch]",
+        two && "lg:max-w-[70rem] lg:[--measure:62ch]",
       )}
     >
       <Problems problems={note.problems} open={edit} />
