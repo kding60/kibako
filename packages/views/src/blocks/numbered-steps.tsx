@@ -51,7 +51,7 @@ export function NumberedStepsBlock({ block, data, level }: NumberedStepsBlockPro
           const text = (
             <span
               className={cn(
-                "block max-w-[60ch] pt-0.5 text-[1.125rem] leading-[1.75rem]",
+                "block max-w-(--measure) pt-0.5 text-[1.125rem] leading-[1.75rem]",
                 "group-data-[follow=on]/follow:text-[1.375rem] group-data-[follow=on]/follow:leading-[2.125rem]",
                 on && done.has(i) && "text-muted-foreground line-through decoration-foreground/30",
               )}

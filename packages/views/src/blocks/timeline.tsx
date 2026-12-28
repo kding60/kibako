@@ -105,7 +105,7 @@ export function TimelineBlock({ block, data, level }: TimelineBlockProps) {
                   ) : null}
                 </p>
                 {entry.title ? (
-                  <p data-item={entry.index} data-dated="" className="mt-1 max-w-[60ch] text-base">
+                  <p data-item={entry.index} data-dated="" className="mt-1 max-w-(--measure) text-base">
                     {entry.title}
                   </p>
                 ) : null}

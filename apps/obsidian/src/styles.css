@@ -696,7 +696,8 @@ body:not(.is-mobile) .kibako li:is(:hover, :has(> .kibako-turn :focus-visible)) 
   line-height: 1.75rem;
 }
 .kibako .kibako-write-numbered_steps .kibako-w-item {
-  max-width: calc(60ch + var(--hang));
+  /* Where the measure is none, this is not a length and the line has no end either. */
+  max-width: calc(var(--measure) + var(--hang));
   min-height: 3.25rem;
   padding-top: 0.125rem;
   padding-bottom: 1.25rem;
