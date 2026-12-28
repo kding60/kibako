@@ -162,7 +162,8 @@ export function Writable({
         data-write={field}
         className={cn(
           buttonClass.outline,
-          "sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:-top-2 focus-visible:right-0 focus-visible:z-20 focus-visible:h-8 focus-visible:px-3",
+          // Its -1px margin would keep the browser from filling a second column.
+          "sr-only m-0 focus-visible:not-sr-only focus-visible:absolute focus-visible:-top-2 focus-visible:right-0 focus-visible:z-20 focus-visible:h-8 focus-visible:px-3",
         )}
         onClick={() => writing.start(field, null)}
       >

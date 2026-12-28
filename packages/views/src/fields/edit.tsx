@@ -399,7 +399,8 @@ export function AddDetail({ sections }: { sections: readonly MissingSection[] })
       data-edits={ADD}
       className={cn(
         SPOT,
-        "inline-flex items-center gap-1 px-1.5 text-muted-foreground text-xs leading-[1.375rem]",
+        // Alone, its words line up with the title.
+        "inline-flex items-center gap-1 px-1.5 text-muted-foreground text-xs leading-[1.375rem] first:-ml-1.5",
       )}
     >
       <PlusIcon aria-hidden className="size-3" />
