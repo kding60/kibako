@@ -21,6 +21,7 @@ import {
 } from "@codemirror/view";
 import { fenceTracker } from "@core/vault";
 import { codeColours, type Prism } from "./code-colours.ts";
+import { type DrawMarkdown, type DrawnTables, drawnTables, placeOn } from "./tables.ts";
 
 /** What a line of a list starts with: its indent, its bullet or number, and its box. */
 const MARK = /^(\s*)([-*+]|\d+[.)])[ \t]+(?:\[(.)\](?:[ \t]+|$))?|^(\s*)([-*+]|\d+[.)])$/;
@@ -89,7 +90,7 @@ class Hint extends WidgetType {
 }
 const hint = Decoration.widget({ widget: new Hint(), side: 1 });
 
-function draw(view: EditorView): { shown: DecorationSet; whole: DecorationSet } {
+function draw(view: EditorView, tables: DrawnTables): { shown: DecorationSet; whole: DecorationSet } {
   const { doc, selection } = view.state;
   const { from: start, to: end } = selection.main;
   const shown: Range<Decoration>[] = [];
@@ -101,9 +102,11 @@ function draw(view: EditorView): { shown: DecorationSet; whole: DecorationSet } 
     const { from, text } = line;
     const styles: string[] = [];
     const active = start <= line.to && end >= from;
-    // The columns of a table stand under each other in letters of one width.
     const code = fenced(text);
-    if (code || /^\s*(?:>\s*)*\|/.test(text)) {
+    const table = tables.at(view.state, from);
+    if (table === "drawn") continue;
+    // The columns of a table stand under each other in letters of one width.
+    if (code || table || /^\s*(?:>\s*)*\|/.test(text)) {
       shown.push(Decoration.line({ class: `kibako-w-block${code ? " kibako-w-fenced" : ""}` }).range(from));
       continue;
     }
@@ -138,12 +141,8 @@ function draw(view: EditorView): { shown: DecorationSet; whole: DecorationSet } 
     if (heading) {
       after = heading[0].length;
       styles.push("kibako-w-heading", `kibako-w-h${heading[1]?.length}`);
-      // The heading everything here stands under looks like one while it is written, too.
-      if (n === 1 && heading[1] === "##") {
-        shown.push(hidden.range(from, from + after));
-        whole.push(hidden.range(from, from + after));
-        if (text.trim() === "##") shown.push(hint.range(line.to));
-      } else if (!active && text.length > after) shown.push(hidden.range(from, from + after));
+      if (n === 1 && text.trim() === "##") shown.push(hint.range(line.to));
+      if (!active && text.length > after) shown.push(hidden.range(from, from + after));
       else shown.push(Decoration.mark({ class: "kibako-w-syntax" }).range(from, from + after));
     }
     const quote = QUOTE.exec(text);
@@ -180,30 +179,32 @@ function draw(view: EditorView): { shown: DecorationSet; whole: DecorationSet } 
   return { shown: Decoration.set(shown, true), whole: Decoration.set(whole, true) };
 }
 
-const drawing = ViewPlugin.fromClass(
-  class {
-    drawn: ReturnType<typeof draw>;
-    constructor(view: EditorView) {
-      this.drawn = draw(view);
-    }
-    update(update: ViewUpdate) {
-      // Not while an input method is putting a character together: it would lose it.
-      if (update.view.composing) {
-        this.drawn = {
-          shown: this.drawn.shown.map(update.changes),
-          whole: this.drawn.whole.map(update.changes),
-        };
-      } else if (update.docChanged || update.selectionSet || !this.settled) this.drawn = draw(update.view);
-      this.settled = !update.view.composing;
-    }
-    settled = true;
-  },
-  {
-    decorations: (plugin) => plugin.drawn.shown,
-    provide: (plugin) =>
-      EditorView.atomicRanges.of((view) => view.plugin(plugin)?.drawn.whole ?? Decoration.none),
-  },
-);
+const drawing = (tables: DrawnTables) =>
+  ViewPlugin.fromClass(
+    class {
+      drawn: ReturnType<typeof draw>;
+      constructor(view: EditorView) {
+        this.drawn = draw(view, tables);
+      }
+      update(update: ViewUpdate) {
+        // Not while an input method is putting a character together: it would lose it.
+        if (update.view.composing) {
+          this.drawn = {
+            shown: this.drawn.shown.map(update.changes),
+            whole: this.drawn.whole.map(update.changes),
+          };
+        } else if (update.docChanged || update.selectionSet || tables.changed(update) || !this.settled)
+          this.drawn = draw(update.view, tables);
+        this.settled = !update.view.composing;
+      }
+      settled = true;
+    },
+    {
+      decorations: (plugin) => plugin.drawn.shown,
+      provide: (plugin) =>
+        EditorView.atomicRanges.of((view) => view.plugin(plugin)?.drawn.whole ?? Decoration.none),
+    },
+  );
 
 /** The next line of a list goes on like this one; an empty one ends it, or the writing where all is one list. */
 function enter(item: string | undefined, leave: () => void): Command {
@@ -398,6 +399,8 @@ export interface SectionEditorOptions {
   offer?: (before: string) => Offered | null;
   attach: (file: File) => Promise<{ ok: true; link: string } | { ok: false; message: string }>;
   prism: () => Promise<Prism>;
+  /** Draws a table the way the page does. */
+  draw: DrawMarkdown;
   onChange: (words: string) => void;
   onLeave: () => void;
   onBeside?: (isBeside: boolean) => void;
@@ -453,6 +456,7 @@ function whileBeside(editor: HTMLElement, onLeave: () => void) {
 
 export function sectionEditor(options: SectionEditorOptions): EditorView {
   const { parent, value, at, item, look, label, offer, attach, prism, onChange, onLeave, onBeside } = options;
+  const tables = drawnTables(options.draw);
   const complete = (context: CompletionContext): CompletionResult | null => {
     const found = offer?.(context.state.sliceDoc(0, context.pos));
     if (!found) return null;
@@ -487,7 +491,8 @@ export function sectionEditor(options: SectionEditorOptions): EditorView {
       selection: { anchor: Math.min(at ?? value.length, value.length) },
       extensions: [
         history(),
-        drawing,
+        tables.extension,
+        drawing(tables),
         codeColours(prism),
         EditorView.lineWrapping,
         EditorView.editorAttributes.of({ class: `kibako-write kibako-write-${look}` }),
@@ -527,7 +532,12 @@ export function sectionEditor(options: SectionEditorOptions): EditorView {
         EditorView.domEventHandlers({
           paste: (event, v) => pictures(v, event.clipboardData, v.state.selection.main.head, attach),
           drop: (event, v) =>
-            pictures(v, event.dataTransfer, v.posAtCoords({ x: event.clientX, y: event.clientY }), attach),
+            pictures(
+              v,
+              event.dataTransfer,
+              placeOn(v, event) ?? v.posAtCoords({ x: event.clientX, y: event.clientY }),
+              attach,
+            ),
           blur: (event, v) => {
             // The window lost the focus, not the words.
             const doc = v.dom.ownerDocument;

@@ -18,6 +18,7 @@ import { ViewHostContext } from "./host.ts";
 import type { PatchResult } from "./types.ts";
 import { lettersBefore, placeIn } from "./utils/caret.ts";
 import { type LogOrder, logOrder } from "./utils/log-order.ts";
+import { placeInTables } from "./utils/table.ts";
 
 /** Words of the note, by the field that shows them. */
 interface Written {
@@ -147,6 +148,8 @@ export function Writable({
     // Words were chosen, to copy them.
     const chosen = pressed.ownerDocument.getSelection();
     if (chosen && !chosen.isCollapsed) return;
+    const cell = placeInTables(event.currentTarget, source, event);
+    if (cell !== null && !orderOf(block, source)) return writing.start(field, cell);
     const spot = lettersBefore(event.currentTarget, event.clientX, event.clientY);
     const order = orderOf(block, source);
     if (spot && order && spot.item !== null) spot.item = order.placeOf(spot.item);

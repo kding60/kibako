@@ -12,6 +12,12 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
+/** Stands in for Obsidian. */
+const draw = (words: string, into: HTMLElement) => {
+  into.textContent = words.toUpperCase();
+  return { done: Promise.resolve(), remove: () => {} };
+};
+
 /** An editor with the caret at the | in these words. */
 function writing(words: string, item?: string) {
   const at = words.indexOf("|");
@@ -25,6 +31,7 @@ function writing(words: string, item?: string) {
     look: "list",
     label: "Things",
     prism: async () => Prism,
+    draw,
     attach: async () => ({ ok: true, link: "[[a.jpg]]" }),
     onChange: changed,
     onLeave: left,
@@ -92,6 +99,18 @@ it("hides the marks around words but where the caret is, and never changes them"
   expect(line()).toBe("a **b** *c* there");
   expect(view.contentDOM.textContent).toContain("**e**");
   expect(changed).not.toHaveBeenCalled();
+});
+
+it("shows the marks of every heading where the caret is", () => {
+  const { view } = writing("|one\n\n## Two\n\n### Three");
+  const seen = () => [...view.contentDOM.querySelectorAll(".kibako-w-heading")].map((el) => el.textContent);
+  expect(seen()).toEqual(["Two", "Three"]);
+  view.dispatch({ selection: { anchor: 9 } });
+  expect(seen()).toEqual(["## Two", "Three"]);
+  const { view: own } = writing("## O|wn\none");
+  expect(own.contentDOM.textContent).toContain("## Own");
+  own.dispatch({ selection: { anchor: 8 } });
+  expect(own.contentDOM.textContent).not.toContain("#");
 });
 
 it("ticks a box where it stands", () => {
@@ -228,11 +247,100 @@ describe("the colours of code", () => {
     const view = sectionEditor({
       ...{ parent: document.body, value: "```python\nreturn\n```", at: 0, look: "markdown", label: "Things" },
       prism: () => Promise.reject(new Error("no")),
+      draw,
       attach: async () => ({ ok: false, message: "" }),
       onChange: vi.fn(),
       onLeave: vi.fn(),
     });
     await Promise.resolve();
     expect(view.contentDOM.textContent).toContain("return");
+  });
+});
+
+describe("a table", () => {
+  const TABLE = "| a | b |\n|---|---|\n| c | d |";
+  const drawn = () => [...document.querySelectorAll(".kibako-w-table")].map((el) => el.textContent);
+
+  it("is drawn unless the caret is in it", () => {
+    const { view, changed } = writing(`|## T\n\n${TABLE}\n\nafter`);
+    expect(drawn()).toEqual([TABLE.toUpperCase()]);
+    view.dispatch({ selection: { anchor: 10 } });
+    expect(drawn()).toEqual([]);
+    expect(view.contentDOM.textContent).toContain("|---|---|");
+    view.dispatch({ selection: { anchor: 0 } });
+    expect(drawn()).toEqual([TABLE.toUpperCase()]);
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it("stays as it is until the press that leaves it is over", async () => {
+    const { view } = writing(`|one\n\n${TABLE}`);
+    view.dispatch({ selection: { anchor: 8 } });
+    const press = (type: string) => view.contentDOM.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+    press("pointerdown");
+    view.dispatch({ selection: { anchor: 0 }, userEvent: "select.pointer" });
+    expect(drawn()).toEqual([]);
+    press("pointerup");
+    await vi.waitFor(() => expect(drawn()).toHaveLength(1));
+    // The end of this press is never heard of.
+    press("pointerdown");
+    view.dispatch({ selection: { anchor: 8 } });
+    expect(drawn()).toEqual([]);
+  });
+
+  it.each([
+    ["| a | b |\n|---|---|\n| c \\| d | e |\n|  | f | ", [3, 7, 28, 32, 37, 41]],
+    ["a | b\n--- | ---\nc | d\nx | ", [1, 5, 17, 21, 23, 26]],
+  ])("is written in where it was pressed: %j", (words, places) => {
+    const { view } = writing(`|one\n\n${words}`);
+    const cells = (table: Element) => [...table.querySelectorAll("td")];
+    places.forEach((place, i) => {
+      view.dispatch({ selection: { anchor: 0 } });
+      const table = document.querySelector(".kibako-w-table") as HTMLElement;
+      table.innerHTML = `<table>${"<tr><td></td><td></td></tr>".repeat(3)}</table>`;
+      cells(table)[i]?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      expect(view.state.selection.main.head - 5).toBe(place);
+      expect(drawn()).toEqual([]);
+    });
+  });
+
+  it("is not drawn while its next row is on its way", () => {
+    const { view, press } = writing("|one\n\n| a | b |\n|---|---|\n\nafter");
+    view.dispatch({ selection: { anchor: 24 } });
+    press("Enter");
+    expect(view.state.selection.main.head).toBe(25);
+    expect(drawn()).toEqual([]);
+    view.dispatch({ selection: { anchor: 0 } });
+    expect(drawn()).toHaveLength(1);
+    // Words on the line below one that is drawn are no row of it.
+    view.dispatch({ selection: { anchor: 25 } });
+    view.dispatch(view.state.replaceSelection("x"));
+    expect(drawn()).toHaveLength(1);
+  });
+
+  it.each([
+    ["in code", `\`\`\`\n${TABLE}\n\`\`\``],
+    ["right under words", `words\n${TABLE}`],
+    ["without its line", "| a | b |\n| c | d |"],
+    ["in a quote", TABLE.replace(/^/gm, "> ")],
+  ])("is left as it is %s", (_, words) => {
+    writing(`|one\n\n${words}`);
+    expect(drawn()).toEqual([]);
+  });
+
+  it("takes a picture that is dropped on it into the cell", async () => {
+    const { view } = writing(`|one\n\n${TABLE}`);
+    const table = document.querySelector(".kibako-w-table") as HTMLElement;
+    table.innerHTML = "<table><tr><th>a</th><th>b</th></tr><tr><td>c</td><td>d</td></tr></table>";
+    const files = [new File([""], "a.jpg", { type: "image/jpeg" })];
+    const drop = new MouseEvent("drop", { bubbles: true, cancelable: true });
+    Object.assign(drop, { dataTransfer: { files, types: ["Files"], getData: () => "" } });
+    table.querySelector("td")?.dispatchEvent(drop);
+    await vi.waitFor(() => expect(view.state.doc.toString()).toContain("| c![[a.jpg]] | d |"));
+    expect(drop.defaultPrevented).toBe(true);
+  });
+
+  it("ends where its rows do", () => {
+    writing(`|one\n\na | b\n--- | ---\nc | d\nafter\n\n${TABLE}`);
+    expect(drawn()).toEqual(["A | B\n--- | ---\nC | D", TABLE.toUpperCase()]);
   });
 });

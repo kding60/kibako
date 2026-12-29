@@ -6,6 +6,7 @@ import { DetailPageRenderer } from "../src/detail-page-renderer.tsx";
 import { type EditorProps, ViewHostContext } from "../src/host.ts";
 import { placeIn } from "../src/utils/caret.ts";
 import { logOrder } from "../src/utils/log-order.ts";
+import { placeInTables } from "../src/utils/table.ts";
 import type { WriteResult } from "../src/write.tsx";
 
 const config: DetailSpec = {
@@ -331,4 +332,22 @@ describe("placeIn", () => {
     [at("one", null, 99), "one|"],
     [at("| A | B |\n| --- | :-: |\n| fog | six |", null, 4), "| A | B |\n| --- | :-: |\n| fo|g | six |"],
   ])("%s", (found, wanted) => expect(found).toBe(wanted));
+});
+
+describe("placeInTables", () => {
+  const row = (...cells: string[]) => `<tr>${cells.map((c) => `<td>${c}</td>`).join("")}</tr>`;
+  const root = document.createElement("div");
+  root.innerHTML = `<table>${row("A", "B")}${row("c", "")}</table><blockquote><table>${row("D", "E")}${row("f", "g")}</table></blockquote>`;
+  const at = (source: string, cell: number) => {
+    const target = root.querySelectorAll("td")[cell] as Element;
+    const place = placeInTables(root, source, { target, clientX: 0, clientY: 0 });
+    return place === null ? null : `${source.slice(0, place)}^${source.slice(place)}`;
+  };
+  const one = "x\n\n| A | B |\n|---|---|\n| c |  |\n\n";
+  it.each([
+    [at(`${one}> | D | E |\n> |---|---|\n> | f | g |`, 3), "| c | ^ |"],
+    [at(`${one}> | D | E |\n> |---|---|\n> | f | g |`, 7), "> | f | g^ |"],
+    [at(`${one}D | E\n--- | ---\nf | g`, 6), "f^ | g"],
+  ])("is in the cell that was pressed: %s", (found, wanted) => expect(found).toContain(wanted));
+  it("says nothing when it can't tell the tables apart", () => expect(at(one, 0)).toBeNull());
 });

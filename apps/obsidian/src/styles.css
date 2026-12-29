@@ -576,6 +576,16 @@ body:not(.is-mobile) .kibako li:is(:hover, :has(> .kibako-turn :focus-visible)) 
   padding-inline: 1rem;
   background: var(--card);
 }
+/* A table nobody is writing in. The blank line above it is its space. */
+.kibako .kibako-write .kibako-w-table {
+  display: flow-root;
+  white-space: normal;
+  /* Or a right click would choose a word in it, and the caret would go there. */
+  user-select: none;
+}
+.kibako .kibako-write .kibako-w-table table {
+  margin-block: 0;
+}
 .kibako .kibako-write .kibako-w-link {
   color: var(--primary);
   text-decoration: underline;
