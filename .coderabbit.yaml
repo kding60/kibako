@@ -1,0 +1,10 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit reviews the pull requests here. It reads CLAUDE.md by itself; this only says how it shows a review.
+reviews:
+  # The explanation is what it is for: open, and in its own comment, not written into the description.
+  collapse_walkthrough: false
+  high_level_summary_in_walkthrough: true
+  # There is one person here, and no labels.
+  suggested_reviewers: false
+  suggested_labels: false
+  in_progress_fortune: false
