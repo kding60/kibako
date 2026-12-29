@@ -2,7 +2,9 @@ import type { EditorView } from "@codemirror/view";
 import type { EditorProps } from "@core/views";
 import { loadPrism } from "obsidian";
 import { useContext, useImperativeHandle, useLayoutEffect, useRef } from "react";
+import { codeBar } from "./code-bar.ts";
 import { NoteContext } from "./context.ts";
+import { drawMarkdown } from "./markdown.tsx";
 import { sectionEditor } from "./section-editor.ts";
 
 /** A few lines of a note to write in, where the page shows them. */
@@ -32,6 +34,14 @@ export function Editor({
       parent: box.current,
       offer: (before) => now.current.note?.offer?.(before, now.current.note.path) ?? null,
       prism: loadPrism,
+      bar: (doc, code) =>
+        now.current.note ? codeBar(now.current.note.app, doc, code) : doc.createElement("span"),
+      draw: (words, into) => {
+        const { note } = now.current;
+        if (note) return drawMarkdown(note.app, words, into, note.path);
+        into.textContent = words;
+        return { done: Promise.resolve(), remove: () => {} };
+      },
       attach: (file) => now.current.attach(file),
       onChange: (words) => now.current.onChange(words),
       onLeave: () => now.current.onLeave(),

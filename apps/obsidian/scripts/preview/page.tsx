@@ -591,8 +591,13 @@ window.draw = async (vault, what) => {
 
   const nothing = () => {};
   const saved = keep(vault, notes);
+  const kept = new Map<string, unknown>();
   const host = {
-    app: {},
+    app: {
+      loadLocalStorage: (key: string) => kept.get(key),
+      saveLocalStorage: (key: string, value: unknown) => kept.set(key, value),
+      workspace: { iterateAllLeaves: () => {} },
+    },
     store: {
       suggestions: [],
       types: new Map(types.map((t) => [t.id, t])),

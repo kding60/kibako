@@ -6,9 +6,18 @@ import {
   type CompletionResult,
   completionStatus,
 } from "@codemirror/autocomplete";
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { EditorSelection, EditorState, type Line, Prec, type Range } from "@codemirror/state";
 import {
+  cursorLineEnd,
+  defaultKeymap,
+  deleteToLineEnd,
+  deleteToLineStart,
+  history,
+  historyKeymap,
+  selectLineEnd,
+} from "@codemirror/commands";
+import { EditorSelection, EditorState, type Line, Prec, type Range, RangeSet } from "@codemirror/state";
+import {
+  BlockWrapper,
   type Command,
   Decoration,
   type DecorationSet,
@@ -20,7 +29,8 @@ import {
   WidgetType,
 } from "@codemirror/view";
 import { fenceTracker } from "@core/vault";
-import { codeColours, type Prism } from "./code-colours.ts";
+import { blocksIn, codeColours, codeOf, type Prism } from "./code-colours.ts";
+import { type DrawMarkdown, type DrawnTables, drawnTables, placeOn } from "./tables.ts";
 
 /** What a line of a list starts with: its indent, its bullet or number, and its box. */
 const MARK = /^(\s*)([-*+]|\d+[.)])[ \t]+(?:\[(.)\](?:[ \t]+|$))?|^(\s*)([-*+]|\d+[.)])$/;
@@ -89,11 +99,124 @@ class Hint extends WidgetType {
 }
 const hint = Decoration.widget({ widget: new Hint(), side: 1 });
 
-function draw(view: EditorView): { shown: DecorationSet; whole: DecorationSet } {
+/** Draws the buttons of a block of code. */
+export type DrawBar = (doc: Document, code: () => string) => HTMLElement;
+
+class Bar extends WidgetType {
+  constructor(readonly bar: DrawBar) {
+    super();
+  }
+  override eq(): boolean {
+    return true;
+  }
+  override toDOM(view: EditorView): HTMLElement {
+    const el = this.bar(view.dom.ownerDocument, () => {
+      const at = view.posAtDOM(el);
+      const block = blocksIn(view.state).find(({ from, to }) => from <= at && at <= to);
+      return block ? codeOf(block) : "";
+    });
+    // Tab goes on from the words to what comes after them.
+    for (const button of el.querySelectorAll("button")) button.tabIndex = -1;
+    return el;
+  }
+  override ignoreEvent(): boolean {
+    return true;
+  }
+}
+
+/** Lines that are scrolled to together, apart from the words around them. An older Obsidian can't: there they all are. */
+const box = (name: string) =>
+  BlockWrapper?.create({ tagName: "div", attributes: { class: `kibako-w-scroll ${name}` } });
+const codeBox = box("kibako-w-code-box");
+const tableBox = box("kibako-w-table-box");
+
+/** The box these words are scrolled in. */
+function boxAt(view: EditorView, at: number): Element | null {
+  const { node } = view.domAtPos(at);
+  // A step up from words; an element can be the line itself.
+  const el = node.nodeType === 1 ? (node as Element) : node.parentElement;
+  return el?.closest(".kibako-w-scroll") ?? null;
+}
+
+/** Between the caret and the edge of the box. */
+const ROOM = 16;
+
+/** CodeMirror scrolls what is around the editor, never a box inside it. */
+const intoBox = EditorView.scrollHandler.of((view) => {
+  // Where the caret is can't be read yet: this is asked in the middle of drawing.
+  view.requestMeasure({
+    key: intoBox,
+    read: () => {
+      const { head } = view.state.selection.main;
+      const box = boxAt(view, head);
+      const caret = box && view.coordsAtPos(head);
+      if (!box || !caret) return null;
+      const { left, right } = box.getBoundingClientRect();
+      return { box, by: Math.min(caret.left - left - ROOM, 0) || Math.max(caret.right - right + ROOM, 0) };
+    },
+    write: (found) => {
+      if (found?.by) found.box.scrollLeft += found.by;
+    },
+  });
+  return false;
+});
+
+/** The edge of a line is where it ends, not where the box does, which is what CodeMirror would take. */
+const inBox =
+  (run: Command): Command =>
+  (view) => {
+    const box = boxAt(view, view.state.selection.main.head);
+    return box !== null && box.scrollWidth > box.clientWidth && run(view);
+  };
+/** To the first word of the line, and from there to its start. */
+const toStart =
+  (isSelecting: boolean): Command =>
+  (view) => {
+    const { head, anchor } = view.state.selection.main;
+    const { from, text } = view.state.doc.lineAt(head);
+    const word = from + text.search(/\S|$/);
+    const to = head === word ? from : word;
+    view.dispatch({
+      selection: { anchor: isSelecting ? anchor : to, head: to },
+      scrollIntoView: true,
+      userEvent: "select",
+    });
+    return true;
+  };
+const start = { run: inBox(toStart(false)), shift: inBox(toStart(true)) };
+const end = { run: inBox(cursorLineEnd), shift: inBox(selectLineEnd) };
+const edges = keymap.of([
+  { key: "Home", ...start },
+  { mac: "Cmd-ArrowLeft", ...start },
+  { key: "End", ...end },
+  { mac: "Cmd-ArrowRight", ...end },
+  { mac: "Cmd-Backspace", run: inBox(deleteToLineStart) },
+  { mac: "Cmd-Delete", run: inBox(deleteToLineEnd) },
+]);
+
+interface Drawing {
+  shown: DecorationSet;
+  whole: DecorationSet;
+  boxes: RangeSet<BlockWrapper>;
+}
+
+function draw(view: EditorView, tables: DrawnTables, bar: DrawBar): Drawing {
   const { doc, selection } = view.state;
   const { from: start, to: end } = selection.main;
   const shown: Range<Decoration>[] = [];
   const whole: Range<Decoration>[] = [];
+  const boxes: Range<BlockWrapper>[] = [];
+  for (const { from, to } of blocksIn(view.state)) {
+    if (codeBox) boxes.push(codeBox.range(from, to));
+    shown.push(Decoration.widget({ widget: new Bar(bar), side: 1 }).range(doc.lineAt(from).to));
+  }
+  /** The lines so far of a table that is markdown now. */
+  const rows: Line[] = [];
+  const endRows = () => {
+    const [first] = rows;
+    if (first && tableBox) boxes.push(tableBox.range(first.from, rows.at(-1)?.to));
+    rows.length = 0;
+  };
   const fenced = fenceTracker();
   let count = 0;
   for (let n = 1; n <= doc.lines; n++) {
@@ -101,12 +224,17 @@ function draw(view: EditorView): { shown: DecorationSet; whole: DecorationSet } 
     const { from, text } = line;
     const styles: string[] = [];
     const active = start <= line.to && end >= from;
-    // The columns of a table stand under each other in letters of one width.
     const code = fenced(text);
-    if (code || /^\s*(?:>\s*)*\|/.test(text)) {
+    const table = tables.at(view.state, from);
+    if (table === "drawn") continue;
+    // The columns of a table stand under each other in letters of one width.
+    if (code || table || /^\s*(?:>\s*)*\|/.test(text)) {
       shown.push(Decoration.line({ class: `kibako-w-block${code ? " kibako-w-fenced" : ""}` }).range(from));
+      if (code) endRows();
+      else rows.push(line);
       continue;
     }
+    endRows();
     let after = 0;
     const mark = MARK.exec(text);
     if (mark) {
@@ -138,12 +266,8 @@ function draw(view: EditorView): { shown: DecorationSet; whole: DecorationSet } 
     if (heading) {
       after = heading[0].length;
       styles.push("kibako-w-heading", `kibako-w-h${heading[1]?.length}`);
-      // The heading everything here stands under looks like one while it is written, too.
-      if (n === 1 && heading[1] === "##") {
-        shown.push(hidden.range(from, from + after));
-        whole.push(hidden.range(from, from + after));
-        if (text.trim() === "##") shown.push(hint.range(line.to));
-      } else if (!active && text.length > after) shown.push(hidden.range(from, from + after));
+      if (n === 1 && text.trim() === "##") shown.push(hint.range(line.to));
+      if (!active && text.length > after) shown.push(hidden.range(from, from + after));
       else shown.push(Decoration.mark({ class: "kibako-w-syntax" }).range(from, from + after));
     }
     const quote = QUOTE.exec(text);
@@ -177,33 +301,43 @@ function draw(view: EditorView): { shown: DecorationSet; whole: DecorationSet } 
           );
       }
   }
-  return { shown: Decoration.set(shown, true), whole: Decoration.set(whole, true) };
+  endRows();
+  return {
+    shown: Decoration.set(shown, true),
+    whole: Decoration.set(whole, true),
+    boxes: RangeSet.of(boxes, true),
+  };
 }
 
-const drawing = ViewPlugin.fromClass(
-  class {
-    drawn: ReturnType<typeof draw>;
-    constructor(view: EditorView) {
-      this.drawn = draw(view);
-    }
-    update(update: ViewUpdate) {
-      // Not while an input method is putting a character together: it would lose it.
-      if (update.view.composing) {
-        this.drawn = {
-          shown: this.drawn.shown.map(update.changes),
-          whole: this.drawn.whole.map(update.changes),
-        };
-      } else if (update.docChanged || update.selectionSet || !this.settled) this.drawn = draw(update.view);
-      this.settled = !update.view.composing;
-    }
-    settled = true;
-  },
-  {
-    decorations: (plugin) => plugin.drawn.shown,
-    provide: (plugin) =>
-      EditorView.atomicRanges.of((view) => view.plugin(plugin)?.drawn.whole ?? Decoration.none),
-  },
-);
+const drawing = (tables: DrawnTables, bar: DrawBar) =>
+  ViewPlugin.fromClass(
+    class {
+      drawn: ReturnType<typeof draw>;
+      constructor(view: EditorView) {
+        this.drawn = draw(view, tables, bar);
+      }
+      update(update: ViewUpdate) {
+        // Not while an input method is putting a character together: it would lose it.
+        if (update.view.composing) {
+          this.drawn = {
+            shown: this.drawn.shown.map(update.changes),
+            whole: this.drawn.whole.map(update.changes),
+            boxes: this.drawn.boxes.map(update.changes),
+          };
+        } else if (update.docChanged || update.selectionSet || tables.changed(update) || !this.settled)
+          this.drawn = draw(update.view, tables, bar);
+        this.settled = !update.view.composing;
+      }
+      settled = true;
+    },
+    {
+      decorations: (plugin) => plugin.drawn.shown,
+      provide: (plugin) => [
+        EditorView.atomicRanges.of((view) => view.plugin(plugin)?.drawn.whole ?? Decoration.none),
+        EditorView.blockWrappers?.of((view) => view.plugin(plugin)?.drawn.boxes ?? RangeSet.empty) ?? [],
+      ],
+    },
+  );
 
 /** The next line of a list goes on like this one; an empty one ends it, or the writing where all is one list. */
 function enter(item: string | undefined, leave: () => void): Command {
@@ -398,6 +532,9 @@ export interface SectionEditorOptions {
   offer?: (before: string) => Offered | null;
   attach: (file: File) => Promise<{ ok: true; link: string } | { ok: false; message: string }>;
   prism: () => Promise<Prism>;
+  /** Draws a table the way the page does. */
+  draw: DrawMarkdown;
+  bar: DrawBar;
   onChange: (words: string) => void;
   onLeave: () => void;
   onBeside?: (isBeside: boolean) => void;
@@ -453,6 +590,7 @@ function whileBeside(editor: HTMLElement, onLeave: () => void) {
 
 export function sectionEditor(options: SectionEditorOptions): EditorView {
   const { parent, value, at, item, look, label, offer, attach, prism, onChange, onLeave, onBeside } = options;
+  const tables = drawnTables(options.draw);
   const complete = (context: CompletionContext): CompletionResult | null => {
     const found = offer?.(context.state.sliceDoc(0, context.pos));
     if (!found) return null;
@@ -487,7 +625,9 @@ export function sectionEditor(options: SectionEditorOptions): EditorView {
       selection: { anchor: Math.min(at ?? value.length, value.length) },
       extensions: [
         history(),
-        drawing,
+        tables.extension,
+        drawing(tables, options.bar),
+        intoBox,
         codeColours(prism),
         EditorView.lineWrapping,
         EditorView.editorAttributes.of({ class: `kibako-write kibako-write-${look}` }),
@@ -510,6 +650,7 @@ export function sectionEditor(options: SectionEditorOptions): EditorView {
             { key: "Backspace", run: backspaceCode },
           ]),
         ),
+        Prec.high(edges),
         ...(item === undefined ? [] : [Prec.high(keymap.of([{ key: "Backspace", run: backspace }]))]),
         keymap.of([
           { key: "Enter", run: enter(item, () => view.contentDOM.blur()) },
@@ -527,7 +668,12 @@ export function sectionEditor(options: SectionEditorOptions): EditorView {
         EditorView.domEventHandlers({
           paste: (event, v) => pictures(v, event.clipboardData, v.state.selection.main.head, attach),
           drop: (event, v) =>
-            pictures(v, event.dataTransfer, v.posAtCoords({ x: event.clientX, y: event.clientY }), attach),
+            pictures(
+              v,
+              event.dataTransfer,
+              placeOn(v, event) ?? v.posAtCoords({ x: event.clientX, y: event.clientY }),
+              attach,
+            ),
           blur: (event, v) => {
             // The window lost the focus, not the words.
             const doc = v.dom.ownerDocument;
