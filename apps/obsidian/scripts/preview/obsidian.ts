@@ -47,7 +47,11 @@ export class Menu {
 }
 export const addIcon = () => {};
 /** Those that Lucide calls something else now. */
-const RENAMED: Record<string, string> = { history: "rotate-ccw-clock", "trash-2": "trash" };
+const RENAMED: Record<string, string> = {
+  history: "rotate-ccw-clock",
+  "trash-2": "trash",
+  "wrap-text": "text-wrap",
+};
 /** Obsidian's icons are Lucide's, by the same names. */
 export function setIcon(el: HTMLElement, name: string): void {
   const icon =

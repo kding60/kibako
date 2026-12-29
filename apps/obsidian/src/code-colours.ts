@@ -22,35 +22,52 @@ const LONGEST = 30_000;
 const OPENS = /(`{3,}|~{3,})\s*([\w-]*)/;
 const CLOSES = /^[\s>]*(`{3,}|~{3,})\s*$/;
 const QUOTED = /^\s*(?:>\s?)+/;
+/** The marks of a quote this deep: another `>` after them is part of the code. */
+const quotedBy = (deep: number) => new RegExp(`^\\s*(?:>\\s?){1,${deep}}`);
+/** What code in a list is in by: its indent, and the item's own mark when it starts on that line. */
+const INDENT = /^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*/;
 
 interface Block {
   language: string;
+  /** From its first fence to the end of its last. */
+  from: number;
+  to: number;
+  /** How far in its first fence is, past the mark of a list. */
+  indent: number;
   /** Its lines without the marks of a quote around them, and where each starts in the section. */
   lines: { text: string; from: number }[];
 }
 
-function blocksIn({ doc }: EditorState): Block[] {
+/** The words of a block, as they are copied. */
+export const codeOf = ({ lines, indent }: Block): string =>
+  lines.map(({ text }) => text.slice(Math.min(indent, text.search(/\S|$/)))).join("\n");
+
+export function blocksIn({ doc }: EditorState): Block[] {
   const fenced = fenceTracker();
   const blocks: Block[] = [];
-  let open: (Block & { mark: string; quoted: boolean }) | null = null;
+  let open: (Block & { mark: string; quoted: RegExp | null }) | null = null;
   for (let n = 1; n <= doc.lines; n++) {
-    const { text, from } = doc.line(n);
+    const { text, from, to } = doc.line(n);
     if (!fenced(text)) {
       open = null;
       continue;
     }
     if (!open) {
       const [, mark = "", language = ""] = OPENS.exec(text) ?? [];
-      open = { mark, quoted: QUOTED.test(text), language: language.toLowerCase(), lines: [] };
+      const indent = INDENT.exec(text.replace(QUOTED, ""))?.[0].length ?? 0;
+      const deep = QUOTED.exec(text)?.[0].match(/>/g)?.length;
+      const quoted = deep ? quotedBy(deep) : null;
+      open = { mark, quoted, language: language.toLowerCase(), lines: [], from, to, indent };
       blocks.push(open);
       continue;
     }
+    open.to = to;
     const end = CLOSES.exec(text)?.[1];
     if (end?.startsWith(open.mark)) {
       open = null;
       continue;
     }
-    const marks = open.quoted ? (QUOTED.exec(text)?.[0].length ?? 0) : 0;
+    const marks = open.quoted?.exec(text)?.[0].length ?? 0;
     open.lines.push({ text: text.slice(marks), from: from + marks });
   }
   return blocks;

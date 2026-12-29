@@ -51,6 +51,7 @@ import { baseFileText } from "./base-file.ts";
 import { CARDS_VIEW, cardsOptions, KibakoCardsView } from "./cards-view.tsx";
 import { type Destination, destinations, nearestFirst, placeOf, placeOfNote } from "./categories.ts";
 import { CATEGORY_VIEW, CategoryView } from "./category-view.tsx";
+import { clearWrap } from "./code-bar.ts";
 import { inFolder } from "./daily-notes.ts";
 import { FolderTops } from "./folder-tops.tsx";
 import { HOME_VIEW, HomeView } from "./home-view.tsx";
@@ -237,6 +238,7 @@ export default class KibakoPlugin extends Plugin {
     });
     this.register(() => {
       document.body.removeClass("kibako-paper", "kibako-hide-tabs");
+      clearWrap(this.app);
       this.tops.remove();
       // By leaf, not in `document`: notes can be in windows of their own.
       for (const leaf of this.app.workspace.getLeavesOfType("markdown"))

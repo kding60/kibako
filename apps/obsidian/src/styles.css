@@ -13,6 +13,56 @@
   white-space: pre;
   overflow-wrap: normal;
 }
+/* Only the code is scrolled: its buttons stay in the corner. */
+.kibako-pane .prose-note pre {
+  position: relative;
+  overflow: visible;
+}
+.kibako-pane .prose-note pre > code {
+  display: block;
+  overflow-x: auto;
+}
+.kibako-wrap-code .kibako-pane .prose-note pre :is(code, code *) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* Room for the buttons, so that no words are ever under them: past the end of a line, or beside the first one. */
+@media (hover: hover) {
+  .kibako-pane .prose-note pre:has(> .kibako-code-bar) > code {
+    padding-right: 4rem;
+  }
+  .kibako-wrap-code .kibako-pane .prose-note pre:has(> .kibako-code-bar) > code {
+    padding-right: 0;
+  }
+  .kibako-wrap-code .kibako-pane .prose-note pre:has(> .kibako-code-bar) > code::before {
+    content: "";
+    float: right;
+    width: 4rem;
+    height: 1lh;
+  }
+}
+.kibako-code-bar {
+  position: absolute;
+  top: 0.25rem;
+  right: 0.25rem;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  border-radius: 6px;
+  /* Code runs on behind them. */
+  background: var(--code-background);
+}
+@media (hover: hover) {
+  .prose-note pre:not(:hover, :focus-within) > .kibako-code-bar {
+    opacity: 0;
+  }
+}
+/* By touch they are always there, so the code starts below them. */
+@media (hover: none) {
+  .kibako-pane .prose-note pre:has(> .kibako-code-bar) {
+    padding-top: 3rem;
+  }
+}
 /* A base in its own tab: the page colour reaches the bottom, however few cards there are. */
 .workspace-leaf-content[data-type="bases"] .bases-view:has(> .kibako-pane) {
   display: grid;
@@ -485,7 +535,40 @@ body:not(.is-mobile) .kibako li:is(:hover, :has(> .kibako-turn :focus-visible)) 
   letter-spacing: inherit;
   line-height: inherit;
 }
-/* Lines of code and of a table keep their shape, and are scrolled to. */
+/* Lines of code and of a table keep their shape, and are scrolled to in a box of their own. */
+.kibako .kibako-write .kibako-w-scroll {
+  display: grid;
+  /* As wide as the longest line, for all of them. */
+  grid-template-columns: minmax(max-content, 1fr);
+  overflow: auto hidden;
+  /* With less motion every property gets a short one, and where things are is read at once. */
+  transition-property: none;
+}
+.kibako .kibako-write .kibako-w-scroll > .kibako-w-block {
+  width: auto;
+}
+.kibako .kibako-write .kibako-w-code-box {
+  border-radius: var(--code-radius, 4px);
+  background: var(--card);
+}
+.kibako .kibako-write .kibako-code-bar {
+  position: sticky;
+  right: 0.25rem;
+  float: right;
+  margin-right: -0.75rem;
+  /* No taller than the line it is on. */
+  height: 1lh;
+  background: none;
+  white-space: normal;
+}
+.kibako-wrap-code .kibako .kibako-write .kibako-w-code-box {
+  grid-template-columns: minmax(0, 1fr);
+}
+.kibako-wrap-code .kibako .kibako-write .kibako-w-fenced {
+  width: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .kibako .kibako-write .cm-scroller {
   margin-inline: -2px;
   padding-inline: 2px;

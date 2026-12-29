@@ -19,6 +19,7 @@ import {
 } from "@codemirror/view";
 import { fenceTracker } from "@core/vault";
 import { placeInTable, tableAt } from "@core/views";
+import { paneOf } from "./pane.ts";
 
 /** Draws markdown into an element; `remove` lets go of what was drawn. */
 export type DrawMarkdown = (words: string, into: HTMLElement) => { done: Promise<void>; remove: () => void };
@@ -56,12 +57,7 @@ function tablesIn({ doc }: EditorState): Table[] {
 
 /** After a change that gave tables another height: scrolls so that the caret is at `y`, where the person looks. */
 function keepAt(view: EditorView, y: number): void {
-  let pane = view.dom.parentElement;
-  while (
-    pane &&
-    !(pane.scrollHeight > pane.clientHeight && /auto|scroll/.test(getComputedStyle(pane).overflowY))
-  )
-    pane = pane.parentElement;
+  const pane = paneOf(view.dom);
   if (!pane) return;
   const { head } = view.state.selection.main;
   // In a long table the lines out of sight are one gap, which has its true height only some frames later. Until then

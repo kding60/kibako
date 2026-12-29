@@ -18,6 +18,14 @@ const draw = (words: string, into: HTMLElement) => {
   return { done: Promise.resolve(), remove: () => {} };
 };
 
+/** Stands in for the buttons of a block of code: what a press copies. */
+const copied = vi.fn();
+const bar = (doc: Document, code: () => string) => {
+  const el = doc.createElement("button");
+  el.onclick = () => copied(code());
+  return el;
+};
+
 /** An editor with the caret at the | in these words. */
 function writing(words: string, item?: string) {
   const at = words.indexOf("|");
@@ -32,6 +40,7 @@ function writing(words: string, item?: string) {
     label: "Things",
     prism: async () => Prism,
     draw,
+    bar,
     attach: async () => ({ ok: true, link: "[[a.jpg]]" }),
     onChange: changed,
     onLeave: left,
@@ -248,6 +257,7 @@ describe("the colours of code", () => {
       ...{ parent: document.body, value: "```python\nreturn\n```", at: 0, look: "markdown", label: "Things" },
       prism: () => Promise.reject(new Error("no")),
       draw,
+      bar,
       attach: async () => ({ ok: false, message: "" }),
       onChange: vi.fn(),
       onLeave: vi.fn(),
@@ -342,5 +352,42 @@ describe("a table", () => {
   it("ends where its rows do", () => {
     writing(`|one\n\na | b\n--- | ---\nc | d\nafter\n\n${TABLE}`);
     expect(drawn()).toEqual(["A | B\n--- | ---\nC | D", TABLE.toUpperCase()]);
+  });
+});
+
+describe("a block of code", () => {
+  it("has a box of its own, with buttons that know its words", () => {
+    const { view } = writing(
+      "|a\n```py\none\n  two\n```\n> ```\n> three\n> ```\n- b\n  ```\n  four\n  ```\nc",
+    );
+    const boxes = [...view.contentDOM.querySelectorAll(".kibako-w-code-box")];
+    expect(boxes.map((el) => el.children.length)).toEqual([4, 3, 3]);
+    view.dispatch({ changes: { from: 0, insert: "new\n" } });
+    for (const button of view.contentDOM.querySelectorAll("button")) button.click();
+    expect(copied.mock.calls.flat()).toEqual(["one\n  two", "three", "four"]);
+  });
+
+  it.each([
+    ["> ```\n> >>> x = 1\n> ```", ">>> x = 1"],
+    ["> > ```\n> > > y\n> > ```", "> y"],
+    ["- ```js\n  listed\n    more\n  ```", "listed\n  more"],
+    ["12. ```\n    listed\n    ```", "listed"],
+  ])("copies only the code of %j", (words, code) => {
+    copied.mockClear();
+    const { view } = writing(`|a\n\n${words}`);
+    view.contentDOM.querySelector("button")?.click();
+    expect(copied).toHaveBeenCalledWith(code);
+  });
+
+  it("takes in the empty line that is written on at the end", () => {
+    const { view } = writing("```\none\n|");
+    expect(view.contentDOM.querySelector(".kibako-w-code-box")?.children).toHaveLength(3);
+  });
+
+  it("is not in one box with the rows of a table", () => {
+    const { view } = writing("|| a |\n| b |\n```\nc\n```");
+    expect([...view.contentDOM.querySelectorAll(".kibako-w-scroll")].map((el) => el.children.length)).toEqual(
+      [2, 3],
+    );
   });
 });
