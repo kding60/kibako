@@ -556,10 +556,21 @@ body:not(.is-mobile) .kibako li:is(:hover, :has(> .kibako-turn :focus-visible)) 
   right: 0.25rem;
   float: right;
   margin-right: -0.75rem;
-  /* No taller than the line it is on. */
-  height: 1lh;
+  /* It hangs from the first line, which is no higher than the space there: a taller one moves the code. */
+  height: 1rem;
+  align-items: flex-start;
+  transform: translateY(0.25rem);
   background: none;
   white-space: normal;
+}
+.kibako .kibako-write .kibako-code-bar::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: 2rem;
+  border-radius: inherit;
+  background: var(--card);
 }
 .kibako-wrap-code .kibako .kibako-write .kibako-w-code-box {
   grid-template-columns: minmax(0, 1fr);
@@ -568,6 +579,18 @@ body:not(.is-mobile) .kibako li:is(:hover, :has(> .kibako-turn :focus-visible)) 
   width: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+/* The first and the last line of a block have no room for a second one. */
+.kibako-wrap-code .kibako .kibako-write .kibako-w-fence {
+  white-space: pre;
+  overflow-wrap: normal;
+}
+/* So that the first line of code is not under them. */
+.kibako-wrap-code .kibako .kibako-write .kibako-w-opens + .kibako-w-fenced::before {
+  content: "";
+  float: right;
+  width: 4rem;
+  height: 1lh;
 }
 .kibako .kibako-write .cm-scroller {
   margin-inline: -2px;
@@ -656,17 +679,60 @@ body:not(.is-mobile) .kibako li:is(:hover, :has(> .kibako-turn :focus-visible)) 
   white-space: pre;
 }
 .kibako .kibako-write .kibako-w-fenced {
-  padding-inline: 1rem;
+  padding-inline: var(--code-padding-x, 1.25rem);
   background: var(--card);
+  line-height: 1.5;
 }
-/* A table nobody is writing in. The blank line above it is its space. */
-.kibako .kibako-write .kibako-w-table {
+/* The space above and below code, with the ``` in it while the caret is in the block. */
+.kibako .kibako-write .kibako-w-fence {
+  height: 1rem;
+  /* Small enough that the line below it covers nothing of it. */
+  font-size: 0.75em;
+  line-height: 1rem;
+}
+@media (hover: none) {
+  .kibako .kibako-write .kibako-w-opens {
+    height: 3rem;
+  }
+}
+/* A line between two parts, as far from both as on the page; or its dashes in the same place. */
+.kibako .kibako-write .kibako-w-rule {
+  --above: 0px;
+  --below: 0px;
+  box-sizing: content-box;
+  max-width: none;
+  height: 1px;
+  padding-block: var(--above) var(--below);
+  line-height: 1px;
+}
+.kibako .kibako-write .kibako-w-ruled::after {
+  content: "";
+  position: absolute;
+  inset: var(--above) 0 auto;
+  border-top: 1px solid var(--hr-color, var(--border));
+}
+/* What an empty line would be, where there is none. */
+.kibako .kibako-write :not(.kibako-w-blank) + .kibako-w-rule {
+  --above: 0.625em;
+}
+.kibako .kibako-write .kibako-w-rule:has(+ :not(.kibako-w-blank)) {
+  --below: 0.625em;
+}
+.kibako .kibako-write :not(.kibako-w-blank) + .kibako-w-callout {
+  padding-top: 0.625em;
+}
+/* At the end of a section the page has none. */
+.kibako .kibako-write .kibako-w-ruled:last-child::after {
+  content: none;
+}
+/* A table or a callout nobody is writing in. The blank line above it is its space. */
+.kibako .kibako-write .kibako-w-drawn {
   display: flow-root;
   white-space: normal;
   /* Or a right click would choose a word in it, and the caret would go there. */
   user-select: none;
 }
-.kibako .kibako-write .kibako-w-table table {
+.kibako .kibako-write .kibako-w-drawn > * {
   margin-block: 0;
 }
 .kibako .kibako-write .kibako-w-link {
@@ -687,12 +753,39 @@ body:not(.is-mobile) .kibako li:is(:hover, :has(> .kibako-turn :focus-visible)) 
   font-weight: 600;
 }
 .kibako .kibako-write .kibako-w-h2 {
-  padding-bottom: 0.875rem;
+  --under: 0.875rem;
+  padding-bottom: calc(var(--under) + var(--room, 0px));
   font-family: var(--font-serif);
   font-size: 1.375rem;
   font-weight: 500;
   line-height: 1.2;
   letter-spacing: -0.008em;
+}
+/* As the heading looks in the band at the top, and in the person's own notes, beside a pencil. */
+.kibako [data-level="3"] .kibako-write .kibako-w-h2 {
+  --under: 0.5rem;
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+  letter-spacing: 0;
+}
+.kibako [data-style="note"] .kibako-write .kibako-w-h2 {
+  --under: 0.5rem;
+  padding-left: 1.5rem;
+  color: var(--muted-foreground);
+  font-family: var(--font-serif);
+  font-size: 1.1875rem;
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.2;
+}
+/* Less what the empty line takes. */
+.kibako .kibako-write .kibako-w-h2:has(+ .kibako-w-blank) {
+  padding-bottom: calc(var(--under) + var(--room, 0px) - 0.265625rem);
+}
+.kibako .kibako-write .kibako-w-h2:not(:first-child) {
+  --room: 0px;
 }
 .kibako .kibako-write .kibako-w-h2 + .kibako-w-blank {
   line-height: 0.25;
@@ -755,7 +848,7 @@ body:not(.is-mobile) .kibako li:is(:hover, :has(> .kibako-turn :focus-visible)) 
 .kibako .kibako-write-list .kibako-w-item {
   padding-block: 0.625rem;
 }
-.kibako .kibako-write-list .cm-line:first-child {
+.kibako .kibako-write-list :is(.cm-line:first-child, .kibako-w-h2 + *, .kibako-w-h2 + .kibako-w-blank + *) {
   padding-top: 0;
 }
 .kibako .kibako-write-list .cm-line:last-child {

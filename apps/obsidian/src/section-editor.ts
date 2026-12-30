@@ -30,13 +30,20 @@ import {
 } from "@codemirror/view";
 import { fenceTracker } from "@core/vault";
 import { blocksIn, codeColours, codeOf, type Prism } from "./code-colours.ts";
-import { type DrawMarkdown, type DrawnTables, drawnTables, placeOn } from "./tables.ts";
+import { type DrawMarkdown, type DrawnPieces, drawnPieces, placeOn } from "./drawn.ts";
 
 /** What a line of a list starts with: its indent, its bullet or number, and its box. */
 const MARK = /^(\s*)([-*+]|\d+[.)])[ \t]+(?:\[(.)\](?:[ \t]+|$))?|^(\s*)([-*+]|\d+[.)])$/;
 const DATE = /^\d{4}-\d\d-\d\d(?:[ \t]*[:–—-][ \t]*)?/;
 const HEADING = /^(#{1,6})[ \t]+/;
 const QUOTE = /^>[ \t]?/;
+/** The first or the last line of a block of code, when there is nothing else on it. */
+const FENCE_ALONE = /^[\s>]*(?:`{3,}|~{3,})/;
+const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
+/** Right under words, these dashes make a heading of them. */
+const UNDER = /^ {0,3}-+[ \t]*$/;
+/** A line with nothing on it that dashes could make a heading of. */
+const NO_WORDS = /^\s*(?:$|#{1,6}[ \t]|>|\||(?:[-*+]|\d+[.)])[ \t])/;
 
 /** Marks around words, and what is drawn between them. */
 const INLINE: [pattern: RegExp, style: string][] = [
@@ -84,6 +91,7 @@ class Mark extends WidgetType {
 }
 
 const hidden = Decoration.replace({});
+const syntax = Decoration.mark({ class: "kibako-w-syntax" });
 
 /** What a heading without words is for. */
 class Hint extends WidgetType {
@@ -200,15 +208,29 @@ interface Drawing {
   boxes: RangeSet<BlockWrapper>;
 }
 
-function draw(view: EditorView, tables: DrawnTables, bar: DrawBar): Drawing {
+function draw(view: EditorView, pieces: DrawnPieces, bar: DrawBar): Drawing {
   const { doc, selection } = view.state;
   const { from: start, to: end } = selection.main;
   const shown: Range<Decoration>[] = [];
   const whole: Range<Decoration>[] = [];
   const boxes: Range<BlockWrapper>[] = [];
-  for (const { from, to } of blocksIn(view.state)) {
+  for (const { from, to, isClosed } of blocksIn(view.state)) {
+    if (pieces.at(view.state, from)?.isDrawn) continue;
     if (codeBox) boxes.push(codeBox.range(from, to));
-    shown.push(Decoration.widget({ widget: new Bar(bar), side: 1 }).range(doc.lineAt(from).to));
+    const first = doc.lineAt(from);
+    const last = doc.lineAt(to);
+    // As high as the space above and below code on the page, so that nothing moves when they show.
+    for (const line of isClosed ? [first, last] : [first]) {
+      if (!FENCE_ALONE.test(line.text)) continue;
+      shown.push(
+        Decoration.line({
+          class: `kibako-w-fence${line.from === from ? " kibako-w-opens" : ""}`,
+        }).range(line.from),
+      );
+      const isIn = start <= to && end >= from;
+      shown.push((isIn ? syntax : hidden).range(line.from, line.to));
+    }
+    shown.push(Decoration.widget({ widget: new Bar(bar), side: 1 }).range(first.to));
   }
   /** The lines so far of a table that is markdown now. */
   const rows: Line[] = [];
@@ -219,14 +241,20 @@ function draw(view: EditorView, tables: DrawnTables, bar: DrawBar): Drawing {
   };
   const fenced = fenceTracker();
   let count = 0;
+  let wasCode = false;
   for (let n = 1; n <= doc.lines; n++) {
     const line = doc.line(n);
     const { from, text } = line;
     const styles: string[] = [];
     const active = start <= line.to && end >= from;
     const code = fenced(text);
-    const table = tables.at(view.state, from);
-    if (table === "drawn") continue;
+    wasCode ||= code;
+    const piece = pieces.at(view.state, from);
+    if (piece?.isDrawn) {
+      endRows();
+      continue;
+    }
+    const table = piece?.is === "table";
     // The columns of a table stand under each other in letters of one width.
     if (code || table || /^\s*(?:>\s*)*\|/.test(text)) {
       shown.push(Decoration.line({ class: `kibako-w-block${code ? " kibako-w-fenced" : ""}` }).range(from));
@@ -235,6 +263,14 @@ function draw(view: EditorView, tables: DrawnTables, bar: DrawBar): Drawing {
       continue;
     }
     endRows();
+    const isUnder = n > 1 && !wasCode && !NO_WORDS.test(doc.line(n - 1).text);
+    wasCode = false;
+    if (RULE.test(text) && !(isUnder && UNDER.test(text))) {
+      shown.push(Decoration.line({ class: `kibako-w-rule${active ? "" : " kibako-w-ruled"}` }).range(from));
+      shown.push((active ? syntax : hidden).range(from, from + text.length));
+      count = 0;
+      continue;
+    }
     let after = 0;
     const mark = MARK.exec(text);
     if (mark) {
@@ -268,14 +304,14 @@ function draw(view: EditorView, tables: DrawnTables, bar: DrawBar): Drawing {
       styles.push("kibako-w-heading", `kibako-w-h${heading[1]?.length}`);
       if (n === 1 && text.trim() === "##") shown.push(hint.range(line.to));
       if (!active && text.length > after) shown.push(hidden.range(from, from + after));
-      else shown.push(Decoration.mark({ class: "kibako-w-syntax" }).range(from, from + after));
+      else shown.push(syntax.range(from, from + after));
     }
     const quote = QUOTE.exec(text);
     if (quote) {
       after = quote[0].length;
       styles.push("kibako-w-quoted");
       if (!active) shown.push(hidden.range(from, from + after));
-      else shown.push(Decoration.mark({ class: "kibako-w-syntax" }).range(from, from + after));
+      else shown.push(syntax.range(from, from + after));
     }
     if (styles.length > 0) shown.push(Decoration.line({ class: styles.join(" ") }).range(from));
     /** Marks taken by one pattern are not read by the next: a star in code is a star. */
@@ -295,10 +331,7 @@ function draw(view: EditorView, tables: DrawnTables, bar: DrawBar): Drawing {
         taken.push(...(style === "kibako-w-code" ? [[at, at + all.length] as [number, number]] : pieces));
         shown.push(Decoration.mark({ class: style }).range(from + inner, from + tail));
         const near = start <= from + at + all.length && end >= from + at;
-        for (const [a, z] of pieces)
-          shown.push(
-            (near ? Decoration.mark({ class: "kibako-w-syntax" }) : hidden).range(from + a, from + z),
-          );
+        for (const [a, z] of pieces) shown.push((near ? syntax : hidden).range(from + a, from + z));
       }
   }
   endRows();
@@ -309,12 +342,12 @@ function draw(view: EditorView, tables: DrawnTables, bar: DrawBar): Drawing {
   };
 }
 
-const drawing = (tables: DrawnTables, bar: DrawBar) =>
+const drawing = (pieces: DrawnPieces, bar: DrawBar) =>
   ViewPlugin.fromClass(
     class {
       drawn: ReturnType<typeof draw>;
       constructor(view: EditorView) {
-        this.drawn = draw(view, tables, bar);
+        this.drawn = draw(view, pieces, bar);
       }
       update(update: ViewUpdate) {
         // Not while an input method is putting a character together: it would lose it.
@@ -324,8 +357,8 @@ const drawing = (tables: DrawnTables, bar: DrawBar) =>
             whole: this.drawn.whole.map(update.changes),
             boxes: this.drawn.boxes.map(update.changes),
           };
-        } else if (update.docChanged || update.selectionSet || tables.changed(update) || !this.settled)
-          this.drawn = draw(update.view, tables, bar);
+        } else if (update.docChanged || update.selectionSet || pieces.changed(update) || !this.settled)
+          this.drawn = draw(update.view, pieces, bar);
         this.settled = !update.view.composing;
       }
       settled = true;
@@ -362,8 +395,11 @@ function enter(item: string | undefined, leave: () => void): Command {
     if (mark && from < line.from + mark[0].length) return false;
     const quote = QUOTE.exec(line.text);
     const number = /^\d+/.exec((mark?.[2] ?? "") as string);
+    const heading = HEADING.exec(line.text)?.[0].length ?? 0;
     const next = !mark
-      ? (item ?? quote?.[0] ?? "")
+      ? from < line.from + heading
+        ? ""
+        : (item ?? quote?.[0] ?? "")
       : dated && item
         ? item
         : `${mark[1] ?? ""}${number ? `${Number(number[0]) + 1}${mark[2]?.slice(number[0].length)}` : mark[2]} ${mark[3] === undefined ? "" : "[ ] "}`;
@@ -385,6 +421,8 @@ const backspace: Command = (view) => {
   const mark = MARK.exec(line.text);
   if (codeIn(state, from, from).lines.length > 0) return false;
   if (!empty || !mark || from !== line.from + mark[0].length || line.number === 1) return false;
+  // Nor is it part of the heading over the list.
+  if (HEADING.test(state.doc.line(line.number - 1).text)) return false;
   view.dispatch({
     changes: { from: line.from - 1, to: from },
     selection: { anchor: line.from - 1 },
@@ -532,9 +570,11 @@ export interface SectionEditorOptions {
   offer?: (before: string) => Offered | null;
   attach: (file: File) => Promise<{ ok: true; link: string } | { ok: false; message: string }>;
   prism: () => Promise<Prism>;
-  /** Draws a table the way the page does. */
+  /** Draws a table or a callout the way the page does. */
   draw: DrawMarkdown;
   bar: DrawBar;
+  /** A callout says something else now. */
+  onCallout?: (was: string, is: string) => void;
   onChange: (words: string) => void;
   onLeave: () => void;
   onBeside?: (isBeside: boolean) => void;
@@ -590,7 +630,7 @@ function whileBeside(editor: HTMLElement, onLeave: () => void) {
 
 export function sectionEditor(options: SectionEditorOptions): EditorView {
   const { parent, value, at, item, look, label, offer, attach, prism, onChange, onLeave, onBeside } = options;
-  const tables = drawnTables(options.draw);
+  const pieces = drawnPieces(options.draw, options.onCallout ?? (() => {}));
   const complete = (context: CompletionContext): CompletionResult | null => {
     const found = offer?.(context.state.sliceDoc(0, context.pos));
     if (!found) return null;
@@ -625,8 +665,8 @@ export function sectionEditor(options: SectionEditorOptions): EditorView {
       selection: { anchor: Math.min(at ?? value.length, value.length) },
       extensions: [
         history(),
-        tables.extension,
-        drawing(tables, options.bar),
+        pieces.extension,
+        drawing(pieces, options.bar),
         intoBox,
         codeColours(prism),
         EditorView.lineWrapping,

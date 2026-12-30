@@ -10,6 +10,8 @@ it.each([
   ["work/old/a.md", true],
   ["work/a.md", false],
   ["loose.md", false],
+  ["scratchpad.md", true],
+  ["work/Scratchpad.md", false],
 ])("leaves out Kibako's files and the chosen folders: %s", (path, out) => {
   expect(isLeftOut(path, ["daily/", " /work/old", "", "/"])).toBe(out);
 });

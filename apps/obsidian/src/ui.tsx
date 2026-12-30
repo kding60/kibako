@@ -26,6 +26,7 @@ import type { Arrangement } from "./arrangement.ts";
 import type { Bar } from "./bases-bar.ts";
 import { folderOfCategory, folderOfType, isKeptIn } from "./categories.ts";
 import { NoteContext } from "./context.ts";
+import { headingGone } from "./heading-gone.ts";
 import { Icon } from "./icon.tsx";
 import { Markdown } from "./markdown.tsx";
 import { noteDrag, type Target } from "./note-drag.ts";
@@ -521,6 +522,8 @@ function useWritten(host: Host, latest: LoadedNote): { note: LoadedNote; writing
   const written = useRef<{ note: LoadedNote; than: LoadedNote } | null>(null);
   /** What it said when it was held, and after each time it was saved here since. */
   const own = useRef<string[]>([]);
+  /** The field of what is written in, when that began and now. */
+  const moved = useRef<{ from: string; to: string } | null>(null);
   const current = () => (written.current?.than === newest.current ? written.current.note : newest.current);
   const note = held ?? current();
   const writing: PageWriting = {
@@ -530,6 +533,8 @@ function useWritten(host: Host, latest: LoadedNote): { note: LoadedNote; writing
       const result = await host.store.write(newest.current.record, field, was, words);
       if (result.ok && result.note) {
         written.current = { note: result.note, than: newest.current };
+        const from = moved.current?.to === field ? moved.current.from : field;
+        moved.current = { from, to: result.field };
         own.current.push(asWords(result.note));
       }
       return result;
@@ -538,6 +543,10 @@ function useWritten(host: Host, latest: LoadedNote): { note: LoadedNote; writing
     attach: (file) => host.store.attach(newest.current.record, file),
     hold: (open) => {
       const now = open ? current() : null;
+      const { from, to } = moved.current ?? {};
+      const lost = from && to && !open ? headingGone(note.type, from, to, current().source) : null;
+      if (lost) new Notice(lost, 10_000);
+      moved.current = null;
       own.current = now ? [asWords(now)] : [];
       setHeld(now);
     },

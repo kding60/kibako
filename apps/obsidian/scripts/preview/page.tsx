@@ -214,6 +214,7 @@ function storeOver(vault: Vault, types: VaultType[], notes: LoadedNote[], waitin
     listing: () => byCategory(collections, others),
     inboxFolder: () => (others.some((f) => f.path.startsWith("inbox/")) ? "inbox" : null),
     ordinaryNotes: () => files.filter((f) => !typeOf(f.path)),
+    scratchpad: () => null,
     notesBeside: () => [],
     isArchived: () => false,
     listNameOf: () => "Notes",

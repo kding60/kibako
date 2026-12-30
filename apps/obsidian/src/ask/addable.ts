@@ -7,7 +7,7 @@ import { named, type Place } from "./places.ts";
 
 export function addable(
   app: Pick<App, "vault">,
-  store: Pick<Store, "linkable" | "ordinaryNotes" | "isArchived" | "typeAt" | "readAll">,
+  store: Pick<Store, "linkable" | "ordinaryNotes" | "scratchpad" | "isArchived" | "typeAt" | "readAll">,
   /** What is still being written in an editor. */
   save: (file: TFile) => Promise<unknown>,
 ) {
@@ -19,10 +19,12 @@ export function addable(
       also: [...titles, ...aliases],
       archived,
     }));
-    const others = store
-      .ordinaryNotes()
-      .filter((file) => !file.path.startsWith("_"))
-      .map((file) => ({ file, type: null, also: [], archived: store.isArchived(file) }));
+    const scratchpad = store.scratchpad();
+    const others = [
+      ...store.ordinaryNotes().filter((file) => !file.path.startsWith("_")),
+      // It is never found by the assistant itself, so this is how the person gives it.
+      ...(scratchpad ? [scratchpad] : []),
+    ].map((file) => ({ file, type: null, also: [], archived: store.isArchived(file) }));
     return [...typed, ...others];
   };
 

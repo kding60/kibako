@@ -1,6 +1,7 @@
 // The body of a note as its lines: which section each belongs to, and the items of a list.
-import { fenceTracker, plain, slug, splice, splitNote } from "./text.ts";
+import { plain, slug, splice, splitNote } from "./text.ts";
 import type { SectionDef, VaultType } from "./type-file.ts";
+import { fenceTracker } from "./view/fence.ts";
 
 export interface ListItem {
   text: string;
@@ -75,7 +76,10 @@ export function sectionIn(type: VaultType, text: string, key: string) {
   return { ...list, section, sections, keyOf, lines, bodyStart, raw, start };
 }
 
-/** One more line at the end of a section, whose heading is put where the type has it when the note has none. */
+/**
+ * One more line at the end of a section, whose heading is put where the type has it when the note has none. Words
+ * that bring a heading keep it.
+ */
 export function withItem(type: VaultType, text: string, def: SectionDef, item: string): string {
   const { section, sections, keyOf, lines, bodyStart, raw, start } = sectionIn(type, text, def.key);
   const order = type.sections.indexOf(def);
@@ -94,7 +98,8 @@ export function withItem(type: VaultType, text: string, def: SectionDef, item: s
   const after = sections.find((s) => type.sections.findIndex(({ key }) => key === keyOf(s)) > order);
   const at = after?.line ?? (lines.at(-1) === "" ? lines.length - 1 : lines.length);
   const apart = at > bodyStart && (lines[at - 1] ?? "").trim() !== "";
-  return insert(at, [...(apart ? [""] : []), `## ${def.heading}`, item, ...(after ? [""] : [])]);
+  const heading = /^##[ \t]+\S/.test(item) ? [] : [`## ${def.heading}`];
+  return insert(at, [...(apart ? [""] : []), ...heading, item, ...(after ? [""] : [])]);
 }
 
 /** What a page shows of the body in one piece, and which lines that is. */

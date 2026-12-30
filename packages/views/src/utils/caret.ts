@@ -1,4 +1,5 @@
 // Where in a note's own words the person pressed, going by the letters before that spot on the page.
+import { fenceTracker } from "@core/vault/view";
 
 /** `letters`: how many stand before it, in this item of the list or in the whole section. */
 export interface Spot {
@@ -41,16 +42,68 @@ export function lettersBefore(root: HTMLElement, x: number, y: number): Spot | n
 }
 
 /** What the page doesn't show, as long as it is: marks, and where a link goes. */
-const blank = (text: string) => " ".repeat(text.length);
+const blank = (text: string) => text.replace(/[^\n]/g, " ");
+const FENCE = /^[\s>]*(?:(?:[-*+]|\d+[.)])\s+)*(`{3,}|~{3,})/;
+const CLOSES = /^[\s>]*(`{3,}|~{3,})\s*$/;
+const quoteOf = (line = "") => /^(?:[ \t]*>)*/.exec(line)?.[0] ?? "";
+const deepOf = (line?: string) => quoteOf(line).match(/>/g)?.length ?? 0;
+
+/** The same words with a space for each letter the page doesn't show. */
 function shown(source: string): string {
+  const fenced = fenceTracker();
+  const seen: string[] = [];
+  let words: string[] = [];
+  const endWords = () => {
+    if (words.length > 0) seen.push(shownWords(words));
+    words = [];
+  };
+  let open: { mark: string; marks: RegExp } | null = null;
+  for (const line of source.split("\n")) {
+    if (!fenced(line)) {
+      open = null;
+      words.push(line);
+      continue;
+    }
+    endWords();
+    if (!open) {
+      open = { mark: FENCE.exec(line)?.[1] ?? "", marks: new RegExp(`^(?:[ \\t]*>){0,${deepOf(line)}}`) };
+      seen.push(blank(line));
+    } else if (CLOSES.exec(line)?.[1]?.startsWith(open.mark)) {
+      open = null;
+      seen.push(blank(line));
+    }
+    // Every letter of code is one.
+    else seen.push(line.replace(open.marks, blank));
+  }
+  endWords();
+  return seen.join("\n");
+}
+
+const CALLOUT = /^([ \t]*\[!)([^\]|]+)([^\]]*\][+-]?)(?=\s|$)(.*)$/;
+/** A line without what it starts with: the marks of a quote, a list or a heading, or the kind of a callout. */
+function withoutMarks(line: string, i: number, lines: string[]): string {
+  const quote = quoteOf(line);
+  const rest = line.slice(quote.length);
+  // Only the first line of a quote says that it is a callout.
+  const isFirst = deepOf(line) > deepOf(lines[i - 1]);
+  const [, open = "", kind = "", close = "", title = ""] = (isFirst && CALLOUT.exec(rest)) || [];
+  // Without a title it has its kind for one.
+  if (kind) return blank(quote + open) + (title.trim() === "" ? kind : blank(kind)) + blank(close) + title;
+  return blank(quote) + rest.replace(/^[ \t]*(?:(?:#{1,6}|>|[-*+]|\d+[.)])[ \t]+)+(?:\[.\][ \t]+)?/, blank);
+}
+
+function shownWords(lines: string[]): string {
   return (
-    source
-      .replace(/^[ \t]*(?:(?:#{1,6}|>|[-*+]|\d+[.)])[ \t]+)+(?:\[.\][ \t]+)?/gm, blank)
+    lines
+      .map(withoutMarks)
+      .join("\n")
       .replace(
         /(!?\[\[)([^\]|]*\|)?([^\]]*)(\]\])/g,
         (_, a, target = "", words, z) => blank(a + target) + words + blank(z),
       )
       .replace(/(!?\[)([^\]]*)(\]\([^)]*\))/g, (_, a, words, z) => blank(a) + words + blank(z))
+      // A line between two parts.
+      .replace(/^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/gm, blank)
       // The lines of a table, and the row that is only lines.
       .replace(/^[ \t]*\|[ \t|:-]+$/gm, blank)
       .replace(/^[ \t]*\|.*$/gm, (row) => row.replaceAll("|", " "))

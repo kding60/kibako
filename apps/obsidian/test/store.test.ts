@@ -374,6 +374,25 @@ describe("the journal", () => {
     expect(store.notesBeside(person).map((f) => f.path)).toEqual(["people/Gifts.md"]);
   });
 
+  it("has the scratchpad in no list, however its name is written and whatever is pasted there", async () => {
+    expect(store.scratchpad()).toBeNull();
+    texts.set("scratchpad.md", "---\nkibako: person\n---\nSee [[Priya]].");
+    texts.set("daily/Scratchpad.md", "Words.");
+    const { app, vault } = vaultOf(texts);
+    store = new Store(Object.assign(app, { internalPlugins }));
+    const file = vault.getFileByPath("scratchpad.md");
+    if (!file) throw new Error("no file");
+    // The real root has the files themselves, as here.
+    Object.assign(vault, { getRoot: () => ({ children: vault.getMarkdownFiles() }) });
+    await store.loadTypes();
+    expect(store.scratchpad()).toBe(file);
+    expect(store.linkable().map((l) => l.file.path)).toEqual([PRIYA]);
+    expect([store.typeAt(file.path), await store.read(file)]).toEqual([null, null]);
+    expect(others()).toContain("daily/Scratchpad.md");
+    expect(others()).not.toContain("scratchpad.md");
+    expect([store.isOrdinary(file), store.isListedByFolder(file)]).toEqual([false, false]);
+  });
+
   it("only a note that is listed by its folder can be moved to another", async () => {
     for (const path of ["archive/Plan.md", "old/Plan.md"]) texts.set(path, "Words.");
     store = new Store(Object.assign(vaultOf(texts).app, { internalPlugins }));

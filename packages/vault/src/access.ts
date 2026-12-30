@@ -3,8 +3,9 @@
 // choice is theirs alone: what every assistant is told.
 import { sameValue } from "./equal.ts";
 import { ARCHIVED_PROPERTY, imageTarget, noteTypeOf, parseNote } from "./note.ts";
-import { fenceTracker, splitNote } from "./text.ts";
+import { splitNote } from "./text.ts";
 import type { VaultType } from "./type-file.ts";
+import { fenceTracker } from "./view/fence.ts";
 import { readProperties } from "./yaml.ts";
 
 export type Verdict =

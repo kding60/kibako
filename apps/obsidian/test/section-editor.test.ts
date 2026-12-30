@@ -384,10 +384,119 @@ describe("a block of code", () => {
     expect(view.contentDOM.querySelector(".kibako-w-code-box")?.children).toHaveLength(3);
   });
 
+  it.each([
+    ["```\nb\n~~~", "~~~"],
+    ["```\nb\n```no end", "```no end"],
+    ["````\nb\n```", "```"],
+    ["```\nb\n```", ""],
+  ])("shows its last line unless that ends it: %j", (words, last) => {
+    const { view } = writing(`|a\n\n${words}`);
+    expect([...view.contentDOM.querySelectorAll(".cm-line")].at(-1)?.textContent).toBe(last);
+  });
+
   it("is not in one box with the rows of a table", () => {
     const { view } = writing("|| a |\n| b |\n```\nc\n```");
     expect([...view.contentDOM.querySelectorAll(".kibako-w-scroll")].map((el) => el.children.length)).toEqual(
       [2, 3],
     );
+  });
+});
+
+describe("a callout", () => {
+  const CALLOUT = "> [!note]- Title\n> one\n> two";
+  const drawn = () => [...document.querySelectorAll(".kibako-w-callout")].map((el) => el.textContent);
+
+  it("is drawn unless the caret is in it", () => {
+    const { view, changed } = writing(`|a\n\n${CALLOUT}\n\nb`);
+    expect(drawn()).toEqual([CALLOUT.toUpperCase()]);
+    view.dispatch({ selection: { anchor: 5 } });
+    expect(drawn()).toEqual([]);
+    expect(view.contentDOM.textContent).toContain("[!note]- Title");
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["one right under words", `a\n${CALLOUT}`, [CALLOUT]],
+    ["the words that go on in it", `${CALLOUT}\nthree\n- b`, [`${CALLOUT}\nthree`]],
+    ["two of them", `${CALLOUT}\n\n> [!tip]\n> x`, [CALLOUT, "> [!tip]\n> x"]],
+    ["none in code", `\`\`\`\n${CALLOUT}\n\`\`\``, []],
+    ["no other quote", "> one\n> [!note] two", []],
+  ])("takes %s", (_, words, wanted) => {
+    writing(`|x\n\n${words}`);
+    expect(drawn()).toEqual(wanted.map((w) => w.toUpperCase()));
+  });
+
+  it("has no second box for the code in it", () => {
+    const { view } = writing("|a\n\n> [!note]\n> ```py\n> x\n> ```\n\n```\ny\n```");
+    expect(view.contentDOM.querySelectorAll(".kibako-w-code-box")).toHaveLength(1);
+    expect(view.contentDOM.querySelectorAll("button")).toHaveLength(1);
+  });
+
+  it("leaves its title to Obsidian when that opens and closes it", () => {
+    const { view } = writing(`|a\n\n${CALLOUT}`);
+    const el = document.querySelector(".kibako-w-callout") as HTMLElement;
+    el.innerHTML = '<div class="callout is-collapsible"><div class="callout-title">T</div><p>one</p></div>';
+    const press = (at: string) => {
+      const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+      el.querySelector(at)?.dispatchEvent(click);
+      return click.defaultPrevented;
+    };
+    expect(press(".callout-title")).toBe(false);
+    expect(drawn()).toHaveLength(1);
+    const title = el.querySelector(".callout-title") as HTMLElement;
+    title.innerHTML = "<a>T</a>";
+    expect(press("a")).toBe(true);
+    expect(drawn()).toEqual([]);
+    expect(view.state.selection.main.head).toBeGreaterThan(2);
+  });
+});
+
+describe("marks of a whole line", () => {
+  const seen = (view: { contentDOM: HTMLElement }) =>
+    [...view.contentDOM.querySelectorAll(".cm-line")].map((el) => el.textContent);
+
+  it("shows the ``` only while the caret is in the block", () => {
+    const { view } = writing("|a\n```py\none\n```\n~~~\ntwo\n~~~\nb");
+    expect(seen(view)).toEqual(["a", "", "one", "", "", "two", "", "b"]);
+    view.dispatch({ selection: { anchor: 9 } });
+    expect(seen(view)).toEqual(["a", "```py", "one", "```", "", "two", "", "b"]);
+  });
+
+  it("keeps the mark of a list that code starts beside", () => {
+    const { view } = writing("|a\n- ```\n  one\n  ```");
+    expect(seen(view)).toEqual(["a", "- ```", "  one", ""]);
+  });
+
+  it.each(["- b\n---", "```\nx\n```\n---", "b\n- - -", "> b\n---"])(
+    "draws a line at the end of %j",
+    (words) => {
+      const { view } = writing(`|a\n\n${words}\nc`);
+      expect(view.contentDOM.querySelectorAll(".kibako-w-ruled")).toHaveLength(1);
+    },
+  );
+
+  it("draws a line for ---, and dashes under words as they are", () => {
+    const { view } = writing("|a\n\n---\n\n***\nb\n---");
+    expect(seen(view)).toEqual(["a", "", "", "", "", "b", "---"]);
+    expect(view.contentDOM.querySelectorAll(".kibako-w-ruled")).toHaveLength(2);
+    view.dispatch({ selection: { anchor: 4 } });
+    expect(seen(view)[2]).toBe("---");
+  });
+});
+
+describe("the heading over a list", () => {
+  it("starts the first item with Enter, and none of itself", () => {
+    const list = writing("## Things|\n- a", "- ");
+    list.press("Enter");
+    expect(list.now()).toBe("## Things\n- |\n- a");
+    const before = writing("|## Things\n- a", "- ");
+    before.press("Enter");
+    expect(before.now()).toBe("\n|## Things\n- a");
+  });
+
+  it("does not take in the first item", () => {
+    const { press, now } = writing("## Things\n- |a", "- ");
+    press("Backspace");
+    expect(now()).toMatch(/^## Things\n/);
   });
 });

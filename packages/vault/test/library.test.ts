@@ -358,7 +358,10 @@ describe("for an assistant that has every note", () => {
     expect((await all.search("workout")).notes).toEqual([{ path: PLAN, type: null, title: "Workout" }]);
     expect((await all.search("", "recipe")).notes.map((n) => n.path)).toEqual([PATH]);
     expect(await all.read(PLAN)).toMatchObject({ ok: true, value: { text: TEXT } });
-    for (const path of ["private/bank.md", "templates/Day.md", "_types/recipe.md"]) {
+    // Also when a note with a type was pasted there.
+    notes.set("scratchpad.md", "---\nkibako: recipe\n---\nWorkout, roughly\n");
+    expect((await all.search("roughly")).notes).toEqual([]);
+    for (const path of ["private/bank.md", "templates/Day.md", "_types/recipe.md", "scratchpad.md"]) {
       expect(await all.read(path)).toMatchObject({ ok: false });
       expect(await edit("a", "b", path)).toMatchObject({ ok: false });
       expect(await all.remove({ path, from: "Claude" })).toMatchObject({ ok: false });

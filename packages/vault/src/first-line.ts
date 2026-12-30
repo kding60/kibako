@@ -1,4 +1,5 @@
-import { fenceTracker, plain, splitNote } from "./text.ts";
+import { plain, splitNote } from "./text.ts";
+import { fenceTracker } from "./view/fence.ts";
 
 /** Obsidian comments (`%% … %%`) and HTML comments removed, code left alone. An unclosed one runs to the end. */
 export function withoutComments(text: string): string {

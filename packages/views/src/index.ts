@@ -13,6 +13,7 @@ export { LineIcon } from "./icons.tsx";
 export { LookMenu } from "./look-menu.tsx";
 export { RecordMark } from "./record-mark.tsx";
 export type { PatchFieldFn, PatchResult, ViewActions, ViewRecord } from "./types.ts";
+export { calloutAt, placeInCallout } from "./utils/callout.ts";
 export { coverFace } from "./utils/card.ts";
 export { placeInTable, tableAt } from "./utils/table.ts";
 export type { PageWriting, WriteResult } from "./write.tsx";

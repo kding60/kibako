@@ -13,7 +13,14 @@ export class Component {
 }
 export class ItemView {}
 export class TFile {}
-export class Notice {}
+export class TFolder {}
+export class Notice {
+  /** For a test to read. */
+  static said: unknown[] = [];
+  constructor(words: unknown) {
+    Notice.said.push(words);
+  }
+}
 /** Each choice as a button, so that a test can press it. */
 export class Menu {
   private items: { title: string; checked: boolean; pick: () => void }[] = [];
@@ -66,20 +73,31 @@ export const Platform = { isMobile: false };
 /** Obsidian's has every language; the made-up notes need one that is not in the usual ones. */
 export const loadPrism = async () => Prism;
 
-/** `> [!note]- Title`: folded, as Obsidian first shows it. Its icon and colours are left out. */
+/** `> [!note]- Title`, which opens and closes as Obsidian's does. Its icon and colours are left out. */
 function callout(quote: HTMLQuoteElement): void {
   const first = quote.querySelector("p");
-  const head = /^\[!\w+\]([+-]?) *(.*)\n?/.exec(first?.textContent ?? "");
+  const head = /^\[!(\w+)\]([+-]?) *(.*)\n?/.exec(first?.textContent ?? "");
   if (!first || !head) return;
+  const [, kind = "", fold, words] = head;
   const box = document.createElement("div");
   box.className = "callout";
   const title = document.createElement("div");
   title.className = "callout-title";
-  title.textContent = `${head[2] || "Note"}${head[1] === "-" ? " ›" : ""}`;
-  box.append(title);
-  if (head[1] !== "-") {
-    first.innerHTML = first.innerHTML.replace(/^.*\n?/, "");
-    box.append(...quote.childNodes);
+  title.textContent = words || kind.charAt(0).toUpperCase() + kind.slice(1);
+  const content = document.createElement("div");
+  content.className = "callout-content";
+  first.innerHTML = first.innerHTML.replace(/^.*\n?/, "");
+  if (first.innerHTML === "") first.remove();
+  content.append(...quote.childNodes);
+  box.append(title, content);
+  if (fold) {
+    const show = (isClosed: boolean) => {
+      box.classList.toggle("is-collapsed", isClosed);
+      content.style.display = isClosed ? "none" : "";
+    };
+    box.classList.add("is-collapsible");
+    title.addEventListener("click", () => setTimeout(() => show(!box.classList.contains("is-collapsed"))));
+    show(fold === "-");
   }
   quote.replaceWith(box);
 }

@@ -1,9 +1,10 @@
 // What a person wrote on a note's page, back in the lines it came from.
-import { bodySections, type Place, placesIn, withItem } from "./body.ts";
+import { bodySections, type Place, placesIn, sectionFor, withItem } from "./body.ts";
 import { sameValue } from "./equal.ts";
 import { replaceLines } from "./note.ts";
-import { fenceTracker, splitNote } from "./text.ts";
+import { splitNote } from "./text.ts";
 import type { SectionDef, VaultType } from "./type-file.ts";
+import { fenceTracker } from "./view/fence.ts";
 
 /** The field of what is written under a heading of the person's own, at the end of the note. */
 const NEW_PLACE = "new";
@@ -12,7 +13,7 @@ const ITEM = /^(?:[-*+]|\d+[.)])(?:\s|$)/;
 const EMPTY_ITEM = /^\s*(?:[-*+]|\d+[.)])(?:\s+\[.\])?\s*$/;
 /** An entry that was begun with its day, and nothing more. */
 const ONLY_DAY = /^([-*+]\s+\d{4}-\d\d-\d\d)\s*:\s*$/;
-const OWN_HEADING = /^##\s+\S/;
+const OWN_HEADING = /^##[ \t]+\S/;
 
 /** The words as this section takes them: a line typed without its bullet or box gets one. Lines that were there stay. */
 function asItems(section: SectionDef, was: string, words: string): string {
@@ -38,6 +39,31 @@ function asItems(section: SectionDef, was: string, words: string): string {
   return lines.map((line) => line.replace(/^\d+(?=[.)]\s)/, () => String(++n))).join("\n");
 }
 
+/** The same for words with headings in them: what is under each is what that heading says. */
+function partsAsItems(
+  type: VaultType,
+  first: SectionDef | undefined,
+  was: string,
+  words: string,
+  above: Place[],
+): string {
+  // Of a heading that is there twice, only the first is the type's.
+  const seen = new Set(above.map((p) => p.section));
+  const lines = words.split("\n");
+  const starts = bodySections(lines, 0);
+  return starts
+    .map(({ heading, line, to }) => {
+      const named = heading === null ? first : sectionFor(type, heading);
+      const def = seen.has(named) ? undefined : named;
+      seen.add(def);
+      const part = lines.slice(line, to).join("\n");
+      return { part: def ? asItems(def, was, part) : part, isThere: to > line };
+    })
+    .flatMap(({ part, isThere }) => (isThere ? [part] : []))
+    .join("\n")
+    .trimEnd();
+}
+
 /** Where words stand in the note, to change them again. */
 export interface Written {
   field: string;
@@ -50,9 +76,9 @@ export type WriteResult =
   | { ok: false; message: string; now?: Written };
 
 /**
- * Put `words` where the page shows `field`: a section's content, or with its heading what the type doesn't
- * name. `was` is what the person saw there; if the note says something else by now nothing is written. A
- * section the note doesn't have yet gets its heading where the type has it.
+ * Put `words` where the page shows `field`: a section with its heading, which can become another one. `was` is what
+ * the person saw there; if the note says something else by now nothing is written. A section the note doesn't have
+ * yet gets its heading where the type has it.
  */
 export function setSection(
   type: VaultType,
@@ -73,7 +99,11 @@ export function setSection(
     (was === "" ? null : spanOf(lines, places, was, own));
   const before = found ? wordsOf(lines, places, found) : "";
   const clean = words.replaceAll("\r", "").replace(/^(?:[ \t]*\n)+|\s+$/g, "");
-  const next = def && key === field && clean !== before ? asItems(def, before, clean) : clean;
+  const next =
+    def && key === field && clean !== before
+      ? // Without the heading it had it is not known to be a list any more, and will be refused.
+        partsAsItems(type, found?.whole ? undefined : def, before, clean, places.slice(0, found?.first))
+      : clean;
   if (!found) {
     const free = was === "" && (def ? !places.some((p) => p.field === key) : field === NEW_PLACE);
     if (!free) {
@@ -195,20 +225,28 @@ function checked(
   };
   const was = read(before);
   const is = read(after);
-  const said = (places: Place[]) => places.map((p) => p.text);
-  const first = span ? span.first : is.places.findIndex((p, i) => p.text !== was.places[i]?.text);
+  const said = (of: ReturnType<typeof read>, from: number, to?: number) =>
+    of.places.slice(from, to).map((p) => {
+      const start = p.heading === null ? p.head : p.line;
+      return of.lines.slice(start, p.to).join("\n").trimEnd();
+    });
+  const stood = said(was, 0);
+  const first = span ? span.first : said(is, 0).findIndex((words, i) => words !== stood[i]);
   const rest = was.places.slice(span ? span.last + 1 : first);
   const end = is.places.length - rest.length;
   const same =
     first >= 0 &&
     end >= first &&
     was.yaml === is.yaml &&
-    sameValue(said(is.places.slice(0, first)), said(was.places.slice(0, first))) &&
-    sameValue(said(is.places.slice(end)), said(rest));
+    sameValue(said(is, 0, first), said(was, 0, first)) &&
+    sameValue(said(is, end), said(was, was.places.length - rest.length)) &&
+    // Of a heading that is there twice, the second is the type's once the first is another; never the other way.
+    rest.every((p, i) => !p.section || p.section === is.places[end + i]?.section);
   if (!same) {
-    const stood = span ? was.places[span.first] : undefined;
+    const place = span ? was.places[span.first] : undefined;
     const headless =
-      !OWN_HEADING.test(words) && (span ? !!stood?.heading && !stood.section : field === NEW_PLACE);
+      !OWN_HEADING.test(words) &&
+      (span ? !!place?.heading && (span.whole || !place.section) : field === NEW_PLACE);
     return {
       ok: false,
       message: headless
@@ -224,8 +262,13 @@ function checked(
     };
   // Words of the person's own that are gone have no place any more.
   if (!place || end === first) return { ok: true, text: after, field: NEW_PLACE, words: "" };
-  const kept = place.section && field.endsWith("_text") ? field : place.field;
+  const kept = place.section && field === `${place.field}_text` ? field : place.field;
   const spans = [false, true].map((whole) => ({ first, last: end - 1, whole }));
   const stands = spans.map((s) => wordsOf(is.lines, is.places, s));
-  return { ok: true, text: after, field: kept, words: stands.find((w) => w === words) ?? stands[0] ?? "" };
+  return {
+    ok: true,
+    text: after,
+    field: kept,
+    words: stands.find((w) => w === words) ?? stands[OWN_HEADING.test(words) ? 1 : 0] ?? "",
+  };
 }

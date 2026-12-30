@@ -4,6 +4,7 @@ import { loadPrism } from "obsidian";
 import { useContext, useImperativeHandle, useLayoutEffect, useRef } from "react";
 import { codeBar } from "./code-bar.ts";
 import { NoteContext } from "./context.ts";
+import { carryFolds } from "./folds.ts";
 import { drawMarkdown } from "./markdown.tsx";
 import { sectionEditor } from "./section-editor.ts";
 
@@ -42,6 +43,7 @@ export function Editor({
         into.textContent = words;
         return { done: Promise.resolve(), remove: () => {} };
       },
+      onCallout: (was, is) => carryFolds(now.current.note?.path ?? "", was, is),
       attach: (file) => now.current.attach(file),
       onChange: (words) => now.current.onChange(words),
       onLeave: () => now.current.onLeave(),
