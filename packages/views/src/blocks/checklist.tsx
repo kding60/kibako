@@ -1,6 +1,15 @@
 import { dayPhrase, getField, relativeDays, todayNumber } from "@core/vault/view";
 import { cn } from "cn";
-import { type ReactNode, useContext, useId, useState, useTransition } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useContext,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import { CheckBox } from "../chrome/check-box.tsx";
 import { Segmented } from "../chrome/segmented.tsx";
 import { useFollowAlong } from "../follow-along.tsx";
@@ -33,6 +42,8 @@ export interface ChecklistBlockProps {
   timeZone: string;
   /** Stands in for the items while they are written. */
   editor?: ReactNode;
+  /** The editor has the heading too. */
+  hasHeading?: boolean;
 }
 
 /** "due Friday" / "was due 3 days ago" (overdue: amber, waiting on the person) / nothing when done. */
@@ -58,6 +69,38 @@ function factorLabel(f: number): string {
   return f === 0.5 ? "½×" : `${f}×`;
 }
 
+/** An editor with the heading in it, which leaves room under that for what stands there on the page. */
+function WithRoom({
+  title,
+  level,
+  under,
+  children,
+}: {
+  title?: string;
+  level?: 2 | 3;
+  under: ReactNode;
+  children: ReactNode;
+}) {
+  const room = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState(0);
+  useLayoutEffect(() => setHeight(room.current?.offsetHeight ?? 0), []);
+  return (
+    <div className="relative" style={{ "--room": `${height}px` } as CSSProperties}>
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10">
+        <div aria-hidden className="invisible">
+          <BlockFrame level={level} title={title}>
+            {null}
+          </BlockFrame>
+        </div>
+        <div ref={room} className="pb-3 *:pointer-events-auto">
+          {under}
+        </div>
+      </div>
+      {children}
+    </div>
+  );
+}
+
 export function ChecklistBlock({
   block,
   data,
@@ -66,6 +109,7 @@ export function ChecklistBlock({
   now,
   timeZone,
   editor,
+  hasHeading,
 }: ChecklistBlockProps) {
   const persisted = block.checked_key !== undefined;
   const stored = getField(data, block.field);
@@ -132,6 +176,15 @@ export function ChecklistBlock({
       />
     </div>
   ) : null;
+
+  if (editor && hasHeading)
+    return base === undefined ? (
+      editor
+    ) : (
+      <WithRoom title={block.title} level={level} under={scaler}>
+        {editor}
+      </WithRoom>
+    );
 
   return (
     <BlockFrame level={level} title={block.title} aside={base === undefined ? scaler : undefined}>

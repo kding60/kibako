@@ -1,9 +1,18 @@
-import { folderKey, INBOX, isLeftOut, newNoteText, type VaultType } from "@core/vault";
+import {
+  folderKey,
+  INBOX,
+  isLeftOut,
+  isScratchpad,
+  newNoteText,
+  SCRATCHPAD,
+  type VaultType,
+} from "@core/vault";
 import { arrange, type BrowseState, currentBrowse, inView, narrow, pickOne } from "@core/vault/view";
 import type { ViewActions, ViewRecord } from "@core/views";
 import {
   type App,
   debounce,
+  type Editor,
   FileSystemAdapter,
   type FuzzyMatch,
   FuzzySuggestModal,
@@ -63,6 +72,8 @@ import { foldersMoved, isInbox, topFolder } from "./other-notes.ts";
 import { OTHER_VIEW, OtherView } from "./other-view.tsx";
 import { PAGE_VIEW, PageView } from "./page-view.tsx";
 import { ReactView } from "./react-view.tsx";
+import { keepSelection } from "./scratchpad.ts";
+import { addShortNames } from "./short-names.ts";
 import { focusSwitch, SIDEBAR_VIEW, type SidebarKind, SidebarView } from "./sidebar-view.tsx";
 import { Store } from "./store.ts";
 import { cardActions, type Host } from "./ui.tsx";
@@ -150,6 +161,11 @@ export default class KibakoPlugin extends Plugin {
     this.offer = linkOffers(this.app, this.store, () => this.settings.linkWithAt);
     const host = () => this.host();
     addKibakoIcon();
+    // Obsidian's own, for the editor. Its API doesn't have this, so it may go.
+    const { CodeMirror } = window as unknown as {
+      CodeMirror?: { modeInfo?: Parameters<typeof addShortNames>[0] };
+    };
+    if (CodeMirror?.modeInfo) this.register(addShortNames(CodeMirror.modeInfo));
 
     this.registerView(HOME_VIEW, (leaf) => new HomeView(leaf, host));
     this.registerView(CATEGORY_VIEW, (leaf) => new CategoryView(leaf, host, () => this.refreshOwn()));
@@ -222,6 +238,18 @@ export default class KibakoPlugin extends Plugin {
             .setTitle("Turn into…")
             .setIcon(KIBAKO_ICON)
             .onClick(() => this.turnInto(file)),
+        );
+      }),
+    );
+    this.registerEvent(
+      this.app.workspace.on("editor-menu", (menu, editor, { file }) => {
+        if (!file || !this.canKeep(file, editor)) return;
+        menu.addItem((item) =>
+          item
+            .setSection("selection")
+            .setTitle("Move to Inbox")
+            .setIcon("inbox")
+            .onClick(() => void this.keep(editor)),
         );
       }),
     );
@@ -936,6 +964,20 @@ export default class KibakoPlugin extends Plugin {
       callback: () => void this.openJournal(false),
     });
     this.addCommand({
+      id: "open-scratchpad",
+      name: "Open scratchpad",
+      callback: () => void this.openScratchpad(),
+    });
+    this.addCommand({
+      id: "keep-from-scratchpad",
+      name: "Move selection to Inbox",
+      editorCheckCallback: (checking, editor, { file }) => {
+        if (!file || !this.canKeep(file, editor)) return false;
+        if (!checking) void this.keep(editor);
+        return true;
+      },
+    });
+    this.addCommand({
       id: "open-other",
       name: "Open other notes",
       callback: () => void this.openOther(false),
@@ -1074,6 +1116,51 @@ export default class KibakoPlugin extends Plugin {
     );
     if (places.length === 0) new Notice("There is no collection or category to move it to yet.");
     else new PlacePicker(app, file, places, ({ folder }) => void this.move(file, folder)).open();
+  }
+
+  /** The tab that has it already comes forward, so that it is not open twice. */
+  private openScratchpad(): Promise<void> {
+    return this.make("scratchpad", async () => {
+      const file = this.store.scratchpad() ?? (await this.createFresh(SCRATCHPAD, ""));
+      const open = this.app.workspace
+        .getLeavesOfType("markdown")
+        // A tab nobody has looked at since Obsidian started has no view yet, only its state.
+        .find((leaf) => leaf.getViewState().state?.file === file.path);
+      if (!open) return this.host().write(file, false);
+      await this.app.workspace.revealLeaf(open);
+      this.app.workspace.setActiveLeaf(open, { focus: true });
+    });
+  }
+
+  /** Whether something is chosen in the scratchpad, and there can be an inbox to see it in. */
+  private canKeep(file: TFile, editor: Editor): boolean {
+    return (
+      isScratchpad(file.path) &&
+      editor.getSelection().trim() !== "" &&
+      this.store.listsByFolder(`${INBOX}/${file.name}`) &&
+      // Else it would be among the notes of a collection or a category.
+      !placeOfNote(`${INBOX}/${file.name}`, this.store.typesByName())
+    );
+  }
+
+  /** What is chosen in the scratchpad becomes a note in the inbox. */
+  private keep(editor: Editor): Promise<void> {
+    return this.make("keep", async () => {
+      const { file, moved } = await keepSelection(this.app, editor, (path, text) =>
+        this.createFresh(path, text),
+      );
+      const said = createFragment((el) => {
+        el.appendText(
+          moved
+            ? `Moved to the Inbox as “${file.basename}”. `
+            : `Copied to the Inbox as “${file.basename}”. The words are still in the scratchpad too, because it changed meanwhile. `,
+        );
+        el.createEl("button", { text: "Open" }).addEventListener("click", () =>
+          this.host().write(file, false),
+        );
+      });
+      new Notice(said, 10_000);
+    });
   }
 
   /** Named like the notes Obsidian makes itself, with its name ready to be typed. */
@@ -1412,7 +1499,7 @@ class KibakoSettings extends PluginSettingTab {
     new Setting(containerEl)
       .setName("Use all notes")
       .setDesc(
-        "On: it can also find, read and add to notes without a type, such as days of your journal, except in the folders to hide above and your templates. Off: it gets those only when you add or share them. This counts from your next question.",
+        "On: it can also find, read and add to notes without a type, such as days of your journal, except your scratchpad, your templates and the folders to hide above. Off: it gets those only when you add or share them. This counts from your next question.",
       )
       .addToggle((t) =>
         t

@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const { EditorView } = await import("@codemirror/view");
-const { TFile } = await import("obsidian");
+const { Notice, TFile } = await import("obsidian");
 const { Store } = await import("../src/store.ts");
 const { NotePage, Root } = await import("../src/ui.tsx");
 
@@ -16,6 +16,7 @@ const type = parseTypeFile(
 const NOTE = "---\nkibako: dish\ncity: Paris\n---\n## About\nold words\n\n## Needs\n- a\n";
 
 beforeEach(() => {
+  notices.length = 0;
   // Not in jsdom: how wide words are.
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
 });
@@ -73,6 +74,7 @@ async function open(note: string) {
     },
   };
 }
+const notices = (Notice as unknown as { said: string[] }).said;
 const editor = () => {
   const el = document.querySelector<HTMLElement>(".cm-editor");
   return el && EditorView.findFromDOM(el);
@@ -93,17 +95,17 @@ describe("a section somebody else changed while it was written", () => {
   it("shows theirs, and what is kept of it", async () => {
     const note = await open(NOTE);
     await press("Edit About");
-    await write("mine");
+    await write("## About\nmine");
     await note.changed(NOTE.replace("old words", "THEIRS"));
     await leave();
     expect(screen.getByRole("alert").textContent).toContain("THEIRS");
     // Not left behind for another section.
     await press("Edit Needs");
-    expect(words()).toBe("mine");
+    expect(words()).toBe("## About\nmine");
     await press("Keep the other");
     expect(screen.getByText("THEIRS")).toBeTruthy();
     await press("Edit About");
-    expect(words()).toBe("THEIRS");
+    expect(words()).toBe("## About\nTHEIRS");
   });
 
   it("is only looked at, and stays theirs", async () => {
@@ -119,13 +121,23 @@ describe("a section somebody else changed while it was written", () => {
   it("goes on in a file that got another name", async () => {
     const note = await open(NOTE);
     await press("Edit About");
-    await write("mine");
+    await write("## About\nmine");
     Object.assign(note.file, { path: "dishes/Tart.md", name: "Tart.md", basename: "Tart" });
     await note.changed(note.text());
-    expect(words()).toBe("mine");
+    expect(words()).toBe("## About\nmine");
     await leave();
     expect(note.text()).toBe(NOTE.replace("old words", "mine"));
   });
+});
+
+it("puts a section back that is gone, with the one heading it has", async () => {
+  const note = await open(NOTE);
+  await press("Edit About");
+  await write("## About\nmine");
+  await note.changed("---\nkibako: dish\n---\n## Needs\n- a\n");
+  await leave();
+  await press("Keep what I wrote");
+  expect(note.text()).toBe("---\nkibako: dish\n---\n## About\nmine\n\n## Needs\n- a\n");
 });
 
 it("opens the section that was pressed when the one before takes its name", async () => {
@@ -153,14 +165,14 @@ describe("going to the chat in the middle of writing", () => {
     const { text, changed } = await open(NOTE);
     await press("Edit About");
     const view = editor();
-    await write("new words");
+    await write("## About\nnew words");
     await goTo(chat().querySelector("textarea"));
     expect(text()).toContain("## About\nnew words\n");
     // Its own words come back from the file.
     await changed(text());
     expect(editor()).toBe(view);
     await act(async () => view?.focus());
-    await write("newer words");
+    await write("## About\nnewer words");
     await leave();
     expect(text()).toContain("## About\nnewer words\n");
     expect(editor()).toBeNull();
@@ -169,7 +181,7 @@ describe("going to the chat in the middle of writing", () => {
   it("shows the page again when the note is changed from there", async () => {
     const { text, changed } = await open(NOTE);
     await press("Edit About");
-    await write("new words");
+    await write("## About\nnew words");
     await goTo(chat().querySelector("textarea"));
     await changed(text().replace("Paris", "Rome"));
     expect(editor()).toBeNull();
@@ -199,4 +211,27 @@ describe("going to the chat in the middle of writing", () => {
     await leave();
     expect(editor()).toBeNull();
   });
+});
+
+it("a heading of the type is written like one of the person's own", async () => {
+  const note = await open(NOTE.replace("## Needs\n- a\n", ""));
+  await act(async () => void fireEvent.click(screen.getByRole("heading", { name: "About" })));
+  expect(words()).toBe("## About\nold words");
+  expect(screen.queryByRole("heading", { name: "About" })).toBeNull();
+  await write("## Story\nold words");
+  await leave();
+  expect(note.text()).toContain("---\n## Story\nold words\n");
+  expect(screen.getByRole("heading", { name: "Story" })).toBeTruthy();
+});
+
+it("writes the heading over a list, and tells what another one loses", async () => {
+  const note = await open(NOTE);
+  await act(async () => {
+    fireEvent.click(screen.getByRole("heading", { name: "Needs" }));
+  });
+  expect(words()).toBe("## Needs\n- a");
+  await write("## Needs too\n- a\n- b");
+  await leave();
+  expect(note.text()).toBe(NOTE.replace("## Needs\n- a", "## Needs too\n- a\n- b"));
+  expect(notices).toEqual([expect.stringContaining("“Needs” is not called that any more")]);
 });

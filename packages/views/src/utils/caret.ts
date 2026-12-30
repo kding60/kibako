@@ -41,16 +41,49 @@ export function lettersBefore(root: HTMLElement, x: number, y: number): Spot | n
 }
 
 /** What the page doesn't show, as long as it is: marks, and where a link goes. */
-const blank = (text: string) => " ".repeat(text.length);
+const blank = (text: string) => text.replace(/[^\n]/g, " ");
+/** A block of code, with its first and its last line; one nobody closed goes on to the end. */
+const CODE =
+  /^([ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+)?(`{3,}|~{3,})[^`\n]*)(?:\n([\s\S]*?))??(?:\n([ \t>]*\2[`~]*[ \t]*)$|(?![\s\S]))/gm;
+
 function shown(source: string): string {
+  let seen = "";
+  let from = 0;
+  for (const code of source.matchAll(CODE)) {
+    const [all, first = "", , words, last] = code;
+    seen += shownWords(source.slice(from, code.index)) + blank(first);
+    // Every letter of it is one.
+    const deep = /^[ \t>]*/.exec(first)?.[0].match(/>/g)?.length ?? 0;
+    const marks = new RegExp(`^(?:[ \\t]*>){0,${deep}}`, "gm");
+    if (words !== undefined) seen += `\n${words.replace(marks, blank)}`;
+    if (last !== undefined) seen += `\n${blank(last)}`;
+    from = code.index + all.length;
+  }
+  return seen + shownWords(source.slice(from));
+}
+
+const CALLOUT = /^([ \t]*\[!)([^\]|]+)([^\]]*\][+-]?)(?=\s|$)(.*)$/;
+/** A line without what it starts with: the marks of a quote, a list or a heading, or the kind of a callout. */
+function withoutMarks(line: string): string {
+  const quote = /^(?:[ \t]*>)*/.exec(line)?.[0] ?? "";
+  const rest = line.slice(quote.length);
+  const [, open = "", kind = "", close = "", title = ""] = (quote && CALLOUT.exec(rest)) || [];
+  // Without a title it has its kind for one.
+  if (kind) return blank(quote + open) + (title.trim() === "" ? kind : blank(kind)) + blank(close) + title;
+  return blank(quote) + rest.replace(/^[ \t]*(?:(?:#{1,6}|>|[-*+]|\d+[.)])[ \t]+)+(?:\[.\][ \t]+)?/, blank);
+}
+
+function shownWords(source: string): string {
   return (
     source
-      .replace(/^[ \t]*(?:(?:#{1,6}|>|[-*+]|\d+[.)])[ \t]+)+(?:\[.\][ \t]+)?/gm, blank)
+      .replace(/^.+$/gm, withoutMarks)
       .replace(
         /(!?\[\[)([^\]|]*\|)?([^\]]*)(\]\])/g,
         (_, a, target = "", words, z) => blank(a + target) + words + blank(z),
       )
       .replace(/(!?\[)([^\]]*)(\]\([^)]*\))/g, (_, a, words, z) => blank(a) + words + blank(z))
+      // A line between two parts.
+      .replace(/^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/gm, blank)
       // The lines of a table, and the row that is only lines.
       .replace(/^[ \t]*\|[ \t|:-]+$/gm, blank)
       .replace(/^[ \t]*\|.*$/gm, (row) => row.replaceAll("|", " "))

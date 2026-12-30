@@ -124,7 +124,7 @@ const lookOf = (block: DetailBlock): string =>
   block.type === "list" && block.style === "quote" ? "quote" : block.type;
 
 const REST =
-  "a, button, input, select, textarea, label, summary, audio, video, iframe, [role=slider], .internal-embed, .callout-title";
+  "a, button, input, select, textarea, label, summary, audio, video, iframe, [role=slider], .internal-embed, .callout.is-collapsible > .callout-title";
 
 /** A section as it is read. A press on its words starts writing there. */
 export function Writable({
@@ -201,8 +201,8 @@ export function SectionEditor({
   const [order] = useState(() => orderOf(block, source));
   // A list nobody has written in yet starts with its first item, a heading of one's own with its mark.
   const [first] = useState(() =>
-    item && /^(?:\s*(?:[-*+]|\d+[.)])(?:\s+\[.\])?\s*)*$/.test(source)
-      ? item
+    item && /^(?:##[ \t].*\n)?(?:\s*(?:[-*+]|\d+[.)])(?:\s+\[.\])?\s*)*$/.test(source)
+      ? `${/^##.*\n/.exec(source)?.[0] ?? ""}${item}`
       : source === "" && isOwnPlace(field)
         ? "## "
         : (order?.words ?? source),

@@ -1,6 +1,7 @@
 // A change an assistant wants to make to something that is already there: a small markdown file in
 // `_suggestions/`, so it syncs with the vault and can be read anywhere. The person approves or rejects
 // it in Obsidian. Approving looks for the same lines again, so an old suggestion never undoes newer work.
+import { isScratchpad } from "./folders.ts";
 import type { EditResult } from "./note.ts";
 import { slug, splice, splitNote } from "./text.ts";
 import type { FieldDef } from "./type-file.ts";
@@ -114,6 +115,8 @@ export function isNotePath(path: string): boolean {
     path.endsWith(".md") &&
     !path.includes("\\") &&
     !parts[0]?.startsWith("_") &&
+    // Also when what was pasted there names a type.
+    !isScratchpad(path) &&
     parts.every((part) => part !== "" && !part.startsWith("."))
   );
 }

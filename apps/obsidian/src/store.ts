@@ -8,6 +8,7 @@ import {
   firstWords,
   headingWords,
   isLeftOut,
+  isScratchpad,
   labelOf,
   noteTypeOf,
   type Part,
@@ -217,8 +218,9 @@ export class Store {
     if (file) await this.app.fileManager.trashFile(file);
   }
 
-  /** The type a note names, from Obsidian's own index (no file read). */
+  /** The type a note names, from Obsidian's own index (no file read). The scratchpad has none, whatever is pasted there. */
   typeIdOf(file: TFile): string | null {
+    if (isScratchpad(file.path)) return null;
     const id: unknown = this.app.metadataCache.getFileCache(file)?.frontmatter?.[TYPE_PROPERTY];
     return typeof id === "string" ? id : null;
   }
@@ -409,6 +411,12 @@ export class Store {
     return placeOfNote(`${folder.name}/`, this.typesByName()) ? null : folder.name;
   }
 
+  /** The person's rough page, once they have opened it. */
+  scratchpad(): TFile | null {
+    const file = this.app.vault.getRoot().children.find((f) => f instanceof TFile && isScratchpad(f.path));
+    return file instanceof TFile ? file : null;
+  }
+
   /** Where this ordinary note is listed, said beside notes from other lists. */
   listNameOf(file: TFile): string {
     if (this.dateOf(file) !== null) return "Journal";
@@ -437,7 +445,10 @@ export class Store {
 
   isOrdinary(file: TFile): boolean {
     return (
-      file.extension === "md" && !file.path.startsWith("_") && !this.types.has(this.typeIdOf(file) ?? "")
+      file.extension === "md" &&
+      !file.path.startsWith("_") &&
+      !isScratchpad(file.path) &&
+      !this.types.has(this.typeIdOf(file) ?? "")
     );
   }
 
@@ -580,6 +591,7 @@ export class Store {
   }
 
   async read(file: TFile): Promise<LoadedNote | Unreadable | null> {
+    if (isScratchpad(file.path)) return null;
     const cached = this.cache.get(file.path);
     if (cached?.mtime === file.stat.mtime) return cached.note;
     const { mtime } = file.stat;

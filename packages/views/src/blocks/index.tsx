@@ -68,7 +68,8 @@ export interface BlockRendererProps {
 /** The words of a block, which can be written where they stand; a block of fields sets each on its own. */
 export function BlockRenderer(props: BlockRendererProps) {
   const { block, now, timeZone, level } = props;
-  const open = useContext(WritingContext)?.open;
+  const writing = useContext(WritingContext);
+  const open = writing?.open;
   if (block.type === "key_value" || block.type === "tag_list") return <Drawn {...props} />;
   const label = block.title ?? "opening words";
   if (open?.field !== block.field)
@@ -77,6 +78,9 @@ export function BlockRenderer(props: BlockRendererProps) {
         <Drawn {...props} />
       </Writable>
     );
+  // The heading is written with what is under it. What a note doesn't have yet is written under the type's.
+  const title =
+    isOwnPlace(block.field) || /^##\s/.test(writing?.source[block.field] ?? "") ? undefined : block.title;
   const editor = (
     <SectionEditor
       // Another section may have taken the name of the one before.
@@ -90,14 +94,14 @@ export function BlockRenderer(props: BlockRendererProps) {
   );
   if (block.type === "markdown" && block.style === "note")
     return (
-      <NoteFrame title={block.title} level={level}>
+      <NoteFrame title={title} level={level}>
         {editor}
       </NoteFrame>
     );
-  if (block.type === "checklist") return <ChecklistBlock {...props} block={block} editor={editor} />;
-  // The heading of the person's own words is one of them.
+  if (block.type === "checklist")
+    return <ChecklistBlock {...props} block={block} editor={editor} hasHeading={!title} />;
   return (
-    <BlockFrame level={level} title={isOwnPlace(block.field) ? undefined : block.title}>
+    <BlockFrame level={level} title={title}>
       {editor}
     </BlockFrame>
   );

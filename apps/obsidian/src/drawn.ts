@@ -1,4 +1,5 @@
-// Tables in a section while it is written in: drawn as on the page, and as markdown only where the person is.
+// Tables and callouts in a section while it is written in: drawn as on the page, and as markdown only where the
+// person is.
 import {
   type EditorState,
   Prec,
@@ -18,44 +19,49 @@ import {
   WidgetType,
 } from "@codemirror/view";
 import { fenceTracker } from "@core/vault";
-import { placeInTable, tableAt } from "@core/views";
+import { calloutAt, placeInCallout, placeInTable, tableAt } from "@core/views";
 import { paneOf } from "./pane.ts";
 
 /** Draws markdown into an element; `remove` lets go of what was drawn. */
 export type DrawMarkdown = (words: string, into: HTMLElement) => { done: Promise<void>; remove: () => void };
 
-interface Table {
+interface Piece {
+  is: "table" | "callout";
   from: number;
   to: number;
   words: string;
 }
 
-/** The tables Obsidian would draw on the page. One right under words belongs to them; one further in, to a list. */
-function tablesIn({ doc }: EditorState): Table[] {
+/**
+ * What Obsidian would draw on the page. A table right under words belongs to them, and one further in to a list. A
+ * callout needs no space above it.
+ */
+function piecesIn({ doc }: EditorState): Piece[] {
   const lines = doc.toString().split("\n");
   const fenced = fenceTracker();
   const code = lines.map((line) => fenced(line));
-  const tables: Table[] = [];
+  const pieces: Piece[] = [];
   let from = 0;
   let free = true;
   for (let n = 0; n < lines.length; n++) {
     const head = lines[n] ?? "";
     const rows = free && !code[n] && /^[^\s>]/.test(head) ? tableAt(lines, n) : 0;
-    if (rows > 0) {
-      const words = lines.slice(n, n + rows).join("\n");
-      tables.push({ from, to: from + words.length, words });
+    const count = rows || (code[n] ? 0 : calloutAt(lines, n));
+    if (count > 0) {
+      const words = lines.slice(n, n + count).join("\n");
+      pieces.push({ is: rows > 0 ? "table" : "callout", from, to: from + words.length, words });
       from += words.length + 1;
-      n += rows - 1;
+      n += count - 1;
       free = false;
       continue;
     }
     from += head.length + 1;
     free = code[n] || head.trim() === "" || /^#{1,6}[ \t]/.test(head);
   }
-  return tables;
+  return pieces;
 }
 
-/** After a change that gave tables another height: scrolls so that the caret is at `y`, where the person looks. */
+/** After a change that gave what is drawn another height: scrolls so that the caret is at `y`, where the person looks. */
 function keepAt(view: EditorView, y: number): void {
   const pane = paneOf(view.dom);
   if (!pane) return;
@@ -82,28 +88,31 @@ function keepAt(view: EditorView, y: number): void {
   place(20, 0);
 }
 
-class DrawnTable extends WidgetType {
+class Drawn extends WidgetType {
   constructor(
-    readonly words: string,
+    readonly piece: Piece,
     readonly draw: DrawMarkdown,
   ) {
     super();
   }
 
-  override eq(other: DrawnTable): boolean {
-    return other.words === this.words;
+  override eq(other: Drawn): boolean {
+    return other.piece.words === this.piece.words;
   }
 
   override get estimatedHeight(): number {
-    return this.words.split("\n").length * 32;
+    const { is, words } = this.piece;
+    // Folded away, as most are that can be.
+    if (is === "callout" && FOLDED.test(words)) return 56;
+    return words.split("\n").length * 32;
   }
 
   override toDOM(view: EditorView): HTMLElement {
     const el = view.dom.ownerDocument.createElement("div");
-    el.className = "kibako-w-table prose-note markdown-rendered";
-    const { done, remove } = this.draw(this.words, el);
+    el.className = `kibako-w-drawn kibako-w-${this.piece.is} prose-note markdown-rendered`;
+    const { done, remove } = this.draw(this.piece.words, el);
     removers.set(el, remove);
-    wordsOf.set(el, this.words);
+    piecesOf.set(el, this.piece);
     const measure = () => view.requestMeasure();
     void done.then(measure);
     // Pictures come later.
@@ -115,6 +124,9 @@ class DrawnTable extends WidgetType {
       if (hasFiles(event)) event.preventDefault();
     });
     el.addEventListener("click", (event) => {
+      const pressed = event.target as Element;
+      // Obsidian opens and closes it.
+      if (pressed.closest(".callout.is-collapsible > .callout-title") && !pressed.closest("a")) return;
       // A link is words here, like those around the table.
       event.preventDefault();
       event.stopPropagation();
@@ -140,20 +152,20 @@ class DrawnTable extends WidgetType {
   }
 }
 const removers = new WeakMap<HTMLElement, () => void>();
-const wordsOf = new WeakMap<HTMLElement, string>();
+const piecesOf = new WeakMap<HTMLElement, Piece>();
+const FOLDED = /^>[ \t]*\[![^\]]*\]-/;
 const hasFiles = ({ dataTransfer }: DragEvent) => dataTransfer?.types.includes("Files") ?? false;
 
-/** The place that was pressed on a table that is drawn; null anywhere else. */
+/** The place that was pressed on something that is drawn; null anywhere else. */
 export function placeOn(view: EditorView, event: MouseEvent): number | null {
-  const el = (event.target as Element).closest<HTMLElement>(".kibako-w-table");
-  const words = el && wordsOf.get(el);
-  return el && words !== null && words !== undefined
-    ? view.posAtDOM(el) + placeInTable(el, words, event)
-    : null;
+  const el = (event.target as Element).closest<HTMLElement>(".kibako-w-drawn");
+  const piece = el && piecesOf.get(el);
+  if (!el || !piece) return null;
+  return view.posAtDOM(el) + (piece.is === "table" ? placeInTable : placeInCallout)(el, piece.words, event);
 }
 
-interface Tables {
-  all: Table[];
+interface Pieces {
+  all: Piece[];
   /** Those that are drawn. */
   drawn: DecorationSet;
   /** While a press goes on nothing changes its height: what is pressed would move from under it. */
@@ -163,22 +175,19 @@ interface Tables {
 const hold = StateEffect.define<boolean>();
 
 const field = (draw: DrawMarkdown) => {
-  const drawnOf = (state: EditorState, all: Table[], stays: (table: Table) => boolean): DecorationSet => {
+  const drawnOf = (state: EditorState, all: Piece[], stays: (piece: Piece) => boolean): DecorationSet => {
     const { from, to } = state.selection.main;
     return Decoration.set(
       all
-        .filter((table) => (to < table.from || from > table.to) && !stays(table))
-        .map((table) =>
-          Decoration.replace({ widget: new DrawnTable(table.words, draw), block: true }).range(
-            table.from,
-            table.to,
-          ),
+        .filter((piece) => (to < piece.from || from > piece.to) && !stays(piece))
+        .map((piece) =>
+          Decoration.replace({ widget: new Drawn(piece, draw), block: true }).range(piece.from, piece.to),
         ),
     );
   };
-  return StateField.define<Tables>({
+  return StateField.define<Pieces>({
     create: (state) => {
-      const all = tablesIn(state);
+      const all = piecesIn(state);
       return { all, drawn: drawnOf(state, all, () => false), isHeld: false };
     },
     update: (was, tr: Transaction) => {
@@ -189,11 +198,11 @@ const field = (draw: DrawMarkdown) => {
         if (isHeld || (!was.isHeld && !tr.selection)) return isHeld === was.isHeld ? was : { ...was, isHeld };
         return { all: was.all, drawn: drawnOf(tr.state, was.all, () => false), isHeld };
       }
-      const all = tablesIn(tr.state);
+      const all = piecesIn(tr.state);
       const before = was.drawn.map(tr.changes);
-      // Its next row may be on its way on the line below it.
+      // The next row of a table, or line of a callout, may be on its way on the line below it.
       const next = tr.state.doc.lineAt(tr.state.selection.main.head).from - 1;
-      const stays = ({ from, to }: Table) => {
+      const stays = ({ from, to }: Piece) => {
         let isDrawn = false;
         before.between(from, to, () => {
           isDrawn = true;
@@ -206,12 +215,12 @@ const field = (draw: DrawMarkdown) => {
   });
 };
 
-/** Up and down go into a table that is drawn, not past it. */
+/** Up and down go into what is drawn, not past it. */
 const into =
-  (tables: StateField<Tables>, way: 1 | -1): Command =>
+  (pieces: StateField<Pieces>, way: 1 | -1): Command =>
   (view) => {
     const { selection, doc } = view.state;
-    const { drawn } = view.state.field(tables);
+    const { drawn } = view.state.field(pieces);
     if (!selection.main.empty || drawn.size === 0) return false;
     const { head } = selection.main;
     const to = view.moveVertically(selection.main, way > 0).head;
@@ -225,7 +234,7 @@ const into =
     return true;
   };
 
-const holding = (tables: StateField<Tables>) =>
+const holding = (pieces: StateField<Pieces>) =>
   ViewPlugin.define((view) => {
     const doc = view.dom.ownerDocument;
     let isGone = false;
@@ -243,14 +252,14 @@ const holding = (tables: StateField<Tables>) =>
       // The editor reads the place once more when the press ends.
       setTimeout(() => {
         if (isGone || isDown) return;
-        const { isHeld, drawn } = view.state.field(tables);
+        const { isHeld, drawn } = view.state.field(pieces);
         if (!isHeld) return;
         const { head } = view.state.selection.main;
         const at = view.coordsAtPos(head);
         // Where the press put the caret is where it was pressed, whatever moved since.
         const y = head !== was ? event.clientY : at && (at.top + at.bottom) / 2;
         view.dispatch({ effects: hold.of(false) });
-        if (y !== null && !RangeSet.eq([drawn], [view.state.field(tables).drawn])) keepAt(view, y);
+        if (y !== null && !RangeSet.eq([drawn], [view.state.field(pieces).drawn])) keepAt(view, y);
       });
     };
     view.dom.addEventListener("pointerdown", down, true);
@@ -269,33 +278,44 @@ const holding = (tables: StateField<Tables>) =>
     };
   });
 
-export type DrawnTables = ReturnType<typeof drawnTables>;
+export type DrawnPieces = ReturnType<typeof drawnPieces>;
 
-export function drawnTables(draw: DrawMarkdown) {
-  const tables = field(draw);
+/** `onCallout`: a callout was written in. */
+export function drawnPieces(draw: DrawMarkdown, onCallout: (was: string, is: string) => void) {
+  const pieces = field(draw);
   return {
     extension: [
-      tables,
-      holding(tables),
+      pieces,
+      holding(pieces),
+      EditorView.updateListener.of(({ docChanged, startState, state }) => {
+        if (!docChanged) return;
+        const [was, is] = [startState, state].map((now) => {
+          const { head } = now.selection.main;
+          return now
+            .field(pieces)
+            .all.find((piece) => piece.is === "callout" && piece.from <= head && head <= piece.to);
+        });
+        if (was && is && was.words !== is.words) onCallout(was.words, is.words);
+      }),
       Prec.high(
         keymap.of([
-          { key: "ArrowDown", run: into(tables, 1) },
-          { key: "ArrowUp", run: into(tables, -1) },
+          { key: "ArrowDown", run: into(pieces, 1) },
+          { key: "ArrowUp", run: into(pieces, -1) },
         ]),
       ),
     ],
     changed: ({ startState, state }: ViewUpdate) =>
-      startState.field(tables).drawn !== state.field(tables).drawn,
-    /** Whether the line that starts here is part of a table, and whether that is drawn. */
-    at: (state: EditorState, line: number): "drawn" | "words" | null => {
-      const { all, drawn } = state.field(tables);
-      const table = all.find(({ from, to }) => from <= line && line <= to);
-      if (!table) return null;
+      startState.field(pieces).drawn !== state.field(pieces).drawn,
+    /** What the line that starts here is part of, and whether that is drawn. */
+    at: (state: EditorState, line: number): { is: Piece["is"]; isDrawn: boolean } | null => {
+      const { all, drawn } = state.field(pieces);
+      const piece = all.find(({ from, to }) => from <= line && line <= to);
+      if (!piece) return null;
       let isDrawn = false;
-      drawn.between(table.from, table.to, () => {
+      drawn.between(piece.from, piece.to, () => {
         isDrawn = true;
       });
-      return isDrawn ? "drawn" : "words";
+      return { is: piece.is, isDrawn };
     },
   };
 }

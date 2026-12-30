@@ -27,7 +27,8 @@ function setUp(notes: Record<string, { typed?: boolean; archived?: boolean; size
           aliases: [],
           archived: file.archived === true,
         })),
-    ordinaryNotes: () => files.filter((f) => !f.typed),
+    ordinaryNotes: () => files.filter((f) => !f.typed && f.path !== "Scratchpad.md"),
+    scratchpad: () => of("Scratchpad.md") ?? null,
     isArchived: (file: { archived?: boolean }) => file.archived === true,
     typeAt: (path: string) => (of(path)?.typed ? type : null),
     readAll: async (all: { path: string }[]) =>
@@ -42,6 +43,12 @@ function setUp(notes: Record<string, { typed?: boolean; archived?: boolean; size
   };
   return { ...made, words, read };
 }
+
+it("offers the scratchpad, which the assistant can't find by itself", async () => {
+  const { places, words } = setUp({ "Loose.md": {}, "Scratchpad.md": {} });
+  expect(places().map((p) => p.name)).toEqual(["Loose", "Scratchpad"]);
+  expect((await words("Scratchpad")).words).toContain("text of Scratchpad.md");
+});
 
 describe("a folder", () => {
   it("is offered with how many notes are in it and below it, and never Kibako's own", () => {

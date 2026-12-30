@@ -42,7 +42,7 @@ export interface VaultNote {
   data: JsonObject;
   /** The type's page, plus anything in the note the type does not name, so nothing is hidden. */
   detail: DetailSpec;
-  /** As the note has it, by the field that shows it: what a page changes there. Without markup lost. */
+  /** As the note has it, by the field that shows it, sections with their heading: what a page changes there. Without markup lost. */
   source: Record<string, string>;
   problems: Problem[];
 }
@@ -190,7 +190,7 @@ export function parseNote(type: VaultType, text: string, options: ParseOptions):
     }
     lineOfKey.set(section.key, place.line + 1);
     if (text === "") continue;
-    source[`data.${section.key}`] = text;
+    source[`data.${section.key}`] = lines.slice(place.line, place.to).join("\n").trimEnd();
     if (section.type === "text") {
       data[section.key] = text.trim();
       continue;

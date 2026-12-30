@@ -89,7 +89,7 @@ const [css] = await Promise.all([
 writeFileSync(join(out, "page.css"), css);
 writeFileSync(
   join(out, "index.html"),
-  '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="page.css"><style>body{margin:0}.theme-dark{color-scheme:dark}#pane{display:grid;min-height:100vh}.kibako-card,.kibako-row{content-visibility:visible!important}.callout{padding:12px;border-radius:4px;background:color-mix(in srgb,currentColor 6%,transparent)}.callout-title{font-weight:600}.kibako .prose-note :is(td,th){padding:4px 8px;border:1px solid var(--table-border-color,currentColor)}</style><body><div id="pane" class="kibako-pane"></div><script src="page.js"></script>',
+  '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="page.css"><style>body{margin:0}.theme-dark{color-scheme:dark}#pane{display:grid;min-height:100vh}.kibako-card,.kibako-row{content-visibility:visible!important}.callout{padding:12px;border-radius:4px;background:color-mix(in srgb,currentColor 6%,transparent)}.callout-title{font-weight:600}.is-collapsible>.callout-title::after{content:" ›"}.kibako .prose-note :is(td,th){padding:4px 8px;border:1px solid var(--table-border-color,currentColor)}</style><body><div id="pane" class="kibako-pane"></div><script src="page.js"></script>',
 );
 
 const browser = await chromium.launch({ channel: "chrome" });

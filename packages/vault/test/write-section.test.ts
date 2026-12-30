@@ -9,9 +9,12 @@ const type = parseTypeFile(
 ).type as VaultType;
 const TOP = "---\nkibako: dish\n---\n";
 const read = (text: string) => parseNote(type, text, { fileName: "Pie" });
-/** Writes over what the page shows for a field. */
-const write = (text: string, field: string, words: string) =>
-  setSection(type, text, field, read(text).source[`data.${field}`] ?? "", words);
+/** Writes over what the page shows for a field, under the heading that is there. */
+const write = (text: string, field: string, words: string) => {
+  const was = read(text).source[`data.${field}`] ?? "";
+  const heading = field.startsWith("extra") ? undefined : /^## .*(?=\n)/.exec(was)?.[0];
+  return setSection(type, text, field, was, heading ? `${heading}\n${words}` : words);
+};
 
 describe("setSection", () => {
   it.each([
@@ -130,7 +133,7 @@ describe("setSection", () => {
 
   it("shows, and changes, a list it could not read as it is written", () => {
     const text = `${TOP}## Needs\nSome words\n- a\n`;
-    expect(read(text).source["data.needs_text"]).toBe("Some words\n- a");
+    expect(read(text).source["data.needs_text"]).toBe("## Needs\nSome words\n- a");
     expect(write(text, "needs_text", "Other words\n- a")).toMatchObject({
       ok: true,
       text: `${TOP}## Needs\nOther words\n- a\n`,
@@ -214,6 +217,84 @@ describe("setSection", () => {
     expect(at.text).toBe(`${TOP}## About\nx\n\n## Steps\n1. mix\n2. bake\n`);
   });
 
+  it("gives a section of the type another heading, and its own again", () => {
+    let at = { text: `${TOP}## Needs\n- a\n\n## About\nx\n`, field: "about", words: "## About\nx" };
+    const fields = ["## Abou\nx", "## Story\nx", "## About\nx y"].map((words) => {
+      const result = setSection(type, at.text, at.field, at.words, words);
+      if (!result.ok) throw new Error(result.message);
+      at = result;
+      return result.field;
+    });
+    expect(fields).toEqual(["extra_0", "extra_0", "about"]);
+    expect(at.text).toBe(`${TOP}## Needs\n- a\n\n## About\nx y\n`);
+  });
+
+  it("gives a list another heading, and its own again", () => {
+    let at = { text: `${TOP}## Needs\n- a\n\n## About\nx\n`, field: "needs", words: "## Needs\n- a" };
+    const fields = ["## Need it\n- a\nb", "## Needs\n- a\nb", "## Needs\n- a\n- b\nc"].map((words) => {
+      const result = setSection(type, at.text, at.field, at.words, words);
+      if (!result.ok) throw new Error(result.message);
+      at = result;
+      return result.field;
+    });
+    expect(fields).toEqual(["extra_0", "needs", "needs"]);
+    expect(at.text).toBe(`${TOP}## Needs\n- a\n- b\n- c\n\n## About\nx\n`);
+  });
+
+  /** Saves one after another, as while the person pauses. */
+  const saved = (text: string, field: string, ...saves: string[]) => {
+    let at = { text, field, words: read(text).source[`data.${field}`] ?? "" };
+    for (const words of saves) {
+      const result = setSection(type, at.text, at.field, at.words, words);
+      if (!result.ok) throw new Error(result.message);
+      at = result;
+    }
+    return at.text;
+  };
+
+  it("goes on in a list whose only item was cleared", () =>
+    expect(
+      saved(`${TOP}## Needs\n\n- a\n\n## About\nx\n`, "needs", "## Needs\n\n- ", "## Needs\n\n- b"),
+    ).toBe(`${TOP}## Needs\n\n- b\n\n## About\nx\n`));
+
+  it("goes on in a list it could not read under another of the type's headings", () =>
+    expect(saved(`${TOP}## Needs\nw\n- a\n`, "needs_text", "## About\nw\n- a", "## About\nw\n- ab")).toBe(
+      `${TOP}## About\nw\n- ab\n`,
+    ));
+
+  it("makes items only of what is under the heading of a list", () => {
+    const text = `${TOP}## Needs\n- a\n`;
+    expect(saved(text, "needs", "## Notes\nPlain words.")).toBe(`${TOP}## Notes\nPlain words.\n`);
+    expect(saved(text, "needs", "## Needs\n- a\nb\n\n## Mine\nwords")).toBe(
+      `${TOP}## Needs\n- a\n- b\n\n## Mine\nwords\n`,
+    );
+  });
+
+  it("adds a section that says the same as the next one", () => {
+    const text = `${TOP}## Needs\n- a\n`;
+    expect(setSection(type, text, "about", "", "- a")).toMatchObject({ ok: true, field: "about" });
+  });
+
+  it("makes no item of a heading that lost its mark", () => {
+    const text = `${TOP}## About\nx\n\n## Needs\n- a\n`;
+    expect(setSection(type, text, "needs", "## Needs\n- a", "Needs\n- a")).toMatchObject({
+      ok: false,
+      message: expect.stringContaining("Start this with a heading"),
+    });
+  });
+
+  it("asks for a heading when the type's was taken away", () => {
+    const text = `${TOP}## Needs\n- a\n\n## About\nx\n`;
+    expect(setSection(type, text, "about", "## About\nx", "x")).toMatchObject({
+      ok: false,
+      message: expect.stringContaining("Start this with a heading"),
+    });
+    expect(setSection(type, text, "about", "## About\nx", "")).toMatchObject({
+      ok: true,
+      text: `${TOP}## Needs\n- a\n`,
+    });
+  });
+
   it("goes on from a title typed above the first words", () => {
     let at = { text: `${TOP}Hello\n`, field: "extra_0", words: "Hello" };
     for (const words of ["# Big\nHello", "# Big\nHello more"]) {
@@ -285,7 +366,7 @@ describe("setSection", () => {
           text,
           field,
           was,
-          next(2) ? "" : field.startsWith("extra") ? "## Q\nq" : "- q",
+          next(2) ? "" : was.startsWith("## ") || field.startsWith("extra") ? "## Q\nq" : "- q",
         );
         if (!result.ok) throw new Error(`${JSON.stringify(text)} ${field}: ${result.message}`);
         const rest = (t: string) =>

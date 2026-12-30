@@ -26,6 +26,7 @@ import type { Arrangement } from "./arrangement.ts";
 import type { Bar } from "./bases-bar.ts";
 import { folderOfCategory, folderOfType, isKeptIn } from "./categories.ts";
 import { NoteContext } from "./context.ts";
+import { headingGone } from "./heading-gone.ts";
 import { Icon } from "./icon.tsx";
 import { Markdown } from "./markdown.tsx";
 import { noteDrag, type Target } from "./note-drag.ts";
@@ -538,6 +539,8 @@ function useWritten(host: Host, latest: LoadedNote): { note: LoadedNote; writing
     attach: (file) => host.store.attach(newest.current.record, file),
     hold: (open) => {
       const now = open ? current() : null;
+      const lost = held && !open ? headingGone(held.type, held.source, current().source) : null;
+      if (lost) new Notice(lost, 10_000);
       own.current = now ? [asWords(now)] : [];
       setHeld(now);
     },

@@ -164,7 +164,7 @@ export function earlierInWords(
 const ONLY_TYPED =
   "Your tools reach only notes with a type, so of any other you know only what is here: say so when it came in part and the rest matters.";
 const ALL_NOTES =
-  "Your tools also reach notes without a type, except templates and those in folders the user hides: when read_note doesn't find it, you know only what is here and can't change it, so say that.";
+  "Your tools also reach notes without a type, except their scratchpad, templates and those in folders the user hides: when read_note doesn't find it, you know only what is here and can't change it, so say that.";
 
 /** For assistants, not for people. */
 export const instructionsFor = (

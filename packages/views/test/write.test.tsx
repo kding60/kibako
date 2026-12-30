@@ -310,6 +310,18 @@ describe("logOrder", () => {
     expect([0, 1, 2].map(placeOf)).toEqual([1, 2, 0]);
     expect(back(`- 2026-12-09: new\n${words}`)).toBe(`${kept}\n- 2026-12-09: new`);
   });
+  it("leaves the heading where it is", () => {
+    const { words, back } = logOrder(`## Log\n\n${kept}`);
+    expect(words).toBe("## Log\n\n- 2026-12-05: c\n- 2026-12-01: a\n  more\n- 2026-12-01: b\n");
+    expect(back(words)).toBe(`## Log\n\n${kept}`);
+    expect(back("## Diary\n- 2026-12-05: c\n- 2026-12-01: a")).toBe(
+      "## Diary\n- 2026-12-01: a\n- 2026-12-05: c",
+    );
+  });
+  it("ends where another heading starts", () =>
+    expect(
+      logOrder("- 2026-12-01: a\n- 2026-12-05: b").back("- 2026-12-05: b\n- 2026-12-01: a\n\n## Mine\n- x"),
+    ).toBe("- 2026-12-01: a\n- 2026-12-05: b\n\n## Mine\n- x"));
   it.each(["- 2026-12-05: c\n- 2026-12-01: a", "- a\n- 2026-12-01: b", "words\n- 2026-12-01: b"])(
     "leaves another order alone: %j",
     (words) => expect(logOrder(words).words).toBe(words),
@@ -330,6 +342,17 @@ describe("placeIn", () => {
     [at("- 2026-12-01: Lunch\n- 2026-12-02: Tea", 1, 2, true), "- 2026-12-01: Lunch\n- 2026-12-02: Te|a"],
     [at("## Mine\n\nx y", null, 5), "## Mine\n\nx| y"],
     [at("one", null, 99), "one|"],
+    [at("## Mine\n- one\n- two", 1, 2), "## Mine\n- one\n- tw|o"],
+    [at("a\n\n```py\n# b\n```\n\n---\n\ncd", null, 4), "a\n\n```py\n# b\n```\n\n---\n\nc|d"],
+    [at("> [!note]- One\n> two", null, 4), "> [!note]- One\n> t|wo"],
+    [at("> [!note] T\n> one\n>\n>two", null, 5), "> [!note] T\n> one\n>\n>t|wo"],
+    [at("> [!note] 1. Why\n> so", null, 6), "> [!note] 1. Why\n> s|o"],
+    [
+      at("> [!note] T\n> > ```\n> > x\n> > ```\n> so", null, 3),
+      "> [!note] T\n> > ```\n> > x\n> > ```\n> s|o",
+    ],
+    [at("> [!tip]\n> two", null, 4), "> [!tip]\n> t|wo"],
+    [at("> [!tip]\n> ```\n> > x\n> ```\nyz", null, 6), "> [!tip]\n> ```\n> > x\n> ```\ny|z"],
     [at("| A | B |\n| --- | :-: |\n| fog | six |", null, 4), "| A | B |\n| --- | :-: |\n| fo|g | six |"],
   ])("%s", (found, wanted) => expect(found).toBe(wanted));
 });
