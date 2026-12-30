@@ -79,8 +79,8 @@ export function BlockRenderer(props: BlockRendererProps) {
       </Writable>
     );
   // The heading is written with what is under it. What a note doesn't have yet is written under the type's.
-  const title =
-    isOwnPlace(block.field) || /^##\s/.test(writing?.source[block.field] ?? "") ? undefined : block.title;
+  const heading = /^##\s+(.*)/.exec(writing?.source[block.field] ?? "")?.[1];
+  const title = isOwnPlace(block.field) || heading !== undefined ? undefined : block.title;
   const editor = (
     <SectionEditor
       // Another section may have taken the name of the one before.
@@ -99,7 +99,14 @@ export function BlockRenderer(props: BlockRendererProps) {
       </NoteFrame>
     );
   if (block.type === "checklist")
-    return <ChecklistBlock {...props} block={block} editor={editor} hasHeading={!title} />;
+    return (
+      <ChecklistBlock
+        {...props}
+        block={block}
+        editor={editor}
+        heading={title ? undefined : (heading ?? block.title ?? "")}
+      />
+    );
   return (
     <BlockFrame level={level} title={title}>
       {editor}

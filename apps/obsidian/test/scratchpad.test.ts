@@ -29,8 +29,14 @@ function setUp(text: string, [start, end]: [number, number], folders: string[], 
       doc.text = doc.text.slice(0, from.ch) + words + doc.text.slice(to.ch);
     },
   };
-  const keep = (create: (path: string, words: string) => Promise<TFile>) =>
-    keepSelection(...([{ vault }, editor, create] as unknown as Parameters<typeof keepSelection>));
+  const keep = (create: (path: string, words: string) => Promise<TFile>, rest = {}) =>
+    keepSelection(
+      ...([
+        { vault },
+        editor,
+        { create, isListed: () => true, isOpen: () => true, ...rest },
+      ] as unknown as Parameters<typeof keepSelection>),
+    );
   return { doc, vault, keep };
 }
 
@@ -59,6 +65,20 @@ it("leaves the words where they are when the note can't be made, or when they ch
   });
   expect(moved).toBe(false);
   expect(doc.text).toBe("Oh, Buy figs");
+});
+
+it("takes nothing out of another note that its tab shows by then", async () => {
+  const { doc, keep } = setUp("Buy figs", [0, 8], ["inbox"]);
+  const { moved } = await keep(async () => new TFile(), { isOpen: () => false });
+  expect(moved).toBe(false);
+  expect(doc.text).toBe("Buy figs");
+});
+
+it("doesn't name it like a day of the journal", async () => {
+  const { keep } = setUp("2026-12-30", [0, 10], ["inbox"]);
+  const create = vi.fn(async (_path: string, _text: string) => new TFile());
+  await keep(create, { isListed: (path: string) => path !== "inbox/2026-12-30.md" });
+  expect(create.mock.calls[0]?.[0]).toBe("inbox/2026-12-30 1.md");
 });
 
 it.each([

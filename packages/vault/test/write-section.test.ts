@@ -270,6 +270,15 @@ describe("setSection", () => {
     );
   });
 
+  it("makes no items under a heading that is there twice, where it is only the person's own", () => {
+    const text = `${TOP}## Needs\n- a\n\n## Made\n- 2026-12-01: b\n\n## About\nx\n`;
+    const words = "## About\nx\n\n## Needs\nplain\n\n## Made\n- 2026-12-02:";
+    expect(saved(text, "about", words)).toBe(text.replace("## About\nx", words));
+    expect(saved(`${TOP}## Needs\n- a\n`, "needs", "## Needs\n- a\nb\n\n## Needs\nplain")).toBe(
+      `${TOP}## Needs\n- a\n- b\n\n## Needs\nplain\n`,
+    );
+  });
+
   it("adds a section that says the same as the next one", () => {
     const text = `${TOP}## Needs\n- a\n`;
     expect(setSection(type, text, "about", "", "- a")).toMatchObject({ ok: true, field: "about" });

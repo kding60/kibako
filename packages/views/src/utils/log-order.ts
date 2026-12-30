@@ -1,4 +1,5 @@
 // A log is read newest first, while many are kept oldest first. It is written in the way it is read.
+import { fenceTracker } from "@core/vault/view";
 
 export interface LogOrder {
   /** The log's words in the order the page has them. */
@@ -47,7 +48,13 @@ export function logOrder(source: string): LogOrder {
       const above = headOf(words);
       const under = words.slice(above.length);
       // Another heading ends the log.
-      const log = /^(?:(?!##[ \t]).*(?:\n|$))*/.exec(under)?.[0].trimEnd() ?? "";
+      const fenced = fenceTracker();
+      const lines = under.split("\n");
+      const next = lines.findIndex((line) => !fenced(line) && /^##[ \t]/.test(line));
+      const log = lines
+        .slice(0, next < 0 ? lines.length : next)
+        .join("\n")
+        .trimEnd();
       const after = under.slice(log.length);
       const now = entriesOf(after.trim() === "" ? under : log);
       if (!now) return words;

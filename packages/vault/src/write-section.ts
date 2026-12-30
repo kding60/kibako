@@ -2,8 +2,9 @@
 import { bodySections, type Place, placesIn, sectionFor, withItem } from "./body.ts";
 import { sameValue } from "./equal.ts";
 import { replaceLines } from "./note.ts";
-import { fenceTracker, splitNote } from "./text.ts";
+import { splitNote } from "./text.ts";
 import type { SectionDef, VaultType } from "./type-file.ts";
+import { fenceTracker } from "./view/fence.ts";
 
 /** The field of what is written under a heading of the person's own, at the end of the note. */
 const NEW_PLACE = "new";
@@ -39,12 +40,22 @@ function asItems(section: SectionDef, was: string, words: string): string {
 }
 
 /** The same for words with headings in them: what is under each is what that heading says. */
-function partsAsItems(type: VaultType, first: SectionDef | undefined, was: string, words: string): string {
+function partsAsItems(
+  type: VaultType,
+  first: SectionDef | undefined,
+  was: string,
+  words: string,
+  above: Place[],
+): string {
+  // Of a heading that is there twice, only the first is the type's.
+  const seen = new Set(above.map((p) => p.section));
   const lines = words.split("\n");
   const starts = bodySections(lines, 0);
   return starts
     .map(({ heading, line, to }) => {
-      const def = heading === null ? first : sectionFor(type, heading);
+      const named = heading === null ? first : sectionFor(type, heading);
+      const def = seen.has(named) ? undefined : named;
+      seen.add(def);
       const part = lines.slice(line, to).join("\n");
       return { part: def ? asItems(def, was, part) : part, isThere: to > line };
     })
@@ -65,8 +76,9 @@ export type WriteResult =
   | { ok: false; message: string; now?: Written };
 
 /**
- * Put `words` where the page shows `field`: a section with its heading, which can become another one. `was` is what the person saw there; if the note says something else by now nothing is written. A
- * section the note doesn't have yet gets its heading where the type has it.
+ * Put `words` where the page shows `field`: a section with its heading, which can become another one. `was` is what
+ * the person saw there; if the note says something else by now nothing is written. A section the note doesn't have
+ * yet gets its heading where the type has it.
  */
 export function setSection(
   type: VaultType,
@@ -90,7 +102,7 @@ export function setSection(
   const next =
     def && key === field && clean !== before
       ? // Without the heading it had it is not known to be a list any more, and will be refused.
-        partsAsItems(type, found?.whole ? undefined : def, before, clean)
+        partsAsItems(type, found?.whole ? undefined : def, before, clean, places.slice(0, found?.first))
       : clean;
   if (!found) {
     const free = was === "" && (def ? !places.some((p) => p.field === key) : field === NEW_PLACE);

@@ -2,8 +2,10 @@ import type { DetailSpec } from "@core/vault/view";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useImperativeHandle, useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ChecklistBlock } from "../src/blocks/checklist.tsx";
 import { DetailPageRenderer } from "../src/detail-page-renderer.tsx";
 import { type EditorProps, ViewHostContext } from "../src/host.ts";
+import { calloutAt } from "../src/utils/callout.ts";
 import { placeIn } from "../src/utils/caret.ts";
 import { logOrder } from "../src/utils/log-order.ts";
 import { placeInTables } from "../src/utils/table.ts";
@@ -301,6 +303,28 @@ describe("typing a value", () => {
   });
 });
 
+it("leaves room for the servings under the heading the note has", () => {
+  render(
+    <ChecklistBlock
+      block={{
+        title: "Needs",
+        field: "data.needs",
+        label_key: "what",
+        scalable: true,
+        servings_field: "data.serves",
+      }}
+      data={{ needs: [{ what: "2 eggs" }], serves: 2 }}
+      patchField={patch}
+      now={new Date("2026-12-06T12:00:00Z")}
+      timeZone="UTC"
+      editor="the editor"
+      heading="Everything to buy before Sunday"
+    />,
+  );
+  expect(screen.getByText("Everything to buy before Sunday").closest("[aria-hidden]")).not.toBeNull();
+  expect(screen.queryByText("Needs")).toBeNull();
+});
+
 describe("logOrder", () => {
   const kept = "- 2026-12-01: a\n  more\n- 2026-12-01: b\n\n- 2026-12-05: c";
   it("reads a log newest first, and puts it back as it was", () => {
@@ -322,6 +346,11 @@ describe("logOrder", () => {
     expect(
       logOrder("- 2026-12-01: a\n- 2026-12-05: b").back("- 2026-12-05: b\n- 2026-12-01: a\n\n## Mine\n- x"),
     ).toBe("- 2026-12-01: a\n- 2026-12-05: b\n\n## Mine\n- x"));
+  it("goes on after a line of code that looks like a heading", () => {
+    const { back } = logOrder("- 2026-12-01: a\n- 2026-12-05: b");
+    const inside = "- 2026-12-05: b\n- 2026-12-01: a\n~~~\n## no heading\n~~~\n- 2026-11-01: z";
+    expect(back(inside)).toBe("- 2026-11-01: z\n- 2026-12-01: a\n~~~\n## no heading\n~~~\n- 2026-12-05: b");
+  });
   it.each(["- 2026-12-05: c\n- 2026-12-01: a", "- a\n- 2026-12-01: b", "words\n- 2026-12-01: b"])(
     "leaves another order alone: %j",
     (words) => expect(logOrder(words).words).toBe(words),
@@ -351,10 +380,22 @@ describe("placeIn", () => {
       at("> [!note] T\n> > ```\n> > x\n> > ```\n> so", null, 3),
       "> [!note] T\n> > ```\n> > x\n> > ```\n> s|o",
     ],
+    [at("> one\n> [!note] two", null, 11), "> one\n> [!note] t|wo"],
+    [at("> ```\n> x\n\n**so** it", null, 3), "> ```\n> x\n\n**so|** it"],
     [at("> [!tip]\n> two", null, 4), "> [!tip]\n> t|wo"],
     [at("> [!tip]\n> ```\n> > x\n> ```\nyz", null, 6), "> [!tip]\n> ```\n> > x\n> ```\ny|z"],
     [at("| A | B |\n| --- | :-: |\n| fog | six |", null, 4), "| A | B |\n| --- | :-: |\n| fo|g | six |"],
   ])("%s", (found, wanted) => expect(found).toBe(wanted));
+});
+
+describe("calloutAt", () => {
+  it.each([
+    ["> [!note] A\n| not a table", 2],
+    ["> [!note] A\n| a | b |\n| --- | --- |", 1],
+    ["> [!note] A\nmore\n\nx", 2],
+  ])("goes on until something else starts: %j", (words, lines) =>
+    expect(calloutAt(words.split("\n"), 0)).toBe(lines),
+  );
 });
 
 describe("placeInTables", () => {

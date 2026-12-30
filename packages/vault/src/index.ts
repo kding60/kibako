@@ -41,7 +41,7 @@ export {
   suggestionText,
   versionOf,
 } from "./suggestions.ts";
-export { fenceTracker, labelOf, type Problem, splitNote } from "./text.ts";
+export { labelOf, type Problem, splitNote } from "./text.ts";
 export {
   type FieldDef,
   parseTypeFile,
@@ -52,5 +52,6 @@ export {
   typeIdAt,
   type VaultType,
 } from "./type-file.ts";
+export { fenceTracker } from "./view/fence.ts";
 export { setSection, type WriteResult } from "./write-section.ts";
 export { readProperties } from "./yaml.ts";

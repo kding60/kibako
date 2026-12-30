@@ -32,7 +32,17 @@ const alike = (name: string) => name.normalize("NFC").toLowerCase();
 export async function keepSelection(
   { vault }: Pick<App, "vault">,
   editor: Pick<Editor, "getCursor" | "getRange" | "replaceRange">,
-  create: (path: string, text: string) => Promise<TFile | null>,
+  {
+    create,
+    isListed,
+    isOpen,
+  }: {
+    create: (path: string, text: string) => Promise<TFile | null>;
+    /** Whether a note there is seen in the inbox: one named like a day of the journal is not. */
+    isListed: (path: string) => boolean;
+    /** Whether the editor still has the scratchpad in it. */
+    isOpen: () => boolean;
+  },
 ): Promise<{ file: TFile; moved: boolean }> {
   // With several carets, only what the last one chose.
   const from = editor.getCursor("from");
@@ -45,11 +55,11 @@ export async function keepSelection(
   const taken = new Set(there?.children.map((f) => alike(f.name)));
   const free = (n: number): string => {
     const file = `${name}${n > 0 ? ` ${n}` : ""}.md`;
-    return taken.has(alike(file)) ? free(n + 1) : file;
+    return n < 1000 && (taken.has(alike(file)) || !isListed(`${folder}/${file}`)) ? free(n + 1) : file;
   };
   const file = await create(`${folder}/${free(0)}`, noteText(words));
   if (!file) throw new Error("the note could not be made.");
-  const moved = editor.getRange(from, to) === words;
+  const moved = isOpen() && editor.getRange(from, to) === words;
   if (moved) editor.replaceRange("", from, to);
   return { file, moved };
 }

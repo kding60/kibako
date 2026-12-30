@@ -1,6 +1,7 @@
 // An ordinary note as the parts its own headings make, for reading it back somewhere else.
 import { withoutComments } from "./first-line.ts";
-import { fenceTracker, plain, splitNote } from "./text.ts";
+import { plain, splitNote } from "./text.ts";
+import { fenceTracker } from "./view/fence.ts";
 
 export interface Part {
   /** null for what stands above the first heading. */

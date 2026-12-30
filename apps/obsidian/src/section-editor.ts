@@ -214,13 +214,13 @@ function draw(view: EditorView, pieces: DrawnPieces, bar: DrawBar): Drawing {
   const shown: Range<Decoration>[] = [];
   const whole: Range<Decoration>[] = [];
   const boxes: Range<BlockWrapper>[] = [];
-  for (const { from, to } of blocksIn(view.state)) {
+  for (const { from, to, isClosed } of blocksIn(view.state)) {
     if (pieces.at(view.state, from)?.isDrawn) continue;
     if (codeBox) boxes.push(codeBox.range(from, to));
     const first = doc.lineAt(from);
     const last = doc.lineAt(to);
     // As high as the space above and below code on the page, so that nothing moves when they show.
-    for (const line of first.number === last.number ? [first] : [first, last]) {
+    for (const line of isClosed ? [first, last] : [first]) {
       if (!FENCE_ALONE.test(line.text)) continue;
       shown.push(
         Decoration.line({

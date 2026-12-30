@@ -384,6 +384,16 @@ describe("a block of code", () => {
     expect(view.contentDOM.querySelector(".kibako-w-code-box")?.children).toHaveLength(3);
   });
 
+  it.each([
+    ["```\nb\n~~~", "~~~"],
+    ["```\nb\n```no end", "```no end"],
+    ["````\nb\n```", "```"],
+    ["```\nb\n```", ""],
+  ])("shows its last line unless that ends it: %j", (words, last) => {
+    const { view } = writing(`|a\n\n${words}`);
+    expect([...view.contentDOM.querySelectorAll(".cm-line")].at(-1)?.textContent).toBe(last);
+  });
+
   it("is not in one box with the rows of a table", () => {
     const { view } = writing("|| a |\n| b |\n```\nc\n```");
     expect([...view.contentDOM.querySelectorAll(".kibako-w-scroll")].map((el) => el.children.length)).toEqual(

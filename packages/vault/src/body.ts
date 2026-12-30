@@ -1,6 +1,7 @@
 // The body of a note as its lines: which section each belongs to, and the items of a list.
-import { fenceTracker, plain, slug, splice, splitNote } from "./text.ts";
+import { plain, slug, splice, splitNote } from "./text.ts";
 import type { SectionDef, VaultType } from "./type-file.ts";
+import { fenceTracker } from "./view/fence.ts";
 
 export interface ListItem {
   text: string;

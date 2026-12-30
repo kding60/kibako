@@ -43,5 +43,16 @@ it("keeps one open that is written in", async () => {
   await toggle(was, "c.md", 0);
   carryFolds("c.md", was, is);
   expect(refold(is, "c.md").words).toBe(is.replace("-", "+"));
-  expect(refold(was, "c.md").words).toBe(was);
+  // What it said before, for when this is undone.
+  expect(refold(was, "c.md").words).toBe(was.replace("-", "+"));
+  const more = `${is}\n> > [!tip]- B\n> > two`;
+  carryFolds("c.md", is, more);
+  expect(refold(more, "c.md").words).toBe(more.replace("-", "+"));
+});
+
+it("counts only the callouts Obsidian draws, whatever spaces end their lines", async () => {
+  const words = "> plain\n> [!note]- not one\n\n> [!note]- A  \n> x\n> > [!tip]- B";
+  expect(refold(words, "d.md").names).toHaveLength(2);
+  await toggle("> [!note]- C  \n> x", "d.md", 0);
+  expect(refold("> [!note]- C\n> x", "d.md").words).toBe("> [!note]+ C\n> x");
 });

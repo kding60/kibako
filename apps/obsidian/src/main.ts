@@ -242,14 +242,14 @@ export default class KibakoPlugin extends Plugin {
       }),
     );
     this.registerEvent(
-      this.app.workspace.on("editor-menu", (menu, editor, { file }) => {
-        if (!file || !this.canKeep(file, editor)) return;
+      this.app.workspace.on("editor-menu", (menu, editor, info) => {
+        if (!info.file || !this.canKeep(info.file, editor)) return;
         menu.addItem((item) =>
           item
             .setSection("selection")
             .setTitle("Move to Inbox")
             .setIcon("inbox")
-            .onClick(() => void this.keep(editor)),
+            .onClick(() => void this.keep(editor, info)),
         );
       }),
     );
@@ -971,9 +971,9 @@ export default class KibakoPlugin extends Plugin {
     this.addCommand({
       id: "keep-from-scratchpad",
       name: "Move selection to Inbox",
-      editorCheckCallback: (checking, editor, { file }) => {
-        if (!file || !this.canKeep(file, editor)) return false;
-        if (!checking) void this.keep(editor);
+      editorCheckCallback: (checking, editor, info) => {
+        if (!info.file || !this.canKeep(info.file, editor)) return false;
+        if (!checking) void this.keep(editor, info);
         return true;
       },
     });
@@ -1144,11 +1144,14 @@ export default class KibakoPlugin extends Plugin {
   }
 
   /** What is chosen in the scratchpad becomes a note in the inbox. */
-  private keep(editor: Editor): Promise<void> {
+  private keep(editor: Editor, info: { file: TFile | null }): Promise<void> {
     return this.make("keep", async () => {
-      const { file, moved } = await keepSelection(this.app, editor, (path, text) =>
-        this.createFresh(path, text),
-      );
+      const { file, moved } = await keepSelection(this.app, editor, {
+        create: (path, text) => this.createFresh(path, text),
+        isListed: (path) => this.store.listsByFolder(path),
+        // Its tab may show another note by now.
+        isOpen: () => info.file !== null && isScratchpad(info.file.path),
+      });
       const said = createFragment((el) => {
         el.appendText(
           moved

@@ -32,6 +32,8 @@ interface Block {
   /** From its first fence to the end of its last. */
   from: number;
   to: number;
+  /** Whether its last line is a fence. */
+  isClosed: boolean;
   /** How far in its first fence is, past the mark of a list. */
   indent: number;
   /** Its lines without the marks of a quote around them, and where each starts in the section. */
@@ -57,13 +59,14 @@ export function blocksIn({ doc }: EditorState): Block[] {
       const indent = INDENT.exec(text.replace(QUOTED, ""))?.[0].length ?? 0;
       const deep = QUOTED.exec(text)?.[0].match(/>/g)?.length;
       const quoted = deep ? quotedBy(deep) : null;
-      open = { mark, quoted, language: language.toLowerCase(), lines: [], from, to, indent };
+      open = { mark, quoted, language: language.toLowerCase(), lines: [], from, to, indent, isClosed: false };
       blocks.push(open);
       continue;
     }
     open.to = to;
     const end = CLOSES.exec(text)?.[1];
     if (end?.startsWith(open.mark)) {
+      open.isClosed = true;
       open = null;
       continue;
     }

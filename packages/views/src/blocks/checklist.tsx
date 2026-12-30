@@ -42,8 +42,8 @@ export interface ChecklistBlockProps {
   timeZone: string;
   /** Stands in for the items while they are written. */
   editor?: ReactNode;
-  /** The editor has the heading too. */
-  hasHeading?: boolean;
+  /** The heading, when the editor has that too. */
+  heading?: string;
 }
 
 /** "due Friday" / "was due 3 days ago" (overdue: amber, waiting on the person) / nothing when done. */
@@ -109,7 +109,7 @@ export function ChecklistBlock({
   now,
   timeZone,
   editor,
-  hasHeading,
+  heading,
 }: ChecklistBlockProps) {
   const persisted = block.checked_key !== undefined;
   const stored = getField(data, block.field);
@@ -177,11 +177,11 @@ export function ChecklistBlock({
     </div>
   ) : null;
 
-  if (editor && hasHeading)
+  if (editor && heading !== undefined)
     return base === undefined ? (
       editor
     ) : (
-      <WithRoom title={block.title} level={level} under={scaler}>
+      <WithRoom title={heading} level={level} under={scaler}>
         {editor}
       </WithRoom>
     );

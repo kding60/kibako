@@ -1,34 +1,28 @@
 // What a section of the type loses when the person gives it another heading.
-import type { VaultType } from "@core/vault";
+import type { SectionDef, VaultType } from "@core/vault";
 
-type Source = Readonly<Record<string, string>>;
-
-const linesOf = (words = "") =>
-  words.split("\n").filter((line) => line.trim() !== "" && !/^##[ \t]/.test(line));
-
-/** What to tell the person after they wrote in a note; null when what they moved still does what it did. */
-export function headingGone({ sections }: VaultType, was: Source, is: Source): string | null {
-  for (const section of sections) {
-    const field = `data.${section.key}`;
-    const here = new Set(linesOf(is[field]));
-    const gone = linesOf(was[field]).filter((line) => !here.has(line));
-    if (gone.length === 0) continue;
-    /** Where those lines are now, and were not before. */
-    const to = Object.keys(is).find((other) => {
-      if (other === field || other === `${field}_text`) return false;
-      const before = new Set(linesOf(was[other]));
-      const now = new Set(linesOf(is[other]));
-      return gone.some((line) => now.has(line) && !before.has(line));
-    });
-    if (to === undefined) continue;
-    const isOwn = to.startsWith("data.extra_");
-    const reminds = (key: string) =>
-      sections.some((s) => key === `data.${s.key}` && s.type === "tasks" && s.remind);
-    const back = "Give it that heading again to undo this.";
-    if (reminds(field) && !reminds(to))
-      return `“${section.heading}” is not called that any more, so its dates no longer remind you. ${back}`;
-    if (isOwn)
-      return `“${section.heading}” is not called that any more, so it is a section of your own now. ${back}`;
-  }
-  return null;
+/**
+ * What to tell the person after they wrote in a section; null when it still does what it did. `was` and `is`: the
+ * field that showed it before and after; `source`: the note's words now.
+ */
+export function headingGone(
+  { sections }: VaultType,
+  was: string,
+  is: string,
+  source: Readonly<Record<string, string>>,
+): string | null {
+  // A list that could not be read has its words in a field of their own.
+  const fieldsOf = ({ key }: SectionDef) => [`data.${key}`, `data.${key}_text`];
+  const at = (field: string) => sections.find((s) => fieldsOf(s).includes(field));
+  const section = at(was);
+  // Taken out altogether, or still there under one of their own that was put above it.
+  if (!section || !source[is] || fieldsOf(section).some((field) => source[field])) return null;
+  const now = at(is);
+  const reminds = (s?: SectionDef) => s?.type === "tasks" && s.remind === true;
+  const back = "Give it that heading again to undo this.";
+  if (reminds(section) && !reminds(now))
+    return `“${section.heading}” is not called that any more, so its dates no longer remind you. ${back}`;
+  return now
+    ? null
+    : `“${section.heading}” is not called that any more, so it is a section of your own now. ${back}`;
 }
