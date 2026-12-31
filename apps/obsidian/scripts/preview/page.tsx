@@ -288,7 +288,11 @@ const EARLIER: KeptChat[] = [
   queue: [],
 }));
 
-/** Kibako AI: "ask" before a question, "ask:left" with a note left out, "ask:busy" while it reads, "ask:queue" with two questions waiting, "ask:chat" with one answered and one change waiting, "ask:again" with another answer in the place of the first, "ask:failed", "ask:past" with a list of earlier chats, "ask:none" with none yet, "ask:off" when none are kept, and "ask:/", "ask:/model ", "ask:@" or anything else that begins so and is written in the box. */
+/** A drawing that somebody took a picture of. */
+const CARD =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600"><rect width="900" height="600" fill="#f3ead7"/><g fill="none" stroke="#35506b" stroke-width="9"><path d="M90 170h720M90 170v120h720V170M270 170v120M450 170v120M630 170v120"/><path d="M180 300c40 150 330 150 370 10"/></g><g fill="#35506b" font-family="sans-serif" font-size="64"><text x="155" y="252">2</text><text x="340" y="252">7</text><text x="510" y="252">11</text><text x="690" y="252">15</text><text x="280" y="500">seen: {2: 0}</text></g></svg>';
+
+/** Kibako AI: "ask" before a question, "ask:left" with a note left out, "ask:busy" while it reads, "ask:queue" with two questions waiting, "ask:chat" with one answered and one change waiting, "ask:again" with another answer in the place of the first, "ask:failed", "ask:files" with files in the box, "ask:sent" with files that went along, "ask:past" with a list of earlier chats, "ask:none" with none yet, "ask:off" when none are kept, and "ask:/", "ask:/model ", "ask:@" or anything else that begins so and is written in the box. */
 async function drawAsk(host: Host, vault: Vault, types: VaultType[], words: string): Promise<ReactNode> {
   const title = words === "left" ? "Longest Substring Without Repeating Characters" : "Two Sum";
   const path = `study/problems/${title}.md`;
@@ -334,8 +338,28 @@ async function drawAsk(host: Host, vault: Vault, types: VaultType[], words: stri
   let suggestions: WaitingSuggestion[] = [];
   // "ask:@cooking/ @Beef Pho …": chosen already.
   for (const place of PLACES) if (words.includes(`@${place.name}`)) asking.pick(place);
+  const attach = (...names: string[]) =>
+    asking.attach(
+      names.map((name) =>
+        name.endsWith(".jpg")
+          ? new File([CARD], name, { type: "image/svg+xml" })
+          : new File([name.endsWith(".pdf") ? "%PDF-1.4" : "day,km\n"], name),
+      ),
+      (why) => console.error(why),
+    );
   if (words === "left") asking.share(open, false);
-  else if (words === "failed") {
+  else if (words === "files") await attach("card.jpg", "Handout, week 4.pdf", "runs.csv");
+  else if (words === "sent") {
+    await attach("card.jpg");
+    await asking.ask("Is this the same idea?");
+    say("Yes: your drawing keeps what was seen in a map, as [[Two Sum]] does.");
+    to.line({ type: "result", is_error: false });
+    await attach("card.jpg", "second.jpg", "Handout, week 4, with the answers to all of the exercises.pdf");
+    await asking.ask("");
+    say("The handout has two more of these.");
+    await attach("runs.csv");
+    await asking.say("And what does this say?");
+  } else if (words === "failed") {
     await asking.ask("Quiz me on this problem.");
     to.line({ type: "result", is_error: true, result: "Not logged in · Please run /login" });
   } else if (words === "busy") {

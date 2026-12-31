@@ -37,7 +37,10 @@ for await (const line of createInterface({ input: process.stdin })) {
     say({ type: "control_response", response: { subtype: known ? "success" : "error", request_id } });
     continue;
   }
-  if (message.content.startsWith("/compact")) {
+  const { content } = message;
+  // Files go before the words that are about them.
+  const said = typeof content === "string" ? content : content.map((c) => c.text ?? c.type).join(" + ");
+  if (said.startsWith("/compact")) {
     say({ type: "system", subtype: "status", status: "compacting" });
     say({ type: "system", subtype: "status", status: null });
     say({ type: "system", subtype: "compact_boundary" });
@@ -45,7 +48,7 @@ for await (const line of createInterface({ input: process.stdin })) {
     say({ type: "result", subtype: "success", is_error: false, result: "" });
     continue;
   }
-  const asked = message.content.replace("which model", model).replace("which files", files);
+  const asked = said.replace("which model", model).replace("which files", files);
   if (first) say({ type: "system", subtype: "init", mcp_servers: [{ name: "kibako", status: "connected" }] });
   first = false;
   if (asked.includes("crash")) {

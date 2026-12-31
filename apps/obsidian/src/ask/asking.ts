@@ -3,8 +3,25 @@
 import { CantAsk, Chat, type Decided, type Part, questionsIn, type Suggested, type Turn } from "./chat.ts";
 import { type Connection, type Listener, type Model, USUAL_MODEL, USUAL_MODELS } from "./claude.ts";
 import { commandIn } from "./commands.ts";
+import {
+  type Attached,
+  attachedFrom,
+  CantAttach,
+  checkRoom,
+  contentOf,
+  type FileBlock,
+  nameFor,
+  namesOf,
+} from "./files.ts";
 import { type About, asLeft, type History, inOrder, isWorthKeeping, type Kept, MOST } from "./history.ts";
-import { AGAIN, earlierInWords, keptInWords, NOTHING_OPEN, type OpenNow } from "./open-now.ts";
+import {
+  AGAIN,
+  attachedInWords,
+  earlierInWords,
+  keptInWords,
+  NOTHING_OPEN,
+  type OpenNow,
+} from "./open-now.ts";
 import { type Place, placesIn } from "./places.ts";
 
 /** What the plugin knows about the vault. */
@@ -53,6 +70,13 @@ interface Along {
   /** Of a collection, which is known as the person sees it only while they do. A note is read when its turn comes. */
   seen?: Promise<Words>;
   places: Place[];
+  files: readonly Attached[];
+}
+/** What goes of an attached file: words for all of them, and the file itself when it is no text. */
+interface Contents {
+  id: string;
+  words: string;
+  block: FileBlock | null;
 }
 /** Asked while another was being answered. */
 export interface Queued extends Along {
@@ -60,7 +84,7 @@ export interface Queued extends Along {
   asked: string;
 }
 
-const NOTHING = { today: "", open: "", added: new Map<string, string>() };
+const NOTHING = { today: "", open: "", added: new Map<string, string>(), files: new Set<string>() };
 const aboutAll = (shared: { about: string } | null, added: ReadonlyMap<string, { about: string }>) =>
   [...(shared ? [shared] : []), ...added.values()].map(({ about }) => about).join(", ");
 
@@ -125,6 +149,11 @@ export class Asking {
   /** What was kept of this one last. */
   private written: unknown = null;
   private keeping: ReturnType<typeof setTimeout> | null = null;
+
+  /** From outside the vault, for the next question. The same array until it changes. */
+  files: readonly Attached[] = [];
+  /** Those that are being read to be added. The same array until it changes. */
+  reading: readonly File[] = [];
 
   /** Asked in this order, one after the other. The same array until it changes. */
   queue: readonly Queued[] = [];
@@ -231,7 +260,7 @@ export class Asking {
       shown: [...this.kept],
       decisions: [...this.decisions],
       about: last ? aboutOf(last) : this.about,
-      queue: this.queue.map((one) => ({ asked: one.asked, about: aboutOf(one) })),
+      queue: this.queue.map((one) => ({ asked: one.asked, about: aboutOf(one), files: one.files })),
     };
     const before = this.past.find((one) => one.id === id)?.session;
     if (before && before !== session) this.vault.forget(before);
@@ -274,10 +303,10 @@ export class Asking {
     this.kept = new Map(chat.shown);
     this.decisions = [...chat.decisions];
     this.about = chat.about;
-    this.queue = chat.queue.map(({ asked, about }) => ({
+    this.queue = chat.queue.map(({ asked, about, files }) => ({
       id: this.nextId++,
       asked,
-      ...this.alongAgain(about),
+      ...this.alongAgain(about, files),
     }));
     const turns = asLeft(chat.turns);
     this.written = turns;
@@ -387,6 +416,36 @@ export class Asking {
     return [...this.picked.values()];
   }
 
+  /** For the next question. `cannot` hears why one could not be, in words for the person. */
+  async attach(files: readonly File[], cannot: (why: string) => void): Promise<void> {
+    this.reading = [...this.reading, ...files];
+    this.tell();
+    for (const file of files) {
+      try {
+        const one = await attachedFrom(file, nameFor(file, this.files));
+        checkRoom(this.files, one);
+        this.files = [...this.files, one];
+      } catch (error) {
+        cannot(error instanceof CantAttach ? error.message : `“${file.name}” could not be read.`);
+      }
+      this.reading = this.reading.filter((one) => one !== file);
+      this.tell();
+    }
+  }
+  detach(id: string): void {
+    this.files = this.files.filter((file) => file.id !== id);
+    this.tell();
+  }
+  /** What was attached goes with one question, and stays for the next one when this is a command. */
+  private takeFiles(asked: string): readonly Attached[] {
+    const files = commandIn(asked) ? [] : this.files;
+    if (files.length > 0) {
+      this.files = [];
+      this.tell();
+    }
+    return files;
+  }
+
   /** Whether this goes along. An ordinary note that it may not have by itself, only when the person says so. */
   shares(open: OpenNow): boolean {
     return this.chosen.get(keyOf(open)) ?? (open.kind !== "ordinary" || this.vault.mayHave(open.path));
@@ -396,15 +455,16 @@ export class Asking {
     this.chosen.set(keyOf(open), along);
   }
 
-  private alongWith(asked: string): Along {
+  private alongWith(asked: string, files = this.takeFiles(asked)): Along {
     const now = this.vault.openNow();
     const open = now && this.shares(now) ? now : null;
-    const places = commandIn(asked) ? [] : placesIn(asked, this.known);
-    if (open?.kind !== "collection" || commandIn(asked)) return { open, places };
+    if (commandIn(asked)) return { open, places: [], files: [] };
+    const places = placesIn(asked, this.known);
+    if (open?.kind !== "collection") return { open, places, files };
     const seen = this.vault.inWords(open);
     // Said when its turn comes.
     seen.catch(() => {});
-    return { open, seen, places };
+    return { open, seen, places, files };
   }
 
   /** At once, or after the answer that is being written and what was asked before this. */
@@ -431,14 +491,25 @@ export class Asking {
     if (this.chat.answering) this.chat.stop();
     else this.next();
   }
-  unsay(id: number): void {
+  unsay(id: number): Queued | null {
+    const gone = this.queue.find((one) => one.id === id) ?? null;
     this.queue = this.queue.filter((one) => one.id !== id);
     this.keepNow();
     this.tell();
+    return gone;
+  }
+  /** Back into the box, to be changed: its words, and what was attached to it. */
+  takeBack(id: number): string {
+    const gone = this.unsay(id);
+    if (!gone) return "";
+    this.files = [...gone.files, ...this.files];
+    this.tell();
+    return gone.asked;
   }
 
-  async ask(asked: string, again = false, along = this.alongWith(asked)): Promise<void> {
+  async ask(asked: string, again = false, about?: Along): Promise<void> {
     if (this.chat.answering) return;
+    const along = about ?? this.alongWith(asked);
     this.changed = Date.now();
     if (!this.vault.keeps()) this.isPrivate = true;
     // Kept from the start, in case there is never an answer.
@@ -458,12 +529,16 @@ export class Asking {
       for (const place of places)
         if (open?.kind === "collection" || open?.path !== place.path)
           added.set(place.path, await this.wordsOfPlace(place, along));
+      this.forget();
+      const files = await this.contentsOf(this.notTold([...this.unheard(), ...along.files]));
       await this.lookForDecided();
-      const words = again ? `${AGAIN}\n\n${asked}` : asked;
+      const words = again ? `${AGAIN}\n\n${asked}`.trimEnd() : asked;
       // Nothing of it was told when it was left while the notes were read.
-      return isOn() ? { sent: this.sentWith(words, shared, added), about: aboutAll(shared, added) } : null;
+      return isOn()
+        ? { ...this.sentWith(words, shared, added, files), about: aboutAll(shared, added) }
+        : null;
     };
-    await this.chat.ask(asked, prepare, again);
+    await this.chat.ask(asked, prepare, again, along.files);
   }
 
   private async wordsOf(open: OpenNow, seen?: Promise<Words>): Promise<Words> {
@@ -487,17 +562,46 @@ export class Asking {
     }
   }
 
+  private notTold(files: readonly Attached[]): Attached[] {
+    return [...new Map(files.map((file) => [file.id, file])).values()].filter(
+      ({ id }) => !this.told.files.has(id),
+    );
+  }
+  /**
+   * What was attached to the questions just before this one that were never answered: the assistant may not have
+   * got it, and the person sees it in the chat.
+   */
+  private unheard(): Attached[] {
+    const before = this.chat.shown().slice(0, -1);
+    const answered = before.findLastIndex(({ state }) => state === "done");
+    return before.slice(answered + 1).flatMap(({ files = [] }) => files.filter(({ file }) => file !== null));
+  }
+  private async contentsOf(files: readonly Attached[]): Promise<Contents[]> {
+    const contents: Contents[] = [];
+    for (const file of files)
+      try {
+        const content = await contentOf(file);
+        const text = "text" in content ? content.text : null;
+        const words = attachedInWords(file.name, file.kind, text);
+        contents.push({ id: file.id, words, block: "block" in content ? content.block : null });
+      } catch {
+        throw new CantAsk(`“${file.name}” is not there any more. Add it again and ask once more.`);
+      }
+    return contents;
+  }
+
   /** The question with all that the assistant doesn't know yet. */
   private sentWith(
     asked: string,
     shared: { words: string } | null,
     added: ReadonlyMap<string, { words: string }>,
-  ): string {
+    files: readonly Contents[],
+  ): { sent: string; files: FileBlock[] } {
     this.forget();
     const today = `<today>${new Date().toLocaleDateString("sv")}</today>`;
     const open = shared?.words ?? NOTHING_OPEN;
     const { told } = this;
-    const earlier = this.earlier();
+    const earlier = this.earlier(new Set(files.map(({ id }) => id)));
     const sent = [
       ...(today === told.today ? [] : [today]),
       ...(earlier === "" ? [] : [earlier]),
@@ -506,30 +610,57 @@ export class Asking {
       ...(earlier === "" ? this.keptBefore() : []),
       ...(this.decisions.length > 0 ? [`<decided>${this.decisions.join("; ")}</decided>`] : []),
       ...[...added].flatMap(([path, { words }]) => (told.added.get(path) === words ? [] : [words])),
-      asked,
+      ...files.map(({ words }) => words),
+      ...(asked === "" ? [] : [asked]),
     ].join("\n\n");
     const words = [...added].map(([path, one]) => [path, one.words] as const);
-    this.told = { today, open, added: new Map([...told.added, ...words]) };
+    this.told = {
+      today,
+      open,
+      added: new Map([...told.added, ...words]),
+      files: new Set([...told.files, ...files.map(({ id }) => id)]),
+    };
     this.going = { decisions: this.decisions.length, earlier: earlier !== "" };
-    return sent;
+    // A picture alone that is asked about again, and is known.
+    return { sent: sent === "" ? AGAIN : sent, files: files.flatMap(({ block }) => (block ? [block] : [])) };
   }
 
   /** What the assistant no longer knows, or never got to read, is told again. */
   private forget(): void {
     const { isFresh, isSummedUp, isDropped } = this.chat;
-    if (isFresh || isSummedUp || isDropped) this.told = NOTHING;
+    if (isFresh || isSummedUp || isDropped)
+      this.told = { ...NOTHING, files: new Set(isFresh ? this.recordedFiles() : []) };
     if (isFresh || isDropped) this.decisions.unshift(...this.toldOf.splice(0));
     if (isDropped && this.toldEarlier) this.isWhole = false;
   }
 
+  /** Those that Claude Code has itself when it goes on with its record. A summary has none of them. */
+  private recordedFiles(): string[] {
+    if (!this.isWhole || !this.isRecorded) return [];
+    const turns = this.chat.shown();
+    const summed = turns.findLastIndex(({ parts }) => parts.some(({ kind }) => kind === "summed"));
+    return turns
+      .slice(summed + 1)
+      .flatMap(({ state, files = [] }) => (state === "done" ? files.map(({ id }) => id) : []));
+  }
+
   /** What was said before the last question, when the program that is asked now doesn't know it. */
-  private earlier(): string {
+  private earlier(going: ReadonlySet<string>): string {
     const before = this.chat.shown().slice(0, -1);
     if (before.length === 0 || (this.isWhole && (!this.chat.isFresh || this.isRecorded))) return "";
     return earlierInWords(
       questionsIn(before).flatMap((answers) => {
-        const { asked, about, parts } = this.shownOf(answers);
-        return commandIn(asked) ? [] : [{ asked, about, answer: saidIn(parts) }];
+        const { asked, about, files = [], parts } = this.shownOf(answers);
+        return commandIn(asked)
+          ? []
+          : [
+              {
+                asked,
+                about,
+                files: namesOf(files.filter(({ id }) => !going.has(id))),
+                answer: saidIn(parts),
+              },
+            ];
       }),
     );
   }
@@ -565,14 +696,16 @@ export class Asking {
     const first = questionsIn(this.chat.shown()).at(-1)?.[0].id;
     this.kept = new Map([...this.kept].filter(([question]) => question !== first));
     const again = !this.chat.takeBack() || last.again;
-    await this.ask(last.asked, again, this.last ?? (this.about ? this.alongAgain(this.about) : undefined));
+    const about = this.last ?? (this.about ? this.alongAgain(this.about) : this.alongWith(last.asked, []));
+    const along = { ...about, files: last.files ?? [] };
+    await this.ask(last.asked, again, along);
   }
-  private alongAgain({ open: path, places }: About): Along {
+  private alongAgain({ open: path, places }: About, files: readonly Attached[] = []): Along {
     // One that is gone is known by its name still, and can't be read when its turn comes.
     const title = path?.replace(/^.*\/|\.\w+$/g, "") ?? "";
     const open =
       path === null ? null : (this.vault.openAt(path) ?? { kind: "ordinary" as const, path, title });
-    return { open, places: [...places] };
+    return { open, places: [...places], files };
   }
 
   /** The person can also decide in the Inbox or on the note's own page. */

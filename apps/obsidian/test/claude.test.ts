@@ -172,6 +172,16 @@ describe("a chat with the program", () => {
     expect(started.length).toBe(before + 1);
   });
 
+  it("gets files before the words that are about them", async () => {
+    const chat = open();
+    const files = [
+      { type: "image" as const, source: { type: "base64" as const, media_type: "x", data: "" } },
+    ];
+    await chat.ask("asked", async () => ({ about: "", sent: "/what is it?", files }));
+    await until(chat, () => !chat.answering);
+    expect(chat.shown().at(-1)?.parts).toEqual([{ kind: "said", text: "You said image +  /what is it?" }]);
+  });
+
   it("gives it Kibako's tools and nothing else, whatever is in the words and paths", async () => {
     const turn = await ask(open(), "arguments");
     const [said] = turn?.parts ?? [];
