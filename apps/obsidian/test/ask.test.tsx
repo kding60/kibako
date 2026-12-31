@@ -1235,12 +1235,13 @@ describe("files that are attached", () => {
     await act(() => vi.waitUntil(() => panel.sent.length === 1));
     expect(panel.sentFiles[0]).toEqual(["Wine.pdf"]);
     expect(panel.sent[0]).toContain('<attached name="Menu.pdf" kind="pdf" left-out="no room"/>');
-    // Nor is it taken for told when this one is not heard either.
+    // Nor is it taken for told when this one is not answered to the end either.
+    await says(panel, "A wine");
     fireEvent.keyDown(box(), { key: "Escape" });
     await done(panel);
     await ask("Only the menu then");
     await act(() => vi.waitUntil(() => panel.sent.length === 2));
-    expect(panel.sent[1]).toContain('name="Menu.pdf"');
+    expect(panel.sentFiles[1]).toEqual(["Menu.pdf"]);
   });
 
   it("a picture alone can be asked about again, also when nothing new is to be said", async () => {
