@@ -180,10 +180,13 @@ export function historyIn(name: string): History {
     },
     remove: async (ids) => {
       const gone = [...written].filter((key) => ids.some((id) => key.startsWith(`${id} `)));
-      await chats("readwrite", (all) => {
-        for (const id of ids) all.delete(id);
-      });
-      await removeFiles(gone);
+      // Both begun at once: what is put back meanwhile is written after them, with its files.
+      await Promise.all([
+        chats("readwrite", (all) => {
+          for (const id of ids) all.delete(id);
+        }),
+        removeFiles(gone),
+      ]);
     },
   };
 }
