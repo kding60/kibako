@@ -12,6 +12,7 @@ import {
   type FileBlock,
   nameFor,
   namesOf,
+  thatFit,
 } from "./files.ts";
 import { type About, asLeft, type History, inOrder, isWorthKeeping, type Kept, MOST } from "./history.ts";
 import {
@@ -19,6 +20,7 @@ import {
   attachedInWords,
   earlierInWords,
   keptInWords,
+  leftOutInWords,
   NOTHING_OPEN,
   type OpenNow,
 } from "./open-now.ts";
@@ -77,7 +79,14 @@ interface Contents {
   id: string;
   words: string;
   block: FileBlock | null;
+  isLeftOut?: boolean;
 }
+const leftOut = ({ id, name, kind }: Attached): Contents => ({
+  id,
+  words: leftOutInWords(name, kind),
+  block: null,
+  isLeftOut: true,
+});
 /** Asked while another was being answered. */
 export interface Queued extends Along {
   id: number;
@@ -530,7 +539,13 @@ export class Asking {
         if (open?.kind === "collection" || open?.path !== place.path)
           added.set(place.path, await this.wordsOfPlace(place, along));
       this.forget();
-      const files = await this.contentsOf(this.notTold([...this.unheard(), ...along.files]));
+      const own = this.notTold(along.files);
+      const missed = this.notTold(this.unheard()).filter(({ id }) => !own.some((one) => one.id === id));
+      const fitting = thatFit(missed, own);
+      const files = [
+        ...missed.filter((one) => !fitting.includes(one)).map(leftOut),
+        ...(await this.contentsOf([...fitting, ...own])),
+      ];
       await this.lookForDecided();
       const words = again ? `${AGAIN}\n\n${asked}`.trimEnd() : asked;
       // Nothing of it was told when it was left while the notes were read.
@@ -573,7 +588,8 @@ export class Asking {
    */
   private unheard(): Attached[] {
     const before = this.chat.shown().slice(0, -1);
-    const answered = before.findLastIndex(({ state }) => state === "done");
+    // A command takes no files along.
+    const answered = before.findLastIndex(({ state, asked }) => state === "done" && !commandIn(asked));
     return before.slice(answered + 1).flatMap(({ files = [] }) => files.filter(({ file }) => file !== null));
   }
   private async contentsOf(files: readonly Attached[]): Promise<Contents[]> {
@@ -618,7 +634,7 @@ export class Asking {
       today,
       open,
       added: new Map([...told.added, ...words]),
-      files: new Set([...told.files, ...files.map(({ id }) => id)]),
+      files: new Set([...told.files, ...files.flatMap(({ id, isLeftOut }) => (isLeftOut ? [] : [id]))]),
     };
     this.going = { decisions: this.decisions.length, earlier: earlier !== "" };
     // A picture alone that is asked about again, and is known.

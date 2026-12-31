@@ -1217,6 +1217,33 @@ describe("files that are attached", () => {
     expect(panel.sentFiles[3]).toEqual([]);
   });
 
+  it("one that was never heard is not lost by a command, and says so when there is no room for it", async () => {
+    const panel = setUp(PIE);
+    for (const place of PLACES) panel.asking.pick(place);
+    panel.decidedElsewhere.add("dishes/Tart.md");
+    const pasteLarge = async (name: string) => {
+      await paste([new File(["%PDF-1.7"], name)]);
+      await settled(panel);
+      Object.defineProperty(panel.asking.files[0]?.file, "size", { value: 12_000_000 });
+    };
+    await pasteLarge("Menu.pdf");
+    await ask("Like @Tart?");
+    await ask("/usage");
+    await done(panel);
+    await pasteLarge("Wine.pdf");
+    await ask("And this?");
+    await act(() => vi.waitUntil(() => panel.sent.length === 1));
+    expect(panel.sentFiles[0]).toEqual(["Wine.pdf"]);
+    expect(panel.sent[0]).toContain('<attached name="Menu.pdf" kind="pdf" left-out="no room"/>');
+    // Nor is it taken for told when this one is not answered to the end either.
+    await says(panel, "A wine");
+    fireEvent.keyDown(box(), { key: "Escape" });
+    await done(panel);
+    await ask("Only the menu then");
+    await act(() => vi.waitUntil(() => panel.sent.length === 2));
+    expect(panel.sentFiles[1]).toEqual(["Menu.pdf"]);
+  });
+
   it("a picture alone can be asked about again, also when nothing new is to be said", async () => {
     const panel = setUp(null);
     await paste([PDF]);

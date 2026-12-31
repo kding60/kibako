@@ -32,7 +32,7 @@ const MOST_TEXT = 1_000_000;
 export const LONGEST_TEXT = 200_000;
 /** Of a side of a picture. Claude makes larger ones smaller itself, and takes none that are much larger. */
 const LONGEST_SIDE = 2000;
-/** Of a picture that goes as it is. */
+/** Of a picture that is kept as sharp as it is. */
 const MOST_OF_PICTURE = 3_500_000;
 
 const cant = (name: string, why: string) => new CantAttach(`“${name}” can’t be added: ${why}`);
@@ -46,9 +46,21 @@ export function checkRoom(files: readonly Attached[], one: Attached): void {
   if (one.kind === "text" && sizeOf(all.filter(({ kind }) => kind === "text")) > MOST_TEXT)
     throw cant(one.name, "it is more text than fits in one question.");
 }
+/** Those that go beside the others in one question: of more than fit, the last ones. */
+export function thatFit(more: readonly Attached[], files: readonly Attached[]): Attached[] {
+  const going = [...files];
+  for (const one of [...more].reverse())
+    try {
+      checkRoom(going, one);
+      going.push(one);
+    } catch {
+      // Left out.
+    }
+  return more.filter((one) => going.includes(one));
+}
 const tooLarge = (name: string) => cant(name, "20 MB is the most for one question.");
 
-/** What a file is for the assistant. A picture is drawn anew when it can't go as it is. */
+/** What a file is for the assistant. */
 export async function attachedFrom(
   file: File,
   name = file.name,
@@ -68,10 +80,12 @@ export async function attachedFrom(
     // Such as a folder.
     throw cant(name, "it could not be read.");
   }
-  // A copy of all: the file itself may be changed or deleted before it goes, or before it is asked about again.
-  if (start.includes("%PDF-")) {
+  // Some have something else before it. A text can also be about PDFs.
+  const isPdf = /^\s*%PDF-\d/.test(start) || (start.includes("%PDF-") && (await textOf(file)) === null);
+  if (isPdf) {
     if (file.size > MOST_BYTES) throw tooLarge(name);
-    return { ...one, kind: "pdf", file: await copyOf(file) };
+    // A copy: the file itself may be changed or deleted before it goes, or before it is asked about again.
+    return { ...one, kind: "pdf", file: new Blob([await file.arrayBuffer()], { type: file.type }) };
   }
   const text = await textOf(file);
   if (text === null)
@@ -80,8 +94,6 @@ export async function attachedFrom(
   const kept = new Blob([text.slice(0, LONGEST_TEXT + 1)], { type: "text/plain" });
   return { ...one, kind: "text", isPart: text.length > LONGEST_TEXT, file: kept };
 }
-
-const copyOf = async (file: Blob) => new Blob([await file.arrayBuffer()], { type: file.type });
 
 /** Null when it is something else. What is past the longest that goes along is not looked at. */
 async function textOf(file: Blob): Promise<string | null> {
@@ -122,8 +134,8 @@ const base64Of = (file: Blob): Promise<string> =>
   });
 
 /**
- * A photo is always drawn anew: Claude doesn't turn it the right way up, and it can say where it was taken. Null
- * when it can't be drawn.
+ * A picture is always drawn anew: Claude doesn't turn it the right way up, and any kind can say where it was taken.
+ * Of one that moves, Claude sees only the first picture anyway. Null when it can't be drawn.
  */
 async function drawn(file: Blob): Promise<Blob | null> {
   const url = URL.createObjectURL(file);
@@ -134,13 +146,18 @@ async function drawn(file: Blob): Promise<Blob | null> {
     const { naturalWidth: width, naturalHeight: height } = image;
     if (width === 0 || height === 0) return null;
     const scale = Math.min(1, LONGEST_SIDE / Math.max(width, height));
-    if (/^image\/(?:png|gif)$/.test(file.type) && scale === 1 && file.size <= MOST_OF_PICTURE)
-      return await copyOf(file);
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(width * scale));
     canvas.height = Math.max(1, Math.round(height * scale));
     canvas.getContext("2d")?.drawImage(image, 0, 0, canvas.width, canvas.height);
-    return await new Promise((done) => canvas.toBlob(done, "image/webp", 0.9));
+    const as = (type: string, quality?: number) =>
+      new Promise<Blob | null>((done) => canvas.toBlob(done, type, quality));
+    // Such as a picture of the screen, with small letters in it.
+    if (/^image\/(?:png|gif)$/.test(file.type) && scale === 1) {
+      const sharp = await as("image/png");
+      if (sharp && sharp.size <= MOST_OF_PICTURE) return sharp;
+    }
+    return await as("image/webp", 0.9);
   } finally {
     URL.revokeObjectURL(url);
   }

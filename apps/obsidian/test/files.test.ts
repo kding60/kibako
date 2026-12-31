@@ -10,6 +10,7 @@ import {
   MOST_FILES,
   nameFor,
   pastedFiles,
+  thatFit,
 } from "../src/ask/files.ts";
 
 const drawn = async () => new Blob(["drawn"], { type: "image/webp" });
@@ -30,6 +31,9 @@ describe("attached files", () => {
       },
     });
     expect(await contentOf(await from(["crème"], "a.txt"))).toEqual({ text: "crème" });
+    // Some programs write something before it, and a text can be about PDFs.
+    expect((await from([new Uint8Array([0xff, 0]), "\n%PDF-1.7"], "Menu")).kind).toBe("pdf");
+    expect((await from(["# PDFs\nThey begin with %PDF-1.7."], "format.md")).kind).toBe("text");
   });
 
   it("say why they can't be added", async () => {
@@ -59,6 +63,8 @@ describe("attached files", () => {
     expect(() => checkRoom([text], text)).toThrow("more text than fits");
     const small: Attached = { ...one, file: new Blob(["x"]) };
     expect(() => checkRoom(Array(MOST_FILES).fill(small), small)).toThrow("20 files are the most");
+    const named = (id: string): Attached => ({ ...one, id, file: { size: 9_000_000 } as Blob });
+    expect(thatFit([named("a"), named("b")], [named("c")]).map(({ id }) => id)).toEqual(["b"]);
   });
 
   it("a pasted picture gets a name, and words with a picture of them stay words", () => {
