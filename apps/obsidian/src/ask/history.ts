@@ -2,6 +2,7 @@
 // (IndexedDB) and not in the vault, which may be synced or backed up to somewhere else.
 import { type Turn, turnIsOver } from "./chat.ts";
 import { commandIn } from "./commands.ts";
+import { type Attached, namesOf } from "./files.ts";
 import type { Place } from "./places.ts";
 
 export interface Kept {
@@ -20,7 +21,7 @@ export interface Kept {
   /** What went along with the last question, to ask it again. */
   about: About | null;
   /** Asked while another was being answered, and not sent yet. */
-  queue: readonly { asked: string; about: About }[];
+  queue: readonly { asked: string; about: About; files?: readonly Attached[] }[];
 }
 
 /** What went along with a question: the path of what was open, and what was added. */
@@ -46,7 +47,9 @@ const firstOf = ({ turns }: Pick<Kept, "turns">) =>
   turns.find(({ asked }) => commandIn(asked) === null) ?? turns[0];
 /** Its first question, which can be a whole page that was pasted. */
 export function titleOf(chat: Pick<Kept, "turns">, longest = 160): string {
-  const title = firstOf(chat)?.asked.replace(/\s+/g, " ").trim() ?? "";
+  const first = firstOf(chat);
+  // A picture can be sent without a word.
+  const title = first?.asked.replace(/\s+/g, " ").trim() || namesOf(first?.files);
   return title.length > longest ? `${title.slice(0, longest - 1).trimEnd()}…` : title;
 }
 /** What its first question was about: a type's button asks the same of every note. */
@@ -73,14 +76,23 @@ export const inOrder = (chats: readonly Kept[]): Kept[] => {
 /** As it is when nothing answers any more: the window may have been closed in the middle of an answer. */
 export const asLeft = (turns: readonly Turn[]): Turn[] => turns.map(turnIsOver);
 
-const CHATS = "chats";
+/** What was attached to a question of it, each once. */
+const filesOf = ({ turns, queue }: Kept): Attached[] => [
+  ...new Map([...turns, ...queue].flatMap(({ files = [] }) => files).map((file) => [file.id, file])).values(),
+];
+const withFiles = (chat: Kept, change: (file: Attached) => Attached): Kept => {
+  const changed = <Of extends { files?: readonly Attached[] }>(one: Of): Of =>
+    one.files ? { ...one, files: one.files.map(change) } : one;
+  return { ...chat, turns: chat.turns.map(changed), queue: chat.queue.map(changed) };
+};
 
-export function historyIn(name: string): History {
+/** One list of things in the database of that name. */
+function storeIn(database: string, list: string, options?: IDBObjectStoreParameters) {
   let opening: Promise<IDBDatabase> | null = null;
   const opened = () => {
     opening ??= new Promise<IDBDatabase>((done, failed) => {
-      const asked = indexedDB.open(name, 1);
-      asked.onupgradeneeded = () => asked.result.createObjectStore(CHATS, { keyPath: "id" });
+      const asked = indexedDB.open(database, 1);
+      asked.onupgradeneeded = () => asked.result.createObjectStore(list, options);
       asked.onsuccess = () => done(asked.result);
       asked.onerror = () => {
         opening = null;
@@ -89,32 +101,89 @@ export function historyIn(name: string): History {
     });
     return opening;
   };
-  const run = async (mode: IDBTransactionMode, what: (chats: IDBObjectStore) => void): Promise<void> => {
+  return async (mode: IDBTransactionMode, what: (all: IDBObjectStore) => void): Promise<void> => {
     const db = await opened();
     await new Promise<void>((done, failed) => {
-      const work = db.transaction(CHATS, mode);
+      const work = db.transaction(list, mode);
       work.oncomplete = () => done();
       work.onabort = () => failed(work.error);
-      what(work.objectStore(CHATS));
+      what(work.objectStore(list));
       // At once, or it is lost when the window is being closed.
       if (mode === "readwrite") work.commit();
+    });
+  };
+}
+
+/**
+ * A chat is written again every few seconds while there is an answer. Its files are kept apart, so that they are
+ * written once: in a database of their own, because an earlier Kibako can't open one that has got a new list.
+ */
+export function historyIn(name: string): History {
+  const chats = storeIn(name, "chats", { keyPath: "id" });
+  const files = storeIn(`${name}-files`, "files");
+  const keyOf = (chat: string, file: string) => `${chat} ${file}`;
+  const written = new Set<string>();
+  const removeFiles = async (keys: readonly string[]) => {
+    if (keys.length === 0) return;
+    for (const key of keys) written.delete(key);
+    await files("readwrite", (all) => {
+      for (const key of keys) all.delete(key);
     });
   };
   return {
     all: async () => {
       let found: Kept[] = [];
-      await run("readonly", (chats) => {
-        const asked = chats.getAll() as IDBRequest<Kept[]>;
+      await chats("readonly", (all) => {
+        const asked = all.getAll() as IDBRequest<Kept[]>;
         asked.onsuccess = () => {
           found = asked.result;
         };
       });
-      return found;
+      const blobs = new Map<string, Blob>();
+      await files("readonly", (all) => {
+        const asked = all.openCursor();
+        asked.onsuccess = () => {
+          const at = asked.result;
+          if (!at) return;
+          // Only a handle: what is in it is read when it is needed.
+          blobs.set(String(at.key), at.value as Blob);
+          at.continue();
+        };
+      });
+      const wanted = new Set(found.flatMap((chat) => filesOf(chat).map(({ id }) => keyOf(chat.id, id))));
+      for (const key of blobs.keys()) if (wanted.has(key)) written.add(key);
+      // Of chats that were deleted by a Kibako that knew nothing of files.
+      await removeFiles([...blobs.keys()].filter((key) => !wanted.has(key) && !written.has(key)));
+      return found.map((chat) =>
+        withFiles(chat, (file) => ({ ...file, file: blobs.get(keyOf(chat.id, file.id)) ?? null })),
+      );
     },
-    put: (chat) => run("readwrite", (chats) => void chats.put(chat)),
-    remove: (ids) =>
-      run("readwrite", (chats) => {
-        for (const id of ids) chats.delete(id);
-      }),
+    put: async (chat) => {
+      const fresh = filesOf(chat).flatMap(({ id, file }) => {
+        const key = keyOf(chat.id, id);
+        return file && !written.has(key) ? [{ key, file }] : [];
+      });
+      for (const { key } of fresh) written.add(key);
+      const kept =
+        fresh.length > 0 &&
+        files("readwrite", (all) => {
+          for (const { key, file } of fresh) all.put(file, key);
+        }).catch((error) => {
+          // Tried again with the next change.
+          for (const { key } of fresh) written.delete(key);
+          throw error;
+        });
+      await Promise.all([
+        kept,
+        chats("readwrite", (all) => void all.put(withFiles(chat, (file) => ({ ...file, file: null })))),
+      ]);
+    },
+    remove: async (ids) => {
+      const gone = [...written].filter((key) => ids.some((id) => key.startsWith(`${id} `)));
+      await chats("readwrite", (all) => {
+        for (const id of ids) all.delete(id);
+      });
+      await removeFiles(gone);
+    },
   };
 }

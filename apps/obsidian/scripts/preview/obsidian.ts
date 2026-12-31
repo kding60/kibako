@@ -36,6 +36,9 @@ export class Menu {
     this.items.push(made);
     return this;
   }
+  setUseNativeMenu(): this {
+    return this;
+  }
   showAtPosition(_at: object, within: Document = document): void {
     const menu = within.createElement("div");
     for (const { title, checked, pick } of this.items) {

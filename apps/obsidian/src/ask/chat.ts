@@ -1,6 +1,7 @@
 // One chat in Kibako AI: what was asked, what came back so far, and the program that answers. Knows nothing
 // of Obsidian or of how the program is started.
 import { type Abilities, abilitiesOf, type Connection, type Line, type Listener } from "./claude.ts";
+import type { Attached, FileBlock } from "./files.ts";
 
 /** What the assistant did. */
 export type Did =
@@ -29,6 +30,8 @@ export interface Turn {
   again: boolean;
   /** What went along with it, in a few words; "" for nothing. */
   about: string;
+  /** What the person added to it from outside the vault. */
+  files?: readonly Attached[];
   parts: Part[];
   /** Something was saved or suggested, or may have been: asked again, it would be there twice. */
   wrote: boolean;
@@ -43,6 +46,7 @@ export interface Question {
   about: string;
   /** The words that are really sent, or the command of Claude Code that is run. */
   sent: string | { name: string; more: string };
+  files?: readonly FileBlock[];
 }
 
 /** A question can't be sent, for a reason that is for the person as it is. */
@@ -276,6 +280,7 @@ export class Chat {
     asked: string,
     prepare: (isOn: () => boolean) => Promise<Question | null>,
     again = false,
+    files: readonly Attached[] = [],
   ): Promise<void> {
     if (this.answering) return;
     const run = this.run;
@@ -290,6 +295,7 @@ export class Chat {
       asked,
       again,
       about: "",
+      ...(files.length > 0 && { files }),
       parts: [],
       wrote: false,
       state: "answering",
@@ -300,7 +306,7 @@ export class Chat {
     try {
       const question = await prepare(isOn);
       if (!question || !isOn()) return;
-      const { about, sent } = question;
+      const { about, sent, files = [] } = question;
       this.change((it) => ({ ...it, about }));
       this.tell();
       const connection = await this.connected();
@@ -311,7 +317,7 @@ export class Chat {
         this.fresh = false;
         this.summedUp = false;
         this.dropped = false;
-        connection.send(sent);
+        connection.send(sent, files);
         this.news.sent?.();
       } else connection.run(sent.name, sent.more);
     } catch (error) {

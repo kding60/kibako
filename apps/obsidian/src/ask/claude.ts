@@ -1,6 +1,7 @@
 // The one place where the plugin runs a program: the person's own Claude Code, for Kibako AI. Only on a
 // computer. Node is asked for when a chat starts and never when the plugin loads, because phones have none.
 import type { ChildProcess, spawn as Spawn } from "node:child_process";
+import type { FileBlock } from "./files.ts";
 
 /** What this needs from the computer, so a test can be any of them. */
 export interface System {
@@ -326,8 +327,8 @@ export const argumentsFor = (
 export type Line = { type: string } & Record<string, unknown>;
 
 export interface Connection {
-  /** As words, whatever they begin with. */
-  send: (text: string) => void;
+  /** As words, whatever they begin with, after the files that they are about. */
+  send: (text: string, files: readonly FileBlock[]) => void;
   /** One of Claude Code's own commands. */
   run: (command: string, more: string) => void;
   /** Ends the reply that is being written, not the chat. */
@@ -405,12 +406,15 @@ export function connect(
     asked += 1;
     write({ type: "control_request", request_id: `${what}-${asked}`, request });
   };
-  const say = (content: string) => write({ type: "user", message: { role: "user", content } });
+  const say = (content: string | object[]) => write({ type: "user", message: { role: "user", content } });
   // What it can do here, which it says at once and without asking a model.
   control("start", { subtype: "initialize" });
   return {
     // Words that begin with a slash are a command only when the slash is the very first character.
-    send: (text) => say(text.startsWith("/") ? ` ${text}` : text),
+    send: (text, files) => {
+      const words = text.startsWith("/") ? ` ${text}` : text;
+      say(files.length > 0 ? [...files, { type: "text", text: words }] : words);
+    },
     run: (command, more) => say(`/${command} ${more}`.trim()),
     stop: () => control("stop", { subtype: "interrupt" }),
     use: (model) => control("model", { subtype: "set_model", model }),

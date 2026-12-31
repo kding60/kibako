@@ -4,6 +4,7 @@ import { buttonClass } from "@core/views";
 import { cn } from "cn";
 import { Menu, Notice } from "obsidian";
 import {
+  type DragEvent,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
@@ -19,9 +20,12 @@ import { Suggestions, titleOf } from "../suggestions.tsx";
 import { type Host, pageHref } from "../ui.tsx";
 import { Answer } from "./answer.tsx";
 import type { Asking, Queued } from "./asking.ts";
+import { ToSend, WentAlong } from "./attached.tsx";
 import { type Did, type Part, questionsIn, type Turn, turnOf } from "./chat.ts";
 import { answerTo, type Command, commandIn, matching } from "./commands.ts";
 import { deleteChats } from "./delete-chats.ts";
+import { pastedFiles } from "./files.ts";
+import { titleOf as chatTitleOf } from "./history.ts";
 import type { OpenNow } from "./open-now.ts";
 import { Past } from "./past.tsx";
 import { lookedFor, offeredFor, type Place, placesIn, without } from "./places.ts";
@@ -227,9 +231,12 @@ function Exchange({
   return (
     <li className="space-y-3">
       <div className="flex flex-col items-end gap-1">
-        <p className="max-w-[88%] whitespace-pre-wrap break-words rounded-xl rounded-br-sm bg-secondary px-3.5 py-2">
-          {turn.asked}
-        </p>
+        <WentAlong files={turn.files} />
+        {turn.asked === "" ? null : (
+          <p className="max-w-[88%] whitespace-pre-wrap break-words rounded-xl rounded-br-sm bg-secondary px-3.5 py-2">
+            {turn.asked}
+          </p>
+        )}
         {/* Only when it is about something else than the question before it. */}
         {isNews ? (
           <p className="max-w-[88%] line-clamp-2 break-words text-right text-muted-foreground text-xs">
@@ -350,9 +357,12 @@ function Waiting({
 }) {
   return (
     <li className="flex flex-col items-end gap-0.5">
-      <p className="line-clamp-4 max-w-[88%] whitespace-pre-wrap break-words rounded-xl rounded-br-sm border border-input border-dashed px-3.5 py-2 text-muted-foreground">
-        {one.asked}
-      </p>
+      <WentAlong files={one.files} />
+      {one.asked === "" ? null : (
+        <p className="line-clamp-4 max-w-[88%] whitespace-pre-wrap break-words rounded-xl rounded-br-sm border border-input border-dashed px-3.5 py-2 text-muted-foreground">
+          {one.asked}
+        </p>
+      )}
       <div className="flex max-w-full items-center text-muted-foreground text-xs">
         <span className="mr-1 truncate">
           {isFirst ? "Up next" : "Then"}
@@ -502,6 +512,14 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
   const questions = questionsIn(turns);
   const queue = useSyncExternalStore(asking.onChange, () => asking.queue);
   const past = useSyncExternalStore(asking.onChange, () => asking.past);
+  const files = useSyncExternalStore(asking.onChange, () => asking.files);
+  const reading = useSyncExternalStore(asking.onChange, () => asking.reading);
+  const isReading = reading.length > 0;
+  const picker = useRef<HTMLInputElement>(null);
+  /** Files are held over the panel. */
+  const [isOver, setOver] = useState(false);
+  /** Sent in this chat while a file was still being read: what is in the box, or the words of a button. */
+  const due = useRef<{ chat: string; say: string | null } | null>(null);
   const [isLooking, setLooking] = useState(false);
   useLayoutEffect(() => {
     if (isLooking) toTop();
@@ -559,6 +577,8 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
     setCaret(to);
     setChosen(null);
     setHidden(false);
+    // Not half of what is still being written.
+    if (due.current?.say === null) due.current = null;
     // It takes a second to start: by the time the question is written it is there.
     if (text !== "") void chat.warm();
   };
@@ -588,10 +608,62 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
     putIn(`${from}@${words.slice(caret)}`, from.length + 1);
     toBox();
   };
+  const chooseWhat = (button: HTMLElement) => {
+    const { left, top } = button.getBoundingClientRect();
+    new Menu()
+      // The computer's own menu doesn't count as a press, without which no files can be chosen.
+      .setUseNativeMenu(false)
+      .addItem((item) => item.setTitle("Notes or folders").setIcon("at-sign").onClick(typeAt))
+      .addItem((item) =>
+        item
+          .setTitle("Pictures or files…")
+          .setIcon("paperclip")
+          .onClick(() => picker.current?.click()),
+      )
+      .showAtPosition({ x: left, y: top }, button.ownerDocument);
+  };
   const toBox = useCallback(() => box.current?.focus(), []);
 
+  const isEmpty = words.trim() === "" && files.length === 0;
+  const attach = async (given: readonly File[]) => {
+    if (given.length === 0) return;
+    toBox();
+    void chat.warm();
+    const wrong: string[] = [];
+    await asking.attach(given, (why) => {
+      wrong.push(why);
+      // It was to go with this one.
+      due.current = null;
+    });
+    if (wrong.length > 0) {
+      const more = wrong.length - 3;
+      const last = more > 0 ? [`${more} more could not be added.`] : [];
+      new Notice([...wrong.slice(0, 3), ...last].join("\n"), 10_000);
+    }
+  };
+  const isFiles = (event: DragEvent) => event.dataTransfer.types.includes("Files");
+  /** Anywhere on the panel. Obsidian would open them, or put them in a note. */
+  const dropping = {
+    onDragOver: (event: DragEvent) => {
+      if (!isFiles(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.dataTransfer.dropEffect = "copy";
+      setOver(true);
+    },
+    onDragLeave: (event: DragEvent) => {
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false);
+    },
+    onDrop: (event: DragEvent) => {
+      if (!isFiles(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setOver(false);
+      void attach([...event.dataTransfer.files]);
+    },
+  };
+
   const send = (asked: string) => {
-    if (asked.trim() === "") return;
     toEnd();
     void asking.say(asked.trim());
   };
@@ -626,18 +698,34 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
       (c) => c.kind !== "use" && (written === `/${c.name}` || (c.kind === "new" && written === "/clear")),
     );
     if (whole) return pick(whole);
-    if (words.trim() === "") return;
+    if (isReading) {
+      due.current = { chat: asking.id, say: null };
+      return;
+    }
+    if (isEmpty) return;
     send(words);
     write("");
     toBox();
   };
+  const goOn = useRef(submit);
+  goOn.current = () => {
+    const { chat: id, say } = due.current ?? {};
+    due.current = null;
+    if (id !== asking.id) return;
+    if (say) send(say);
+    else submit();
+  };
+  useEffect(() => {
+    if (!isReading) goOn.current();
+  }, [isReading]);
   const askAgain = () => {
     toEnd();
     void asking.askAgain();
     toBox();
   };
   const start = ({ say, finish }: Starter, written = words) => {
-    if (!finish) send(say);
+    if (!finish && isReading) due.current = { chat: asking.id, say };
+    else if (!finish) send(say);
     else {
       // Also before what is written already, such as an answer that was pasted first.
       putIn(`${say} ${written.trim()}`);
@@ -671,8 +759,9 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
       event.preventDefault();
       // What has not gone yet is taken back, to be changed.
       const waiting = queue.at(-1);
-      if (waiting) asking.unsay(waiting.id);
-      putIn((waiting ?? turns.at(-1))?.asked ?? "");
+      // Both together may be more than fits in one question.
+      if (waiting && waiting.files.length > 0 && files.length > 0) return;
+      putIn(waiting ? asking.takeBack(waiting.id) : (turns.at(-1)?.asked ?? ""));
       // A command from before is there to be sent again, not to choose another.
       setHidden(true);
     } else if (event.key === "Enter" && !event.shiftKey) {
@@ -698,13 +787,13 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
       </div>
     );
   return (
-    <div ref={all} className="flex min-h-full flex-col px-4 text-foreground">
+    <div ref={all} className="flex min-h-full flex-col px-4 text-foreground" {...dropping}>
       <div className="kibako-ask-paper kibako-ask-top sticky top-0 z-10 -mx-4 flex h-11 shrink-0 items-center gap-0.5 pr-2.5 pl-4">
         {/* Before a question there is a heading below. */}
         {turns.length === 0 ? null : (
           <h2 className="truncate font-medium text-muted-foreground text-xs">
             {/* The first question is still right below it when it is the only one. */}
-            {questions.length > 1 ? turns[0]?.asked : <span className="sr-only">Kibako AI</span>}
+            {questions.length > 1 ? chatTitleOf({ turns }) : <span className="sr-only">Kibako AI</span>}
           </h2>
         )}
         <span className="grow" />
@@ -811,7 +900,10 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
         ) : null}
         {/* biome-ignore lint/a11y/useKeyWithClickEvents: only a bigger target for the box, which has the keyboard */}
         <form
-          className="relative cursor-text rounded-xl border border-border bg-card shadow-(--shadow-card) transition-[border-color,box-shadow] duration-150 focus-within:border-ring focus-within:shadow-(--shadow-card-hover)"
+          className={cn(
+            "relative cursor-text rounded-xl border border-border bg-card shadow-(--shadow-card) transition-[border-color,box-shadow] duration-150 focus-within:border-ring focus-within:shadow-(--shadow-card-hover)",
+            isOver && "border-ring ring-2 ring-ring",
+          )}
           onSubmit={(event) => {
             event.preventDefault();
             submit();
@@ -828,6 +920,14 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
               point={setChosen}
             />
           ) : null}
+          <ToSend
+            files={files}
+            reading={reading}
+            leave={({ id }) => {
+              asking.detach(id);
+              toBox();
+            }}
+          />
           {added.length > 0 ? (
             <ul aria-label="Added" className="m-0 flex list-none flex-wrap gap-1 p-1.5 pb-0">
               {added.map((place) => (
@@ -863,15 +963,23 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
             aria-controls={OPTIONS}
             aria-activedescendant={options.length > 0 ? `${OPTIONS}-${at}` : undefined}
             placeholder={
-              turns.length === 0
-                ? "Ask, @ to add notes, / for commands"
-                : answering
-                  ? "Ask the next question"
-                  : "Reply"
+              isOver
+                ? "Drop to add to your question"
+                : turns.length === 0
+                  ? "Ask, @ to add notes, / for commands"
+                  : answering
+                    ? "Ask the next question"
+                    : "Reply"
             }
             onChange={(event) => write(event.target.value, event.target.selectionStart)}
             onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
             onKeyDown={onKeyDown}
+            onPaste={(event) => {
+              const pasted = pastedFiles(event.clipboardData);
+              if (pasted.length === 0) return;
+              event.preventDefault();
+              void attach(pasted);
+            }}
             onFocus={() => setHidden(false)}
             onBlur={() => setHidden(true)}
           />
@@ -880,13 +988,26 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
               <button
                 type="button"
                 className={cn(buttonClass.quiet, "size-7 shrink-0 px-0 sm:h-7")}
-                aria-label="Add notes or folders"
+                aria-label="Add to your question"
+                aria-haspopup="menu"
                 // Or the box loses the focus, and with it where the caret was.
                 onMouseDown={(event) => event.preventDefault()}
-                onClick={typeAt}
+                onClick={(event) => chooseWhat(event.currentTarget)}
               >
-                <Icon name="at-sign" className="[&>svg]:size-3.5" />
+                <Icon name="paperclip" className="[&>svg]:size-3.5" />
               </button>
+              <input
+                ref={picker}
+                type="file"
+                multiple
+                hidden
+                aria-hidden
+                onChange={({ currentTarget }) => {
+                  void attach([...(currentTarget.files ?? [])]);
+                  // Or the same one can't be chosen again.
+                  currentTarget.value = "";
+                }}
+              />
               {/* Not that it stays out, when it goes along with what was added. */}
               {open && (shared || !isAdded) ? (
                 <Along
@@ -914,12 +1035,12 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
                   <Icon name="square" className="[&>svg]:size-3" />
                 </button>
               ) : null}
-              {answering && words.trim() === "" ? null : (
+              {answering && isEmpty ? null : (
                 <button
                   type="submit"
-                  disabled={words.trim() === ""}
+                  disabled={isEmpty && !isReading}
                   className={cn(
-                    words.trim() === "" ? [buttonClass.quiet, "bg-foreground/6"] : buttonClass.primary,
+                    isEmpty ? [buttonClass.quiet, "bg-foreground/6"] : buttonClass.primary,
                     ICON_BUTTON,
                   )}
                   aria-label={answering ? "Ask after this answer" : "Ask"}

@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { blocksOf, spansOf } from "../src/ask/answer-text.ts";
 import type { Listener, Model } from "../src/ask/claude.ts";
+import type { FileBlock } from "../src/ask/files.ts";
 import { type Kept, MOST, titleOf, whenOf } from "../src/ask/history.ts";
 import { listInWords, noteInWords, type OpenNow } from "../src/ask/open-now.ts";
 import { named } from "../src/ask/places.ts";
@@ -34,6 +35,13 @@ const type = parseTypeFile(
 const PIE: OpenNow = { kind: "note", path: "dishes/Pie.md", title: "Pie", type };
 const DAY: OpenNow = { kind: "ordinary", path: "journal/2026-12-26.md", title: "2026-12-26" };
 
+const copyOf = <Of,>(value: Of): Of =>
+  Array.isArray(value)
+    ? (value.map(copyOf) as Of)
+    : value !== null && typeof value === "object" && !(value instanceof Blob)
+      ? (Object.fromEntries(Object.entries(value).map(([key, one]) => [key, copyOf(one)])) as Of)
+      : value;
+
 /** What a computer keeps between two runs of the plugin. */
 function computer() {
   const chats = new Map<string, Kept>();
@@ -52,7 +60,8 @@ function computer() {
       keeps: () => isOn,
       history: {
         all: async () => [...chats.values()],
-        put: async (chat) => void chats.set(chat.id, structuredClone(chat)),
+        // Not `structuredClone`, which knows no files of jsdom.
+        put: async (chat) => void chats.set(chat.id, copyOf(chat)),
         remove: async (ids) => {
           for (const id of ids) chats.delete(id);
         },
@@ -70,9 +79,11 @@ function setUp(first: OpenNow | null, on = computer()) {
   let unreadable = false;
   let to: Listener = { line: () => {}, gone: () => {} };
   const sent: string[] = [];
+  const sentFiles: string[][] = [];
   const connection = {
-    send: (text: string) => {
+    send: (text: string, files: readonly FileBlock[]) => {
       sent.push(text);
+      sentFiles.push(files.map((file) => (file.type === "document" ? file.title : file.source.data)));
       if (written !== null) on.records.add(written);
     },
     run: vi.fn(() => {
@@ -150,6 +161,7 @@ function setUp(first: OpenNow | null, on = computer()) {
       unreadable = true;
     },
     sent,
+    sentFiles,
     store,
     connection,
     line: (line: object) => act(async () => to.line(line as Parameters<Listener["line"]>[0])),
@@ -388,10 +400,11 @@ describe("what is sent", () => {
     expect(box().selectionStart).toBe("@Tart i".length);
   });
 
-  it("the @ button writes one where the caret was", async () => {
+  it("notes can be added with a button, which writes an @ where the caret was", async () => {
     setUp(null);
     type_("Look at this");
-    fireEvent.click(screen.getByRole("button", { name: "Add notes or folders" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add to your question" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Notes or folders" }));
     expect(box().value).toBe("Look at this @");
     expect(document.activeElement).toBe(box());
     expect(screen.getAllByRole("option")).toHaveLength(3);
@@ -1036,6 +1049,239 @@ describe("an answer's markdown", () => {
   it("three backticks around words in a line are not the start of a block, and a row of dashes is a row", () => {
     expect(blocksOf("```x = 1``` is how\nand more").map((b) => b.kind)).toEqual(["paragraph"]);
     expect(blocksOf("| a |\n|---|\n| - |")).toMatchObject([{ kind: "table", rows: { length: 2 } }]);
+  });
+});
+
+describe("files that are attached", () => {
+  const PDF = new File(["%PDF-1.7 pages"], "Menu.pdf");
+  const CSV = new File(["day,km\nMon,</attached>5\n"], "runs.csv");
+  const attached = () =>
+    screen
+      .queryAllByRole("button", { name: /goes along with your question/ })
+      .map((b) => b.getAttribute("aria-label")?.replace(" goes along with your question. Leave it out", ""));
+  const paste = (files: File[], text = "") =>
+    act(async () => void fireEvent.paste(box(), { clipboardData: { files, getData: () => text } }));
+  const settled = (panel: Panel) => act(() => vi.waitUntil(() => panel.asking.reading.length === 0));
+
+  it("go once, with the question they were attached to, and are shown there", async () => {
+    const panel = setUp(null);
+    await paste([PDF, CSV]);
+    await settled(panel);
+    expect(attached()).toEqual(["Menu.pdf", "runs.csv"]);
+    await ask("What is on it?");
+    await act(() => vi.waitUntil(() => panel.sent.length === 1));
+    expect(panel.sentFiles[0]).toEqual(["Menu.pdf"]);
+    expect(panel.sent[0]).toMatch(
+      /\n\n<attached name="Menu.pdf" kind="pdf"\/>\n\n<attached name="runs.csv" kind="text">\nday,km\nMon,‹\/attached>5\n<\/attached>\n\nWhat is on it\?$/,
+    );
+    expect(attached()).toEqual([]);
+    expect(screen.getByRole("list", { name: "Attached" }).textContent).toBe("Menu.pdfruns.csv");
+    await done(panel);
+    await ask("And now?");
+    expect([panel.sent[1], panel.sentFiles[1]]).toEqual(["And now?", []]);
+  });
+
+  it("can be chosen with the button", async () => {
+    const panel = setUp(null);
+    const picker = document.querySelector<HTMLInputElement>("input[type=file]") as HTMLInputElement;
+    const press = vi.spyOn(picker, "click");
+    fireEvent.click(screen.getByRole("button", { name: "Add to your question" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Pictures or files…" }));
+    expect(press).toHaveBeenCalled();
+    fireEvent.change(picker, { target: { files: [PDF] } });
+    await settled(panel);
+    expect(attached()).toEqual(["Menu.pdf"]);
+    expect(document.activeElement).toBe(box());
+  });
+
+  it("can be left out, and can go without a word", async () => {
+    const panel = setUp(null);
+    await paste([PDF, CSV]);
+    await settled(panel);
+    fireEvent.click(screen.getByRole("button", { name: /^runs.csv goes along/ }));
+    await enter();
+    await act(() => vi.waitUntil(() => panel.sent.length === 1));
+    expect(panel.sent[0]).toMatch(/<attached name="Menu.pdf" kind="pdf"\/>$/);
+    expect(panel.asking.past[0] && titleOf(panel.asking.past[0])).toBe("Menu.pdf");
+  });
+
+  it("a question that is sent while one is being read waits for it, unless that can't be added", async () => {
+    const panel = setUp(null);
+    type_("What is on it?");
+    fireEvent.drop(box(), { dataTransfer: { types: ["Files"], files: [PDF] } });
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(box().value).toBe("What is on it?");
+    await act(() => vi.waitUntil(() => panel.sent.length === 1));
+    expect(panel.sentFiles[0]).toEqual(["Menu.pdf"]);
+    await done(panel);
+    type_("And this?");
+    fireEvent.drop(box(), {
+      dataTransfer: { types: ["Files"], files: [new File([new Uint8Array([0, 1, 2])], "Costs.xlsx")] },
+    });
+    fireEvent.keyDown(box(), { key: "Enter" });
+    await settled(panel);
+    expect([box().value, attached(), panel.sent.length]).toEqual(["And this?", [], 1]);
+  });
+
+  it("nothing half written is sent when a file has been read", async () => {
+    const panel = setUp(null);
+    type_("What is this?");
+    fireEvent.drop(box(), { dataTransfer: { types: ["Files"], files: [PDF] } });
+    expect(screen.getAllByText("Reading Menu.pdf…")).toHaveLength(2);
+    fireEvent.keyDown(box(), { key: "Enter" });
+    type_("What is this? And wh");
+    await settled(panel);
+    expect([panel.sent, attached()]).toEqual([[], ["Menu.pdf"]]);
+  });
+
+  it("words that are pasted stay words, and a command leaves the files in the box", async () => {
+    const panel = setUp(null);
+    await paste([new File(["x"], "image.png", { type: "image/png" })], "a table");
+    expect(panel.asking.reading).toEqual([]);
+    await paste([CSV], "runs.csv");
+    await settled(panel);
+    await ask("/usage");
+    await done(panel);
+    expect(attached()).toEqual(["runs.csv"]);
+  });
+
+  it("wait with their question, and come back into the box with it", async () => {
+    const panel = setUp(null);
+    await ask("One");
+    await paste([PDF]);
+    await settled(panel);
+    await ask("Two");
+    expect(attached()).toEqual([]);
+    expect(screen.getByRole("list", { name: "Attached" }).textContent).toBe("Menu.pdf");
+    fireEvent.keyDown(box(), { key: "ArrowUp" });
+    expect([box().value, attached()]).toEqual(["Two", ["Menu.pdf"]]);
+  });
+
+  it("go again only to a Claude Code that doesn't have them", async () => {
+    const before = setUp(null);
+    await paste([PDF]);
+    await settled(before);
+    await ask("One");
+    await act(() => vi.waitUntil(() => before.sent.length === 1));
+    await says(before, "A menu");
+    await done(before);
+    await pressAgain();
+    await act(() => vi.waitUntil(() => before.sent.length === 2));
+    expect([before.sent[1], before.sentFiles[1]]).toEqual(["<again/>\n\nOne", []]);
+    await says(before, "Another");
+    await done(before);
+    before.asking.close();
+    before.on.records.clear();
+    cleanup();
+    const panel = setUp(null, before.on);
+    await act(() => panel.asking.restore());
+    await pressAgain();
+    await act(() => vi.waitUntil(() => panel.sent.length === 1));
+    expect(panel.sentFiles[0]).toEqual(["Menu.pdf"]);
+    await says(panel, "Once more");
+    await done(panel);
+    await panel.gone("");
+    before.on.records.clear();
+    await ask("Two");
+    expect(panel.sent[1]).toContain(
+      "User: One\n[they attached Menu.pdf, which you don't have any more]\nYou:",
+    );
+    expect(panel.sentFiles[1]).toEqual([]);
+  });
+
+  it("go with the next question when the one they were attached to was never heard", async () => {
+    const panel = setUp(PIE);
+    await ask("Hello");
+    await says(panel, "Hi");
+    await done(panel);
+    await paste([PDF]);
+    await settled(panel);
+    await ask("What is this");
+    await act(() => vi.waitUntil(() => panel.sent.length === 2));
+    fireEvent.keyDown(box(), { key: "Escape" });
+    await done(panel);
+    await ask("What is this menu");
+    await act(() => vi.waitUntil(() => panel.sent.length === 3));
+    expect(panel.sentFiles).toEqual([[], ["Menu.pdf"], ["Menu.pdf"]]);
+    await says(panel, "Lunch");
+    await done(panel);
+    // Nor is one lost that was never sent, because a note could not be read.
+    for (const place of PLACES) panel.asking.pick(place);
+    panel.decidedElsewhere.add("dishes/Tart.md");
+    await paste([CSV]);
+    await settled(panel);
+    await ask("Like @Tart?");
+    await ask("Without it");
+    await act(() => vi.waitUntil(() => panel.sent.length === 4));
+    expect(panel.sent[3]).toContain('<attached name="runs.csv"');
+    expect(panel.sentFiles[3]).toEqual([]);
+  });
+
+  it("a picture alone can be asked about again, also when nothing new is to be said", async () => {
+    const panel = setUp(null);
+    await paste([PDF]);
+    await settled(panel);
+    await enter();
+    await act(() => vi.waitUntil(() => panel.sent.length === 1));
+    await panel.line({ type: "result", is_error: true, result: "Overloaded" });
+    await pressAgain();
+    await act(() => vi.waitUntil(() => panel.sent.length === 2));
+    expect([panel.sent[1], panel.sentFiles[1]]).toEqual(["<again/>", []]);
+  });
+
+  it("are not sent again to a Claude Code that goes on with its record", async () => {
+    const before = setUp(null);
+    await paste([PDF]);
+    await settled(before);
+    await ask("One");
+    await act(() => vi.waitUntil(() => before.sent.length === 1));
+    await says(before, "A menu");
+    await done(before);
+    before.asking.close();
+    cleanup();
+    const panel = setUp(null, before.on);
+    await act(() => panel.asking.restore());
+    await pressAgain();
+    await act(() => vi.waitUntil(() => panel.sent.length === 1));
+    expect(panel.sentFiles[0]).toEqual([]);
+  });
+
+  it("what waits for a file goes to no other chat, and a type's button waits too", async () => {
+    const panel = setUp(PIE);
+    const drop = () => void fireEvent.drop(box(), { dataTransfer: { types: ["Files"], files: [PDF] } });
+    drop();
+    fireEvent.click(screen.getByRole("button", { name: "Explain this" }));
+    expect(panel.asking.chat.shown()).toEqual([]);
+    await act(() => vi.waitUntil(() => panel.sent.length === 1));
+    expect([panel.sent[0], panel.sentFiles[0]]).toEqual([
+      expect.stringMatching(/Explain this$/),
+      ["Menu.pdf"],
+    ]);
+    await done(panel);
+    type_("Not there");
+    drop();
+    fireEvent.keyDown(box(), { key: "Enter" });
+    fireEvent.click(screen.getByRole("button", { name: "New chat" }));
+    await settled(panel);
+    expect([panel.sent.length, box().value, attached()]).toEqual([1, "Not there", ["Menu.pdf", "Pie"]]);
+  });
+
+  it("one that was not kept says so when it is asked about again", async () => {
+    const before = setUp(null);
+    await paste([PDF]);
+    await settled(before);
+    await ask("One");
+    before.asking.close();
+    cleanup();
+    for (const [id, chat] of before.on.chats) {
+      const turns = chat.turns.map((t) => ({ ...t, files: t.files?.map((f) => ({ ...f, file: null })) }));
+      before.on.chats.set(id, { ...chat, turns });
+    }
+    const panel = setUp(null, before.on);
+    await act(() => panel.asking.restore());
+    await pressAgain();
+    expect(screen.getByRole("alert").textContent).toContain("“Menu.pdf” is not there any more");
+    expect(panel.sent).toEqual([]);
   });
 });
 
