@@ -7,6 +7,7 @@ import {
   firstLine,
   firstWords,
   headingWords,
+  INBOX,
   isLeftOut,
   isScratchpad,
   labelOf,
@@ -409,6 +410,14 @@ export class Store {
     const folder = this.app.vault.getRoot().children.find((f) => f instanceof TFolder && isInbox(f.name));
     if (!folder || !this.listsByFolder(`${folder.name}/`)) return null;
     return placeOfNote(`${folder.name}/`, this.typesByName()) ? null : folder.name;
+  }
+
+  /** The same, or the one that can be made; null when notes in it would be listed elsewhere, or nowhere. */
+  inboxToWrite(): string | null {
+    const folder = this.inboxFolder();
+    if (folder !== null) return folder;
+    const free = this.listsByFolder(`${INBOX}/`) && !placeOfNote(`${INBOX}/`, this.typesByName());
+    return free ? INBOX : null;
   }
 
   /** The person's rough page, once they have opened it. */

@@ -59,7 +59,7 @@ export function InboxPage({
         }
       >
         {folder === null ? null : (
-          <button type="button" onClick={host.newInInbox} className={buttonClass.outline}>
+          <button type="button" onClick={() => host.newIn(folder)} className={buttonClass.outline}>
             New note
           </button>
         )}

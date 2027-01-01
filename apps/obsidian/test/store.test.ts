@@ -497,9 +497,9 @@ it("finds the inbox by its name, whatever its capitals, and not when it is hidde
   expect(inbox.map((f) => [f.path, store.listNameOf(f)])).toEqual([["Inbox/Idea.md", "Inbox"]]);
   expect(others).toEqual([]);
   expect(store.listing(true).inbox).toHaveLength(2);
-  expect(store.inboxFolder()).toBe("Inbox");
+  expect([store.inboxFolder(), store.inboxToWrite()]).toEqual(["Inbox", "Inbox"]);
   store.hiddenFolders = ["inbox"];
-  expect(store.inboxFolder()).toBeNull();
+  expect([store.inboxFolder(), store.inboxToWrite()]).toEqual([null, null]);
   expect(store.listing().inbox).toEqual([]);
   store.hiddenFolders = [];
   texts.set(
@@ -507,10 +507,12 @@ it("finds the inbox by its name, whatever its capitals, and not when it is hidde
     (texts.get("_types/person.md") ?? "").replace("folder: people", "folder: inbox"),
   );
   await store.loadTypes();
-  expect(store.inboxFolder()).toBeNull();
+  expect([store.inboxFolder(), store.inboxToWrite()]).toEqual([null, null]);
   texts.delete("Inbox/Idea.md");
   texts.delete("Inbox/Old.md");
-  expect(new Store(vaultOf(texts).app).inboxFolder()).toBeNull();
+  // Without the folder there is no inbox to see, but one can be made.
+  const without = new Store(vaultOf(texts).app);
+  expect([without.inboxFolder(), without.inboxToWrite()]).toEqual([null, "inbox"]);
 });
 
 it("the inbox shows the first words of a note, over several lines, and reads it again only when it changed", async () => {

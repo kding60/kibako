@@ -1,11 +1,11 @@
 import { expect, it } from "vitest";
 import {
   byCategory,
+  byNearness,
   destinations,
   folderOfCategory,
   folderOfType,
   isKeptIn,
-  nearestFirst,
   placeOf,
   placeOfNote,
 } from "../src/categories.ts";
@@ -211,17 +211,18 @@ it("a note can go to every collection and category that has a folder for it, exc
   expect(to("study/topics/Plan.md").map(([name]) => name)).toEqual(["Recipes", "Study", "Problems"]);
 });
 
-it("offers the type the person is at first, or those of its category", () => {
+it("sets the type the person is at apart, or those of its category", () => {
   const types = [
     { id: "article", category: null },
     { id: "problem", category: "study" },
     { id: "recipe", category: null },
     { id: "topic", category: "Study" },
   ];
-  const at = (current: string | null) => nearestFirst(types, current).map((t) => t.id);
-  expect(at("type:recipe")).toEqual(["recipe", "article", "problem", "topic"]);
-  expect(at("category:Study")).toEqual(["problem", "topic", "article", "recipe"]);
+  const at = (current: string | null) => byNearness(types, current).near.map((t) => t.id);
+  expect(at("type:recipe")).toEqual(["recipe"]);
+  expect(byNearness(types, "type:recipe").rest.map((t) => t.id)).toEqual(["article", "problem", "topic"]);
+  expect(at("category:Study")).toEqual(["problem", "topic"]);
   expect(at("notes:Study")).toEqual(at("category:Study"));
   for (const elsewhere of [null, "home", "folder:garden", "note:Things.md"])
-    expect(at(elsewhere)).toEqual(types.map((t) => t.id));
+    expect(at(elsewhere)).toEqual([]);
 });
