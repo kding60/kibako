@@ -21,7 +21,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { pinToggled, UNARRANGED } from "../../src/arrangement.ts";
 import { Ask } from "../../src/ask/ask.tsx";
-import { Asking } from "../../src/ask/asking.ts";
+import { Chats } from "../../src/ask/chats.ts";
 import type { Listener } from "../../src/ask/claude.ts";
 import type { Kept as KeptChat } from "../../src/ask/history.ts";
 import type { OpenNow } from "../../src/ask/open-now.ts";
@@ -292,7 +292,7 @@ const EARLIER: KeptChat[] = [
 const CARD =
   '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600"><rect width="900" height="600" fill="#f3ead7"/><g fill="none" stroke="#35506b" stroke-width="9"><path d="M90 170h720M90 170v120h720V170M270 170v120M450 170v120M630 170v120"/><path d="M180 300c40 150 330 150 370 10"/></g><g fill="#35506b" font-family="sans-serif" font-size="64"><text x="155" y="252">2</text><text x="340" y="252">7</text><text x="510" y="252">11</text><text x="690" y="252">15</text><text x="280" y="500">seen: {2: 0}</text></g></svg>';
 
-/** Kibako AI: "ask" before a question, "ask:left" with a note left out, "ask:busy" while it reads, "ask:queue" with two questions waiting, "ask:chat" with one answered and one change waiting, "ask:again" with another answer in the place of the first, "ask:failed", "ask:files" with files in the box, "ask:sent" with files that went along, "ask:past" with a list of earlier chats, "ask:none" with none yet, "ask:off" when none are kept, and "ask:/", "ask:/model ", "ask:@" or anything else that begins so and is written in the box. */
+/** Kibako AI: "ask" before a question, "ask:left" with a note left out, "ask:busy" while it reads, "ask:queue" with two questions waiting, "ask:chat" with one answered and one change waiting, "ask:again" with another answer in the place of the first, "ask:failed", "ask:files" with files in the box, "ask:sent" with files that went along, "ask:other" in the chat of another page and with the web turned off, "ask:past" with a list of earlier chats, "ask:none" with none yet, "ask:off" when none are kept, and "ask:/", "ask:/model ", "ask:@" or anything else that begins so and is written in the box. */
 async function drawAsk(host: Host, vault: Vault, types: VaultType[], words: string): Promise<ReactNode> {
   const title = words === "left" ? "Longest Substring Without Repeating Characters" : "Two Sum";
   const path = `study/problems/${title}.md`;
@@ -300,7 +300,7 @@ async function drawAsk(host: Host, vault: Vault, types: VaultType[], words: stri
   if (!own) throw new Error(`${path} is not in the made-up vault`);
   const open: OpenNow = { kind: "note", path, title, type: own };
   let to: Listener = { line: () => {}, gone: () => {} };
-  const asking = new Asking({
+  const chats = new Chats({
     openNow: () => open,
     mayHave: () => true,
     inWords: async () => ({ words: "", about: open.title }),
@@ -317,13 +317,13 @@ async function drawAsk(host: Host, vault: Vault, types: VaultType[], words: stri
     forget: () => {},
     keeps: () => words !== "off",
     history: { all: async () => EARLIER, put: async () => {}, remove: async () => {} },
-    lastChat: () => null,
-    keepLast: () => {},
+    powers: () => ({ web: true, subagents: true }),
     connect: async (listener) => {
       to = listener;
       return { send: () => {}, run: () => {}, stop: () => {}, use: () => {}, close: () => {} };
     },
   });
+  const asking = chats.shown;
   const say = (text: string) =>
     to.line({ type: "assistant", message: { content: [{ type: "text", text }] } });
   const call = (name: string, input: object, text: string) => {
@@ -359,6 +359,47 @@ async function drawAsk(host: Host, vault: Vault, types: VaultType[], words: stri
     say("The handout has two more of these.");
     await attach("runs.csv");
     await asking.say("And what does this say?");
+  } else if (words === "web" || words === "helpers") {
+    const use = (id: string, name: string, input: object, parent: string | null = null) =>
+      to.line({
+        type: "assistant",
+        parent_tool_use_id: parent,
+        message: { content: [{ type: "tool_use", id, name, input }] },
+      });
+    const back = (id: string, parent: string | null = null) =>
+      to.line({
+        type: "user",
+        parent_tool_use_id: parent,
+        message: { content: [{ type: "tool_result", tool_use_id: id, content: "" }] },
+      });
+    await asking.ask("How do other people explain this one? Compare a few.");
+    const tasks = ["Find written explanations", "Find videos", "Read my own notes on it"];
+    for (const task of tasks) use(task, "Agent", { description: task });
+    for (const query of ["two sum explained", "two sum hash map", "two sum video"]) {
+      use(query, "WebSearch", { query }, tasks[0]);
+      back(query, tasks[0]);
+    }
+    for (const url of ["https://en.wikipedia.org/wiki/Subset_sum_problem", "https://example.com/two-sum"]) {
+      use(url, "WebFetch", { url }, tasks[1]);
+      back(url, tasks[1]);
+    }
+    if (words === "web") {
+      for (const task of tasks) back(task);
+      say(
+        "Most start from the slow way and then keep what was seen in a map, as you do. [Subset sum](https://en.wikipedia.org/wiki/Subset_sum_problem) is the harder problem behind it.",
+      );
+      to.line({ type: "result", is_error: false });
+    }
+  } else if (words === "other") {
+    await asking.ask("What does it have in common with Koko Eating Bananas?");
+    say("Both look for one value that fits, but [[Koko Eating Bananas]] searches over the *answer*.");
+    to.line({ type: "result", is_error: false });
+    asking.allow("web", false);
+    const title = "Koko Eating Bananas";
+    const next: OpenNow = { ...open, path: `study/problems/${title}.md`, title };
+    chats.follow();
+    chats.goTo(next);
+    return <Ask host={host} chats={chats} open={next} />;
   } else if (words === "failed") {
     await asking.ask("Quiz me on this problem.");
     to.line({ type: "result", is_error: true, result: "Not logged in · Please run /login" });
@@ -368,7 +409,7 @@ async function drawAsk(host: Host, vault: Vault, types: VaultType[], words: stri
     const use = { type: "tool_use", id: "1", name: "mcp__kibako__read_note", input };
     to.line({ type: "assistant", message: { content: [use] } });
   } else if (words === "past") {
-    await asking.restore();
+    await chats.restore();
     await asking.ask("Which of these should I practise next?");
     to.line({ type: "result", is_error: false });
   } else if (words === "queue") {
@@ -390,7 +431,7 @@ async function drawAsk(host: Host, vault: Vault, types: VaultType[], words: stri
       call("search_notes", { query: "graph" }, "");
       say("**[[Course Schedule]]**: you haven’t rated it yet, and it is the only one on ordering a graph.");
       to.line({ type: "result", is_error: false });
-      return <Ask host={host} asking={asking} open={open} />;
+      return <Ask host={host} chats={chats} open={open} />;
     }
     await asking.ask("Log that I did it today, and make it 4 stars.");
     call("change_note", { path }, `Saved ${path}.`);
@@ -414,7 +455,7 @@ async function drawAsk(host: Host, vault: Vault, types: VaultType[], words: stri
   }
   const store = { ...host.store, suggestions, typeAt: () => own };
   return (
-    <Ask host={{ ...host, store, openSettings: () => {} } as unknown as Host} asking={asking} open={open} />
+    <Ask host={{ ...host, store, openSettings: () => {} } as unknown as Host} chats={chats} open={open} />
   );
 }
 

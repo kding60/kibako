@@ -1,6 +1,7 @@
 // The one place where the plugin runs a program: the person's own Claude Code, for Kibako AI. Only on a
 // computer. Node is asked for when a chat starts and never when the plugin loads, because phones have none.
 import type { ChildProcess, spawn as Spawn } from "node:child_process";
+import type { Addresses } from "./addresses.ts";
 import type { FileBlock } from "./files.ts";
 
 /** What this needs from the computer, so a test can be any of them. */
@@ -252,6 +253,15 @@ export function abilitiesOf(said: unknown): Abilities {
 /** The assistant's name on what it suggests. */
 const NAME = "Claude";
 
+/** What the person can let the assistant do in one chat, beside what it always can. */
+export interface Powers {
+  /** Search the web, and open pages that it was given the address of. */
+  web: boolean;
+  /** Start others that each look into a part of the question. */
+  subagents: boolean;
+}
+export const NO_POWERS: Powers = { web: false, subagents: false };
+
 /** What a chat runs on. */
 export interface Place {
   server: string;
@@ -259,11 +269,18 @@ export interface Place {
   /** Null when it has only notes with a type; otherwise the folders whose other notes it doesn't get. */
   allNotesBut: readonly string[] | null;
   instructions: string;
+  powers: Powers;
+  /** The pages that may be opened in this chat. */
+  addresses: Addresses;
+  /** For its subagents. */
+  instructionsForSubagents: string;
   model: string;
   /** Where it runs. Not the vault itself, or its chats would be among those that `claude --resume` lists there. */
   folder: string;
   /** By which Claude Code keeps a record of the chat; null for none. */
   session: string | null;
+  /** What Claude Code calls a chat that it keeps no record of: it still writes down what its subagents were for. */
+  unkept: (session: string) => void;
 }
 
 /** It is part of a path that can be removed. */
@@ -288,20 +305,22 @@ export function removeRecord(sys: System, session: string): void {
   for (const path of recordsOf(sys, session)) sys.remove(path);
 }
 
+const WEB = ["WebSearch", "WebFetch"];
 /**
  * Only Kibako's own tools, which add to notes and leave every other change to the person: no commands, no
- * files, no web, and none of the person's other servers, settings or skills.
+ * files, and none of the person's other servers, settings or skills. The web and subagents only in a chat in which
+ * the person turned them on; each page and each subagent is asked for then, and `connect` answers.
  */
 export const argumentsFor = (
   node: string,
-  { server, vault, allNotesBut, instructions, model, session }: Place,
+  { server, vault, allNotesBut, instructions, powers, instructionsForSubagents, model, session }: Place,
   goesOn = false,
 ): string[] => [
   "-p",
   ...["--input-format", "stream-json", "--output-format", "stream-json"],
   ...["--include-partial-messages", "--verbose"],
   "--restricted",
-  ...["--tools", ""],
+  ...["--tools", [...(powers.web ? WEB : []), ...(powers.subagents ? ["Agent"] : [])].join(",")],
   "--strict-mcp-config",
   ...[
     "--mcp-config",
@@ -314,14 +333,42 @@ export const argumentsFor = (
       },
     }),
   ],
-  ...["--allowedTools", "mcp__kibako"],
-  ...["--permission-prompts", "none"],
+  ...["--allowedTools", ["mcp__kibako", ...(powers.web ? ["WebSearch"] : [])].join(",")],
+  ...(powers.web || powers.subagents
+    ? [
+        ...["--permission-prompts", "host", "--permission-prompt-tool", "stdio"],
+        // Or it opens pages of some sites, and starts other kinds of subagents, without asking.
+        ...["--settings", JSON.stringify({ permissions: { ask: ["WebFetch", "Agent"] } })],
+      ]
+    : ["--permission-prompts", "none"]),
+  ...(powers.subagents
+    ? [
+        "--agents",
+        JSON.stringify({
+          helper: {
+            description: "Looks into one part of a large question and reports back. Changes nothing.",
+            prompt: instructionsForSubagents,
+            tools: [
+              ...["search_notes", "read_note", "list_types"].map((tool) => `mcp__kibako__${tool}`),
+              ...(powers.web ? WEB : []),
+            ],
+          },
+        }),
+      ]
+    : []),
   ...(session === null ? ["--no-session-persistence"] : [goesOn ? "--resume" : "--session-id", session]),
   ...["--model", model],
   ...["--system-prompt", instructions],
   // Or a chat that is gone on with keeps the instructions of the Kibako it was begun with.
   ...(session === null ? [] : ["--system-prompt-snapshot", "off"]),
 ];
+
+/** For the assistant. */
+const NOT_GIVEN =
+  "Kibako opens only an address that a search in this chat found, or that the user wrote or attached in a text, Word, Excel or PowerPoint file. Search for the page, or ask the user to paste its address.";
+const NOT_A_HELPER = 'Kibako starts only subagents of the type "helper".';
+/** Nothing came of what was asked for: no site heard of it, and nothing was started. */
+export const isRefused = (result: string): boolean => result === NOT_GIVEN || result === NOT_A_HELPER;
 
 /** One line of what Claude Code writes. */
 export type Line = { type: string } & Record<string, unknown>;
@@ -363,6 +410,8 @@ export function connect(
         CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
         // Or it reads any file that is written with an @ before it, also inside the note that goes along.
         CLAUDE_CODE_DISABLE_ATTACHMENTS: "1",
+        // Or it can answer before its subagents have.
+        CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
       },
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
@@ -371,6 +420,11 @@ export function connect(
   let open = true;
   let rest = "";
   let complaint = "";
+  const { powers, addresses } = place;
+  let unkept = "";
+  const removeUnkept = () => {
+    if (unkept !== "") removeRecord(sys, unkept);
+  };
   const end = (why: string) => {
     if (!open) return;
     open = false;
@@ -388,6 +442,16 @@ export function connect(
       } catch {
         continue;
       }
+      if (read.type === "control_request") {
+        answer(read);
+        continue;
+      }
+      if (place.session === null && typeof read.session_id === "string" && read.session_id !== unkept) {
+        unkept = read.session_id;
+        place.unkept(unkept);
+      }
+      if (read.type === "result") removeUnkept();
+      if (powers.web) addresses.read(read);
       to.line(read);
     }
   });
@@ -397,9 +461,28 @@ export function connect(
   // Written to after it ended: `close` says so already.
   child.stdin?.on("error", () => {});
   child.on("error", (error) => end(error.message));
-  child.on("close", () => end(complaint.trim()));
+  child.on("close", () => {
+    removeUnkept();
+    end(complaint.trim());
+  });
   const write = (line: object) => {
     if (open) child.stdin?.write(`${JSON.stringify(line)}\n`);
+  };
+  /** Whether a tool may be used that isn't allowed by itself: only to open a page or to start a subagent. */
+  const answer = ({ request_id, request }: Line) => {
+    const { tool_name, input = {} } = (request ?? {}) as {
+      tool_name?: string;
+      input?: { url?: unknown; subagent_type?: unknown };
+    };
+    const url = powers.web && tool_name === "WebFetch" ? addresses.given(input.url) : null;
+    const isHelper = powers.subagents && tool_name === "Agent" && input.subagent_type === "helper";
+    const response =
+      url !== null
+        ? { behavior: "allow", updatedInput: { ...input, url } }
+        : isHelper
+          ? { behavior: "allow", updatedInput: input }
+          : { behavior: "deny", message: tool_name === "Agent" ? NOT_A_HELPER : NOT_GIVEN };
+    write({ type: "control_response", response: { subtype: "success", request_id, response } });
   };
   let asked = 0;
   const control = (what: string, request: object) => {

@@ -1,7 +1,7 @@
 // What "/" in the box offers: the type's own buttons, what the panel does itself, and the few commands of Claude
 // Code that mean something here. Its others are for code, and need tools that the panel doesn't give it.
 import type { Starter } from "@core/vault";
-import type { Model } from "./claude.ts";
+import type { Model, Powers } from "./claude.ts";
 
 export type Command = { name: string; does: string } & (
   | { kind: "say"; starter: Starter }
@@ -10,6 +10,8 @@ export type Command = { name: string; does: string } & (
   | { kind: "history" }
   /** Goes on to the models. */
   | { kind: "model" }
+  /** Turns it on or off in this chat. */
+  | { kind: "power"; power: keyof Powers; isOn: boolean }
   | { kind: "use"; model: Model; now: boolean }
   /** Claude Code's. */
   | { kind: "run" }
@@ -40,6 +42,7 @@ export interface Offer {
   /** What this Claude Code has; null when it hasn't said yet. */
   commands: readonly string[] | null;
   hasChat: boolean;
+  powers: Powers;
 }
 
 const nameOf = (label: string) =>
@@ -49,11 +52,25 @@ const nameOf = (label: string) =>
     .replace(/^-|-$/g, "");
 
 export function commandsFor(offer: Offer): Command[] {
-  const { starters, commands, hasChat } = offer;
+  const { starters, commands, hasChat, powers } = offer;
   const own: Command[] = [
     ...(hasChat ? [{ kind: "new", name: "new", does: "Start a new chat" } as const] : []),
     { kind: "history", name: "history", does: "Go back to an earlier chat" },
     { kind: "model", name: "model", does: "Choose which Claude answers" },
+    {
+      kind: "power",
+      name: "web",
+      does: powers.web ? "Turn off web access" : "Let Claude search the web",
+      power: "web",
+      isOn: powers.web,
+    },
+    {
+      kind: "power",
+      name: "subagents",
+      does: powers.subagents ? "Turn off subagents" : "Split up a large task",
+      power: "subagents",
+      isOn: powers.subagents,
+    },
   ];
   return [
     ...starters.map((starter) => ({

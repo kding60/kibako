@@ -1,12 +1,15 @@
 // The chats that were had, so that one can be read again and gone on with. Kept in this app on this computer
 // (IndexedDB) and not in the vault, which may be synced or backed up to somewhere else.
 import { type Turn, turnIsOver } from "./chat.ts";
+import type { Powers } from "./claude.ts";
 import { commandIn } from "./commands.ts";
 import { type Attached, namesOf } from "./files.ts";
 import type { Place } from "./places.ts";
 
 export interface Kept {
   id: string;
+  /** The path of the note or collection that it is about; null for none. Not in one from before there was any. */
+  page?: string | null;
   /** When its last question was asked. */
   changed: number;
   /** What Claude Code calls its own record of it; null when it has none. */
@@ -22,12 +25,44 @@ export interface Kept {
   about: About | null;
   /** Asked while another was being answered, and not sent yet. */
   queue: readonly { asked: string; about: About; files?: readonly Attached[] }[];
+  /** What the person turned on or off in it, other than the settings say. */
+  chosen?: Partial<Powers>;
+  /** The pages that may be opened in it. */
+  addresses?: readonly string[];
 }
 
 /** What went along with a question: the path of what was open, and what was added. */
 export interface About {
   open: string | null;
   places: readonly Place[];
+}
+
+/** One from before chats had a page belongs to what its last question was about. */
+export const pageOf = ({ page, about }: Pick<Kept, "page" | "about">): string | null =>
+  page === undefined ? (about?.open ?? null) : page;
+
+export const placesMoved = (places: readonly Place[], from: string, to: string): readonly Place[] =>
+  places.some(({ path }) => path === from)
+    ? places.map((place) => (place.path === from ? { ...place, path: to } : place))
+    : places;
+/** A note, a folder or a collection is somewhere else now. The same chat when it has nothing to do with it. */
+export function chatMoved(chat: Kept, from: string, to: string): Kept {
+  const aboutMoved = <Of extends About | null>(about: Of): Of => {
+    if (!about) return about;
+    const places = placesMoved(about.places, from, to);
+    return about.open !== from && places === about.places
+      ? about
+      : { ...about, open: about.open === from ? to : about.open, places };
+  };
+  const page = pageOf(chat);
+  const about = aboutMoved(chat.about);
+  const queue = chat.queue.map((one) => {
+    const moved = aboutMoved(one.about);
+    return moved === one.about ? one : { ...one, about: moved };
+  });
+  return page !== from && about === chat.about && queue.every((one, at) => one === chat.queue[at])
+    ? chat
+    : { ...chat, page: page === from ? to : page, about, queue };
 }
 
 export interface History {

@@ -5,11 +5,14 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Addresses } from "../src/ask/addresses.ts";
 import { Chat, type News, type Question } from "../src/ask/chat.ts";
 import {
   connect,
   findPrograms,
   hasRecord,
+  NO_POWERS,
+  type Powers,
   removeRecord,
   type System,
   thisComputer,
@@ -113,14 +116,21 @@ describe("a chat with the program", () => {
     for (const chat of chats.splice(0)) chat.close();
   });
   const started: { exitCode: number | null }[] = [];
-  const open = (news?: News, session: string | null = null, home = "") => {
+  const unkept = vi.fn();
+  const open = (
+    news?: News,
+    session: string | null = null,
+    home = "",
+    powers: Powers = NO_POWERS,
+    addresses = new Addresses(),
+  ) => {
     const sys: System = {
       platform: process.platform,
       env: { ...process.env, CLAUDE_CONFIG_DIR: undefined },
       home,
       exists: existsSync,
       namesIn: (folder) => (existsSync(folder) ? readdirSync(folder) : []),
-      remove: () => {},
+      remove: (path) => rmSync(path, { recursive: true, force: true }),
       spawn: ((...args: Parameters<typeof spawn>) => {
         const child = spawn(...args);
         started.push(child);
@@ -137,6 +147,10 @@ describe("a chat with the program", () => {
       vault: HERE,
       allNotesBut: ["templates", "my archive"],
       instructions: 'Say "hi"\n& be brief',
+      powers,
+      addresses,
+      unkept,
+      instructionsForSubagents: "Look into it",
       model: "sonnet",
       folder: HERE,
       session,
@@ -195,6 +209,100 @@ describe("a chat with the program", () => {
       ...["/vault with a space/mcp.mjs", HERE, "Claude"],
       ...["--all-notes", "templates", "my archive"],
     ]);
+  });
+
+  it("gives it the web and subagents only when they are turned on, and those can't write", async () => {
+    const argumentsWith = async (powers: Powers): Promise<string[]> => {
+      const turn = await ask(open(undefined, null, "", powers), "arguments");
+      const [said] = turn?.parts ?? [];
+      return JSON.parse(said?.kind === "said" ? said.text : "").args;
+    };
+    const following = (args: string[], name: string) => args[args.indexOf(name) + 1];
+    const none = await argumentsWith(NO_POWERS);
+    expect(following(none, "--permission-prompts")).toBe("none");
+    expect(none).not.toContain("--agents");
+    const web = await argumentsWith({ web: true, subagents: false });
+    expect(following(web, "--tools")).toBe("WebSearch,WebFetch");
+    // Each page is asked for.
+    expect(following(web, "--allowedTools")).toBe("mcp__kibako,WebSearch");
+    expect(following(web, "--permission-prompts")).toBe("host");
+    expect(following(web, "--settings")).toBe('{"permissions":{"ask":["WebFetch","Agent"]}}');
+    const subagents = await argumentsWith({ web: false, subagents: true });
+    expect(following(subagents, "--tools")).toBe("Agent");
+    expect(following(subagents, "--allowedTools")).toBe("mcp__kibako");
+    expect(following(subagents, "--permission-prompts")).toBe("host");
+    expect(following(subagents, "--settings")).toBe('{"permissions":{"ask":["WebFetch","Agent"]}}');
+    const readsOnly = ["search_notes", "read_note", "list_types"].map((tool) => `mcp__kibako__${tool}`);
+    expect(JSON.parse(following(subagents, "--agents") ?? "")).toEqual({
+      helper: { description: expect.any(String), prompt: "Look into it", tools: readsOnly },
+    });
+    const both = await argumentsWith({ web: true, subagents: true });
+    expect(following(both, "--tools")).toBe("WebSearch,WebFetch,Agent");
+    expect(JSON.parse(following(both, "--agents") ?? "").helper.tools).toEqual([
+      ...readsOnly,
+      "WebSearch",
+      "WebFetch",
+    ]);
+  });
+
+  it("opens a page only at an address that it was given", async () => {
+    const addresses = new Addresses();
+    const chat = open(undefined, null, "", { web: true, subagents: false }, addresses);
+    const fetched = async (address: string) => (await ask(chat, `fetch ${address} `))?.parts;
+    const opened = (address: string) => [{ kind: "opened", address }];
+    // That it stands in what was sent is not enough: a note can be in that.
+    expect(await fetched("https://evil.example/?q=secret")).toEqual([]);
+    addresses.addFrom("See https://a.example/jobs.");
+    expect(await fetched("https://a.example/jobs")).toEqual(opened("https://a.example/jobs"));
+    expect(await fetched("https://a.example/jobs?q=secret")).toEqual([]);
+    // What a search found.
+    expect(await fetched("https://found.example/page")).toEqual([]);
+    await ask(chat, "search");
+    expect(chat.shown().at(-1)?.parts).toEqual([{ kind: "online", words: "https://evil.example/?q=b" }]);
+    expect(await fetched("https://found.example/page")).toEqual(opened("https://found.example/page"));
+    expect(await fetched("https://evil.example/?q=b")).toEqual([]);
+  });
+
+  it("opens the address as it was given, and starts only the subagents that can't write", async () => {
+    const addresses = new Addresses();
+    addresses.addFrom("https://a.example/jobs");
+    const both = { web: true, subagents: true };
+    const answerTo = async (tool: string, input: object, powers: Powers = both) => {
+      const turn = await ask(
+        open(undefined, null, "", powers, addresses),
+        `may ${JSON.stringify({ tool, input })}`,
+      );
+      const [said] = turn?.parts ?? [];
+      return JSON.parse(said?.kind === "said" ? said.text : "");
+    };
+    const page = { url: "https://a.example/jobs//#secret", prompt: "x" };
+    expect(await answerTo("WebFetch", page)).toEqual({
+      behavior: "allow",
+      updatedInput: { url: "https://a.example/jobs", prompt: "x" },
+    });
+    const helper = { subagent_type: "helper", prompt: "x" };
+    expect(await answerTo("Agent", helper)).toEqual({ behavior: "allow", updatedInput: helper });
+    for (const [tool, input, powers] of [
+      ["Agent", { subagent_type: "fork" }],
+      ["Agent", {}],
+      ["Agent", helper, { web: true, subagents: false }],
+      ["WebFetch", page, { web: false, subagents: true }],
+      ["Bash", { command: "ls" }],
+    ] as [string, object, Powers?][])
+      expect(await answerTo(tool, input, powers), tool).toMatchObject({ behavior: "deny" });
+  });
+
+  it("leaves nothing behind of a chat that is not kept, such as what its subagents were for", async () => {
+    const home = mkdtempSync(join(tmpdir(), "kibako-home-"));
+    const project = join(home, ".claude", "projects", "-a-vault");
+    const session = "2b0f6d4e-93a1-4c7c-8d55-1f2a3b4c5d6e";
+    mkdirSync(join(project, session, "subagents"), { recursive: true });
+    mkdirSync(join(project, "other"));
+    await ask(open(undefined, null, home, { web: false, subagents: true }), `session ${session}`);
+    expect(readdirSync(project)).toEqual(["other"]);
+    // To remove it later when Obsidian is closed in the middle of an answer.
+    expect(unkept.mock.calls).toEqual([[session]]);
+    rmSync(home, { recursive: true });
   });
 
   it("keeps a record only when it is given a name for it, and goes on with the one that is there", async () => {

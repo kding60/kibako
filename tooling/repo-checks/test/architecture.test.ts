@@ -65,13 +65,16 @@ describe("programs on the person's computer", () => {
     expect(read("apps/obsidian/src/main.ts")).toContain("if (Platform.isDesktopApp) this.addAsk(host);");
   });
 
-  it("the assistant there gets Kibako's own tools and no others", () => {
+  it("the assistant there gets Kibako's own tools, and the web and subagents only where they are turned on", () => {
     const text = code(RUNNER);
     for (const said of [
       '"--restricted"',
-      '["--tools", ""]',
+      '["--tools", [...(powers.web ? WEB : []), ...(powers.subagents ? ["Agent"] : [])].join(",")]',
+      'const WEB = ["WebSearch", "WebFetch"];',
+      "NO_POWERS: Powers = { web: false, subagents: false }",
       '"--strict-mcp-config"',
-      '["--allowedTools", "mcp__kibako"]',
+      // Each page is asked for.
+      '...(powers.web ? ["WebSearch"] : [])',
       // Without its own, Claude Code adds the last commits and the git user's name to it.
       '["--system-prompt", instructions]',
       // Or it reads any file that a note names with an @.

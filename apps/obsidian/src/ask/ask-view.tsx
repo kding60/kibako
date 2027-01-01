@@ -3,17 +3,17 @@ import type { ReactNode } from "react";
 import { ReactView } from "../react-view.tsx";
 import type { Host } from "../ui.tsx";
 import { Ask } from "./ask.tsx";
-import type { Asking } from "./asking.ts";
+import type { Chats } from "./chats.ts";
 import type { OpenNow } from "./open-now.ts";
 
 export const ASK_VIEW = "kibako-ask";
 
-/** The chat, in the right sidebar. */
+/** The chat about what is open, in the right sidebar. */
 export class AskView extends ReactView {
   constructor(
     leaf: WorkspaceLeaf,
     host: () => Host,
-    private asking: Asking,
+    private chats: Chats,
     private openNow: () => OpenNow | null,
   ) {
     super(leaf, host);
@@ -38,6 +38,8 @@ export class AskView extends ReactView {
   }
 
   protected draw(host: Host): ReactNode {
-    return <Ask host={host} asking={this.asking} open={this.openNow()} />;
+    const open = this.openNow();
+    this.chats.goTo(open);
+    return <Ask host={host} chats={this.chats} open={open} />;
   }
 }
