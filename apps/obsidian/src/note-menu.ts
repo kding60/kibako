@@ -1,3 +1,4 @@
+import type { VaultType } from "@core/vault";
 import { Menu, Notice, type TFile } from "obsidian";
 import type { Host } from "./ui.tsx";
 
@@ -24,6 +25,31 @@ export function showNoteMenu(host: Host, file: TFile, event: MouseEvent): void {
       .onClick(() => void copy(host, file)),
   );
   app.workspace.trigger("file-menu", menu, file, "kibako-context-menu");
+}
+
+/** For a collection, a category or a folder, as Obsidian's file list has for a folder: what can be started there. */
+export function showPlaceMenu(
+  host: Host,
+  { type, folder }: { type: VaultType | null; folder: string | null },
+  event: MouseEvent,
+): void {
+  const menu = Menu.forEvent(event);
+  if (type)
+    menu.addItem((item) =>
+      item
+        .setSection("action-primary")
+        .setTitle(`New ${type.noun}`)
+        .setIcon("plus")
+        .onClick(() => host.newNoteOf(type)),
+    );
+  if (folder !== null)
+    menu.addItem((item) =>
+      item
+        .setSection("action-primary")
+        .setTitle("New note")
+        .setIcon("square-pen")
+        .onClick(() => host.newIn(folder)),
+    );
 }
 
 async function copy({ app: { vault } }: Host, file: TFile): Promise<void> {

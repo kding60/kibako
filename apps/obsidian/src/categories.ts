@@ -26,15 +26,15 @@ export interface Category<T, N> {
 export const isCategory = (name: string, other: string | null): boolean =>
   other !== null && name.toLowerCase() === other.toLowerCase();
 
-/** The types as they are, but first the one the person is at (as `current` in the sidebar), or those of its category. */
-export function nearestFirst<T extends { id: string; category: string | null }>(
+/** The type the person is at (as `current` in the sidebar), or those of its category, apart from the rest. */
+export function byNearness<T extends { id: string; category: string | null }>(
   types: readonly T[],
   current: string | null,
-): T[] {
+): { near: T[]; rest: T[] } {
   const category = current?.match(/^(?:category|notes):(.+)$/)?.[1];
-  const near = (t: T) =>
+  const isNear = (t: T) =>
     current === `type:${t.id}` || (category !== undefined && isCategory(category, t.category));
-  return [...types.filter(near), ...types.filter((t) => !near(t))];
+  return { near: types.filter(isNear), rest: types.filter((t) => !isNear(t)) };
 }
 
 const trimmed = (path: string) => path.replace(/^\/+|\/+$/g, "");

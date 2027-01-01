@@ -30,7 +30,7 @@ import { headingGone } from "./heading-gone.ts";
 import { Icon } from "./icon.tsx";
 import { Markdown } from "./markdown.tsx";
 import { noteDrag, type Target } from "./note-drag.ts";
-import { showNoteMenu } from "./note-menu.ts";
+import { showNoteMenu, showPlaceMenu } from "./note-menu.ts";
 import type { Offered } from "./section-editor.ts";
 import type { SidebarKind } from "./sidebar-view.tsx";
 import type { LoadedNote, Store, WaitingSuggestion } from "./store.ts";
@@ -78,8 +78,8 @@ export interface Host {
   move: (file: TFile, folder: string) => void;
   /** Ask where this ordinary note belongs, then move it there. */
   moveTo: (file: TFile) => void;
-  /** Start an ordinary note in the inbox. */
-  newInInbox: () => void;
+  /** Start an ordinary note in this folder, which is made when it is not there yet. */
+  newIn: (folder: string) => void;
   /** Obsidian's own search for a note by its name. */
   findNote: () => void;
   /** The keys that open it too, as Obsidian writes them; "" without any. */
@@ -88,7 +88,7 @@ export interface Host {
   showSidebar: (kind: SidebarKind) => void;
   /** The keys for Obsidian's search in what is open. */
   searchKeys: string;
-  /** Ask which type, then start a note of it. */
+  /** Ask which type, or none, then start such a note. */
   newNote: () => void;
   newNoteOf: (type: VaultType) => void;
   /** What is chosen above each collection, by type, until Obsidian closes. */
@@ -159,10 +159,25 @@ function folderBehind({ store }: Host, href: string): string | null {
   return href.startsWith(OTHER_HREF) ? after(OTHER_HREF) || null : null;
 }
 
+/** The link something is in. A small button beside one, such as the plus, counts as the link. */
+const linkAt = (at: Element): Element | null =>
+  at.closest("a") ?? at.closest("button")?.parentElement?.querySelector("a") ?? null;
+
+/** What can be started at a link to a place of notes, or in a list with `data-folder`; null where nothing can. */
+function startable(host: Host, at: Element): { type: VaultType | null; folder: string | null } | null {
+  const { store } = host;
+  const href = linkAt(at)?.getAttribute("href") ?? "";
+  const type = href.startsWith(COLLECTION) ? (store.types.get(href.slice(COLLECTION.length)) ?? null) : null;
+  const list = at.closest("a") ? null : at.closest<HTMLElement>("[data-folder]");
+  const behind = folderBehind(host, href) ?? list?.dataset.folder ?? null;
+  // Not where the note would be out of sight.
+  const folder = behind !== null && store.listsByFolder(`${behind}/`) ? behind : null;
+  return type || folder !== null ? { type, folder } : null;
+}
+
 /** Every link to a place of notes takes a note, wherever it stands, and so does a list with `data-folder`. */
 function dropTarget(host: Host, at: Element, file: TFile): Target | null {
-  // A small button beside a link, such as the plus, counts as the link.
-  const link = at.closest("a") ?? at.closest("button")?.parentElement?.querySelector("a");
+  const link = linkAt(at);
   const behind = folderBehind(host, link?.getAttribute("href") ?? "");
   const list = at.closest<HTMLElement>("[data-folder]");
   const el = behind === null ? list : link;
@@ -221,6 +236,8 @@ export function Root({ host, path, children }: { host: Host; path: string; child
     const at = pathAt(target);
     const file = at === null ? null : host.app.vault.getAbstractFileByPath(at);
     if (file instanceof TFile) return showNoteMenu(host, file, event.nativeEvent);
+    const place = startable(host, target);
+    if (place) return showPlaceMenu(host, place, event.nativeEvent);
     const link = target.closest<HTMLElement>("a.internal-link");
     const to = link?.dataset.href ?? link?.getAttribute("href");
     if (to)

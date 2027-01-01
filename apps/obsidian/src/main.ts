@@ -58,7 +58,7 @@ import { type History, historyIn } from "./ask/history.ts";
 import { aboutNote, collectionInWords, instructionsFor, noteInWords, type OpenNow } from "./ask/open-now.ts";
 import { baseFileText } from "./base-file.ts";
 import { CARDS_VIEW, cardsOptions, KibakoCardsView } from "./cards-view.tsx";
-import { type Destination, destinations, nearestFirst, placeOf, placeOfNote } from "./categories.ts";
+import { byNearness, destinations, placeOf, placeOfNote } from "./categories.ts";
 import { CATEGORY_VIEW, CategoryView } from "./category-view.tsx";
 import { clearWrap } from "./code-bar.ts";
 import { inFolder } from "./daily-notes.ts";
@@ -348,7 +348,7 @@ export default class KibakoPlugin extends Plugin {
       archive: (file, archived) => void this.archive(file, archived),
       move: (file, folder) => void this.move(file, folder),
       moveTo: (file) => this.moveTo(file),
-      newInInbox: () => void this.newInInbox(),
+      newIn: (folder) => void this.newIn(folder),
       offer: this.offer,
       openSettings: () => {
         // Not in Obsidian's published types, but what its own "Settings" button does.
@@ -362,7 +362,7 @@ export default class KibakoPlugin extends Plugin {
       findKeys: this.keysOf("switcher:open"),
       searchKeys: this.keysOf("editor:open-search"),
       showSidebar: (kind) => void this.showSidebar(kind),
-      newNote: () => this.pickAndCreate(),
+      newNote: () => void this.pickAndCreate(),
       newNoteOf: (type) => void this.newNote(type),
       browse: this.browse,
       pick: (type, from) => void this.pick(type, from),
@@ -1002,7 +1002,7 @@ export default class KibakoPlugin extends Plugin {
         return true;
       },
     });
-    this.addCommand({ id: "new-note", name: "New note", callback: () => this.pickAndCreate() });
+    this.addCommand({ id: "new-note", name: "New note", callback: () => void this.pickAndCreate() });
     this.addCommand({
       id: "review-suggestions",
       name: "Review suggestions",
@@ -1032,13 +1032,35 @@ export default class KibakoPlugin extends Plugin {
   ): void {
     if (types.length === 0) new Notice("There are no types yet. Add one to the _types folder.");
     else if (types.length === 1 && types[0] && !always) then(types[0]);
-    else new TypePicker(this, types, placeholder, then, label).open();
+    else
+      new Picker(
+        this.app,
+        placeholder,
+        types.map((type) => typeChoice(type, then, label)),
+      ).open();
   }
 
-  private pickAndCreate(): void {
-    // The one the person is at comes first, so that Enter is enough.
-    const types = nearestFirst(this.store.typesByName(), this.place());
-    this.pickType("A new what?", (type) => void this.newNote(type), { label: nounOf, types });
+  private async pickAndCreate(): Promise<void> {
+    // Until the types are read it would seem that there are none.
+    await this.started;
+    // What the person is at comes first, so that Enter is enough; anywhere else, a note of no type.
+    const { near, rest } = byNearness(this.store.typesByName(), this.place());
+    const choices = (types: VaultType[]) =>
+      types.map((type) => typeChoice(type, (t) => void this.newNote(t), nounOf));
+    const inbox = this.store.inboxToWrite();
+    // Without an inbox, where Obsidian puts new notes.
+    const folder =
+      inbox ??
+      this.app.fileManager
+        .getNewFileParent(this.app.workspace.getActiveFile()?.path ?? "")
+        .path.replace(/^\/$/, "");
+    const plain: Choice = {
+      name: "Note",
+      beside: inbox === null ? folder || "Top of the vault" : "Inbox",
+      choose: () => void this.newIn(folder),
+    };
+    if (near.length + rest.length === 0) plain.choose();
+    else new Picker(this.app, "A new what?", [...choices(near), plain, ...choices(rest)]).open();
   }
 
   /** Words still being typed are saved first, so a change is made to the note as the person sees it. */
@@ -1071,15 +1093,17 @@ export default class KibakoPlugin extends Plugin {
     else new Notice(`“${file.basename}” is back in ${list}.`);
   }
 
+  /** A type file can write "Ideas" for the folder "ideas". */
+  private asWritten(folder: string): string {
+    const { vault } = this.app;
+    const same = (f: TFolder) => f.path.toLowerCase() === folder.toLowerCase();
+    return vault.getFolderByPath(folder)?.path ?? vault.getAllFolders().find(same)?.path ?? folder;
+  }
+
   /** As Obsidian's own "Move file to…": links to the note follow it. */
   private move(file: TFile, wanted: string): Promise<void> {
     return this.make(`move ${file.path}`, async () => {
-      // A type file can write "Ideas" for the folder "ideas".
-      const same = (f: TFolder) => f.path.toLowerCase() === wanted.toLowerCase();
-      const folder =
-        this.app.vault.getFolderByPath(wanted)?.path ??
-        this.app.vault.getAllFolders().find(same)?.path ??
-        wanted;
+      const folder = this.asWritten(wanted);
       const from = file.path.slice(0, Math.max(file.path.lastIndexOf("/"), 0));
       const to = normalizePath(`${folder}/${file.name}`);
       const where =
@@ -1115,7 +1139,16 @@ export default class KibakoPlugin extends Plugin {
       store.listsByFolder(`${folder}/${file.name}`),
     );
     if (places.length === 0) new Notice("There is no collection or category to move it to yet.");
-    else new PlacePicker(app, file, places, ({ folder }) => void this.move(file, folder)).open();
+    else
+      new Picker(
+        app,
+        `Move “${file.basename}” to…`,
+        places.map(({ name, isCategory, category, folder }) => ({
+          name,
+          beside: isCategory ? "Category" : category,
+          choose: () => void this.move(file, folder),
+        })),
+      ).open();
   }
 
   /** The tab that has it already comes forward, so that it is not open twice. */
@@ -1135,11 +1168,7 @@ export default class KibakoPlugin extends Plugin {
   /** Whether something is chosen in the scratchpad, and there can be an inbox to see it in. */
   private canKeep(file: TFile, editor: Editor): boolean {
     return (
-      isScratchpad(file.path) &&
-      editor.getSelection().trim() !== "" &&
-      this.store.listsByFolder(`${INBOX}/${file.name}`) &&
-      // Else it would be among the notes of a collection or a category.
-      !placeOfNote(`${INBOX}/${file.name}`, this.store.typesByName())
+      isScratchpad(file.path) && editor.getSelection().trim() !== "" && this.store.inboxToWrite() !== null
     );
   }
 
@@ -1167,12 +1196,12 @@ export default class KibakoPlugin extends Plugin {
   }
 
   /** Named like the notes Obsidian makes itself, with its name ready to be typed. */
-  private newInInbox(): Promise<void> {
-    return this.make("note inbox", async () => {
-      const folder = this.store.inboxFolder();
-      if (folder === null) return;
+  private newIn(wanted: string): Promise<void> {
+    return this.make(`note in ${wanted}`, async () => {
+      const folder = this.asWritten(wanted);
+      if (folder !== "") await this.ensureFolder(folder);
       const free = (n: number): string => {
-        const path = `${folder}/Untitled${n > 0 ? ` ${n}` : ""}.md`;
+        const path = normalizePath(`${folder}/Untitled${n > 0 ? ` ${n}` : ""}.md`);
         return this.app.vault.getAbstractFileByPath(path) ? free(n + 1) : path;
       };
       const file = await this.createFresh(free(0), "");
@@ -1332,7 +1361,7 @@ export default class KibakoPlugin extends Plugin {
 
   /** A new note by this name, not opened: the person is writing in another. The one that is there, if any. */
   private async noteNamed(type: VaultType, name: string): Promise<TFile | null> {
-    const folder = normalizePath(type.folder);
+    const folder = this.asWritten(normalizePath(type.folder));
     const path = normalizePath(`${folder}/${name}.md`);
     await this.make(`note ${path}`, async () => {
       if (this.app.vault.getAbstractFileByPath(path)) return;
@@ -1351,7 +1380,7 @@ export default class KibakoPlugin extends Plugin {
   }
 
   private async createNote(type: VaultType): Promise<void> {
-    const folder = normalizePath(type.folder);
+    const folder = this.asWritten(normalizePath(type.folder));
     await this.ensureFolder(folder);
     const free = (n: number): string => {
       const path = normalizePath(`${folder}/New ${type.noun}${n > 1 ? ` ${n}` : ""}.md`);
@@ -1365,58 +1394,45 @@ export default class KibakoPlugin extends Plugin {
 /** "recipe" → "Recipe". */
 const nounOf = ({ noun }: VaultType) => noun.charAt(0).toUpperCase() + noun.slice(1);
 
-class PlacePicker extends FuzzySuggestModal<Destination> {
-  constructor(
-    app: App,
-    file: TFile,
-    private places: Destination[],
-    private then: (place: Destination) => void,
-  ) {
-    super(app);
-    this.setPlaceholder(`Move “${file.basename}” to…`);
-  }
-  getItems(): Destination[] {
-    return this.places;
-  }
-  getItemText({ name }: Destination): string {
-    return name;
-  }
-  override renderSuggestion(match: FuzzyMatch<Destination>, el: HTMLElement): void {
-    super.renderSuggestion(match, el);
-    const { isCategory, category } = match.item;
-    const beside = isCategory ? "Category" : category;
-    if (beside) el.createSpan({ text: beside, cls: "kibako-picker-collection" });
-  }
-  onChooseItem(place: Destination): void {
-    this.then(place);
-  }
+interface Choice {
+  name: string;
+  /** What tells it from others of its name: a noun alone can be unclear ("Title"). */
+  beside: string | null;
+  choose: () => void;
 }
 
-class TypePicker extends FuzzySuggestModal<VaultType> {
+const typeChoice = (
+  type: VaultType,
+  then: (type: VaultType) => void,
+  label: (type: VaultType) => string,
+): Choice => ({
+  name: label(type),
+  beside: label(type) === type.name ? null : type.name,
+  choose: () => then(type),
+});
+
+class Picker extends FuzzySuggestModal<Choice> {
   constructor(
-    plugin: KibakoPlugin,
-    private types: VaultType[],
+    app: App,
     placeholder: string,
-    private then: (type: VaultType) => void,
-    private label: (type: VaultType) => string,
+    private choices: Choice[],
   ) {
-    super(plugin.app);
+    super(app);
     this.setPlaceholder(placeholder);
   }
-  getItems(): VaultType[] {
-    return this.types;
+  getItems(): Choice[] {
+    return this.choices;
   }
-  getItemText(type: VaultType): string {
-    return this.label(type);
+  getItemText({ name }: Choice): string {
+    return name;
   }
-  /** A noun alone can be unclear ("Title"), so its collection stands beside it. */
-  override renderSuggestion(match: FuzzyMatch<VaultType>, el: HTMLElement): void {
+  override renderSuggestion(match: FuzzyMatch<Choice>, el: HTMLElement): void {
     super.renderSuggestion(match, el);
-    if (this.label(match.item) !== match.item.name)
-      el.createSpan({ text: match.item.name, cls: "kibako-picker-collection" });
+    const { beside } = match.item;
+    if (beside) el.createSpan({ text: beside, cls: "kibako-picker-collection" });
   }
-  onChooseItem(type: VaultType): void {
-    this.then(type);
+  onChooseItem({ choose }: Choice): void {
+    choose();
   }
 }
 

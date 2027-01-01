@@ -23,12 +23,20 @@ export class Notice {
 }
 /** Each choice as a button, so that a test can press it. */
 export class Menu {
+  /** Obsidian shows it once everyone has added to it. */
+  static forEvent(event: MouseEvent): Menu {
+    const menu = new Menu();
+    event.preventDefault();
+    queueMicrotask(() => menu.showAtPosition({}));
+    return menu;
+  }
   private items: { title: string; checked: boolean; pick: () => void }[] = [];
   addItem(fill: (item: object) => void): this {
     const made = { title: "", checked: false, pick: () => {} };
     const item = {
       setTitle: (title: string) => Object.assign(made, { title }) && item,
       setIcon: () => item,
+      setSection: () => item,
       setChecked: (checked: boolean) => Object.assign(made, { checked }) && item,
       onClick: (pick: () => void) => Object.assign(made, { pick }) && item,
     };
