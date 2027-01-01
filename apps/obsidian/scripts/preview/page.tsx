@@ -634,6 +634,7 @@ window.draw = async (vault, what) => {
     offer: saved.offer,
     // As in Obsidian the buttons are enabled, but nothing here is saved.
     actions: { detailHref: noteHref, patchField: async () => ({ ok: true }) },
+    newIn: nothing,
     browse: new Map(),
     matchTheme: false,
     sidebar: UNARRANGED,
