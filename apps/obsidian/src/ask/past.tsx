@@ -8,6 +8,7 @@ import { type Kept, titleOf, topicOf, whenOf } from "./history.ts";
 export function Past({
   chats,
   now,
+  isAnswering,
   covered,
   open,
   remove,
@@ -16,7 +17,9 @@ export function Past({
 }: {
   chats: readonly Kept[];
   /** The one that is open. */
-  now: { id: string; answering: boolean };
+  now: string;
+  /** Also one about another page than what is open. */
+  isAnswering: (id: string) => boolean;
   /** How much of the bottom is under something else. */
   covered: number;
   open: (id: string) => void;
@@ -78,8 +81,8 @@ export function Past({
         {chats.map((chat, at) => {
           const title = titleOf(chat);
           const topic = topicOf(chat);
-          const isNow = chat.id === now.id;
-          const when = isNow ? (now.answering ? "Answering now" : "Open now") : whenOf(chat.changed);
+          const isNow = chat.id === now;
+          const when = isAnswering(chat.id) ? "Answering now" : isNow ? "Open now" : whenOf(chat.changed);
           // What is under the header or the status bar is not in sight.
           const inSight = { scrollMarginTop: "3.5rem", scrollMarginBottom: covered + 12 };
           return (

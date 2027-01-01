@@ -1,9 +1,11 @@
-// Pictures, PDFs and text files that the person adds to a question: what they are, and how they go to the assistant.
-// No Obsidian here.
+// Pictures, PDFs, Office files and text files that the person adds to a question: what they are, and how they go to
+// the assistant. No Obsidian here.
+import { encodingOf, type OfficeText, officeText, TooLong } from "./office.ts";
 
 export interface Attached {
   id: string;
   name: string;
+  /** Of an Office file only the text is kept. */
   kind: "picture" | "pdf" | "text";
   /** Only the start of a long text goes along. */
   isPart: boolean;
@@ -80,19 +82,40 @@ export async function attachedFrom(
     // Such as a folder.
     throw cant(name, "it could not be read.");
   }
-  // Some have something else before it. A text can also be about PDFs.
+  // Some PDFs have something else before it. A text can also be about PDFs.
   const isPdf = /^\s*%PDF-\d/.test(start) || (start.includes("%PDF-") && (await textOf(file)) === null);
   if (isPdf) {
     if (file.size > MOST_BYTES) throw tooLarge(name);
     // A copy: the file itself may be changed or deleted before it goes, or before it is asked about again.
     return { ...one, kind: "pdf", file: new Blob([await file.arrayBuffer()], { type: file.type }) };
   }
-  const text = await textOf(file);
-  if (text === null)
-    throw cant(name, "only pictures, PDFs and text files can be read. Save it as a PDF first.");
+  const office = start.startsWith("PK\x03\x04") ? await officeTextOf(file, name) : null;
+  const text = office?.text ?? (await textOf(file));
+  if (text === null) throw cant(name, await whyNot(file, name));
   // One letter more than goes along, by which it is known to be longer.
   const kept = new Blob([text.slice(0, LONGEST_TEXT + 1)], { type: "text/plain" });
-  return { ...one, kind: "text", isPart: text.length > LONGEST_TEXT, file: kept };
+  return { ...one, kind: "text", isPart: text.length > LONGEST_TEXT || office?.isCut === true, file: kept };
+}
+
+async function officeTextOf(file: File, name: string): Promise<OfficeText | null> {
+  try {
+    return await officeText(file, LONGEST_TEXT);
+  } catch (error) {
+    if (error instanceof TooLong)
+      throw cant(name, "there is too much in it. Save the part you need as a file of its own first.");
+    throw cant(name, "it could not be read. It may be damaged.");
+  }
+}
+
+/** In words for the person, of a file that is none of those that can be read. */
+async function whyNot(file: File, name: string): Promise<string> {
+  const start = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+  // How Office saved before 2007, and how it still saves what has a password.
+  if ([0xd0, 0xcf, 0x11, 0xe0].every((byte, at) => start[at] === byte))
+    return "it has a password or is in an old format. Save it without one as .xlsx, .docx or .pptx first.";
+  if (/\.(?:csv|tsv|txt)$/i.test(name))
+    return "its letters can’t be read. Save it as UTF-8 first, which Excel calls “CSV UTF-8”.";
+  return "only pictures, PDFs, text files and Word, Excel and PowerPoint files can be read. Save it as a PDF first.";
 }
 
 /** Null when it is something else. What is past the longest that goes along is not looked at. */
@@ -101,7 +124,9 @@ async function textOf(file: Blob): Promise<string | null> {
   const most = LONGEST_TEXT * 4 + 4;
   const bytes = await file.slice(0, most).arrayBuffer();
   try {
-    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes, { stream: file.size > most });
+    const text = new TextDecoder(encodingOf(new Uint8Array(bytes)), { fatal: true }).decode(bytes, {
+      stream: file.size > most,
+    });
     return text.includes("\0") ? null : text;
   } catch {
     return null;

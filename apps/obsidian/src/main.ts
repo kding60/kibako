@@ -40,8 +40,9 @@ import {
   UNARRANGED,
 } from "./arrangement.ts";
 import { addable } from "./ask/addable.ts";
+import type { Addresses } from "./ask/addresses.ts";
 import { ASK_VIEW, AskView } from "./ask/ask-view.tsx";
-import { Asking } from "./ask/asking.ts";
+import { Chats } from "./ask/chats.ts";
 import {
   type Connection,
   connect,
@@ -50,12 +51,20 @@ import {
   type Listener,
   modelOf,
   modelsOf,
+  type Powers,
   removeRecord,
   thisComputer,
 } from "./ask/claude.ts";
 import { deleteChats } from "./ask/delete-chats.ts";
 import { type History, historyIn } from "./ask/history.ts";
-import { aboutNote, collectionInWords, instructionsFor, noteInWords, type OpenNow } from "./ask/open-now.ts";
+import {
+  aboutNote,
+  collectionInWords,
+  instructionsFor,
+  noteInWords,
+  type OpenNow,
+  subagentInstructionsFor,
+} from "./ask/open-now.ts";
 import { baseFileText } from "./base-file.ts";
 import { CARDS_VIEW, cardsOptions, KibakoCardsView } from "./cards-view.tsx";
 import { byNearness, destinations, placeOf, placeOfNote } from "./categories.ts";
@@ -95,6 +104,9 @@ interface Settings {
   keepChats: boolean;
   /** Kibako AI has notes without a type too, except those in the folders that are left out. */
   askAllNotes: boolean;
+  /** What Kibako AI can do in a chat in which the person chose nothing else. */
+  askWeb: boolean;
+  askSubagents: boolean;
   /** Folders whose ordinary notes Kibako lists nowhere. */
   hiddenFolders: string[];
   /** The Kibako sidebar and Home have been shown once; after that the person's own choice stays. */
@@ -111,6 +123,8 @@ const DEFAULTS: Settings = {
   linkWithAt: true,
   keepChats: true,
   askAllNotes: true,
+  askWeb: true,
+  askSubagents: true,
   hiddenFolders: [],
   welcomed: false,
   sidebar: UNARRANGED,
@@ -127,9 +141,10 @@ const NODE_PATH = "kibako-node-path";
 /** Which Claude answers in Kibako AI, and which ones Claude Code last said there are. */
 const MODEL = "kibako-ask-model";
 const MODELS = "kibako-ask-models";
-/** Where in this app its chats are kept: by a name of its own for each vault. And which chat was open last. */
+/** Where in this app its chats are kept: by a name of its own for each vault. */
 const HISTORY = "kibako-chats";
-const LAST_CHAT = "kibako-last-chat";
+/** What Claude Code calls the chats that it was told to keep nothing of. */
+const UNKEPT = "kibako-unkept-chats";
 /** Kibako AI has been put in the right sidebar once. */
 const ASK_SHOWN = "kibako-ask-shown";
 
@@ -149,7 +164,7 @@ export default class KibakoPlugin extends Plugin {
   /** The note chance chose last, so the next one is another. */
   private picked: string | null = null;
   /** Null on a phone, which can't run Claude Code. */
-  private asking: Asking | null = null;
+  private chats: Chats | null = null;
   /** Done when the types are read and the first screen is up. */
   private started: Promise<void> = Promise.resolve();
 
@@ -284,7 +299,8 @@ export default class KibakoPlugin extends Plugin {
     const { keepChats } = this.settings;
     const reach = this.allNotesBut();
     await this.loadSettings();
-    if (keepChats !== this.settings.keepChats) this.asking?.keepsChanged();
+    if (keepChats !== this.settings.keepChats) this.chats?.keepsChanged();
+    this.chats?.powersChanged();
     this.hide(reach);
     if (this.store.ready) await this.refresh();
   }
@@ -296,7 +312,7 @@ export default class KibakoPlugin extends Plugin {
     await Promise.allSettled([this.store.loadTypes(), this.store.loadSuggestions()]);
     this.store.ready = true;
     // What was open and is asked about again has its type now.
-    void this.asking?.restore();
+    void this.chats?.restore();
     // Tabs from when suggestions had a page of their own, which nothing draws any more.
     // Without `active`, which would bring each one forward.
     const old = this.app.workspace.getLeavesOfType("kibako-suggestions");
@@ -304,7 +320,7 @@ export default class KibakoPlugin extends Plugin {
     await this.refresh();
     await this.welcome();
     // Once: someone who closes it finds it again as a command.
-    if (this.asking && !this.app.loadLocalStorage(ASK_SHOWN)) {
+    if (this.chats && !this.app.loadLocalStorage(ASK_SHOWN)) {
       await this.app.workspace.ensureSideLeaf(ASK_VIEW, "right", { active: false, reveal: false });
       this.app.saveLocalStorage(ASK_SHOWN, true);
     }
@@ -425,7 +441,7 @@ export default class KibakoPlugin extends Plugin {
   /** After the settings changed; `reach` is what `allNotesBut` said before. */
   private hide(reach: string[] | null): void {
     this.store.hiddenFolders = this.settings.hiddenFolders;
-    if (JSON.stringify(reach) !== JSON.stringify(this.allNotesBut())) this.asking?.reachChanged();
+    if (JSON.stringify(reach) !== JSON.stringify(this.allNotesBut())) this.chats?.reachChanged();
   }
 
   async saveSettings(next: Partial<Settings>): Promise<void> {
@@ -525,6 +541,8 @@ export default class KibakoPlugin extends Plugin {
       vault.on("rename", (file, old) => {
         moved(old);
         moved(file.path);
+        // First: what follows draws the chat of what is open.
+        this.chats?.moved(old, file.path);
         // Obsidian says this of each file in a folder too.
         const pins = pinsMoved(this.settings.sidebar, old, file.path);
         if (pins !== this.settings.sidebar) void this.arrangeSidebar(pins);
@@ -576,7 +594,7 @@ export default class KibakoPlugin extends Plugin {
 
   private addAsk(host: () => Host): void {
     const openNow = () => this.openNow();
-    const asking = new Asking({
+    const chats = new Chats({
       openNow,
       mayHave: (path) => this.settings.askAllNotes && !isLeftOut(path, this.store.leftOut()),
       inWords: (open) => this.inWords(open),
@@ -586,7 +604,7 @@ export default class KibakoPlugin extends Plugin {
         const file = this.app.vault.getFileByPath(path);
         return file && this.openAs(file);
       },
-      connect: (to, session) => this.connectClaude(to, session),
+      connect: (to, session, powers, addresses) => this.connectClaude(to, session, powers, addresses),
       recalls: (session) => {
         const computer = thisComputer();
         return computer !== null && hasRecord(computer, session);
@@ -602,19 +620,19 @@ export default class KibakoPlugin extends Plugin {
       },
       keeps: () => this.settings.keepChats,
       history: this.history(),
-      lastChat: () => this.kept(LAST_CHAT),
-      keepLast: (id) => this.app.saveLocalStorage(LAST_CHAT, id),
+      powers: () => ({ web: this.settings.askWeb, subagents: this.settings.askSubagents }),
       model: () => modelOf(this.app.loadLocalStorage(MODEL)),
       keepModel: (model) => this.app.saveLocalStorage(MODEL, model),
       models: () => modelsOf(this.app.loadLocalStorage(MODELS)),
       keepModels: (models) => this.app.saveLocalStorage(MODELS, models),
       refused: (name) => void new Notice(`${name} can’t be used with your Claude account`),
     });
-    this.asking = asking;
-    this.registerView(ASK_VIEW, (leaf) => new AskView(leaf, host, asking, openNow));
-    this.register(() => asking.close());
+    this.chats = chats;
+    this.removeUnkept();
+    this.registerView(ASK_VIEW, (leaf) => new AskView(leaf, host, chats, openNow));
+    this.register(() => chats.close());
     // Reloading or closing the window doesn't unload plugins.
-    this.registerDomEvent(window, "beforeunload", () => asking.close());
+    this.registerDomEvent(window, "beforeunload", () => chats.close());
     this.addCommand({
       id: "ask",
       name: "Open AI chat",
@@ -625,6 +643,20 @@ export default class KibakoPlugin extends Plugin {
   private async showAsk(): Promise<void> {
     const leaf = await this.app.workspace.ensureSideLeaf(ASK_VIEW, "right", { active: true, reveal: true });
     if (leaf.view instanceof AskView) leaf.view.focusBox();
+  }
+
+  /** Claude Code's names for the chats that were not to be kept. */
+  private unkept(): string[] {
+    const ids: unknown = this.app.loadLocalStorage(UNKEPT);
+    return Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : [];
+  }
+  /** What it wrote down of them when Obsidian was closed in the middle of an answer. */
+  private removeUnkept(): void {
+    const ids = this.unkept();
+    const computer = ids.length > 0 ? thisComputer() : null;
+    if (!computer) return;
+    for (const id of ids) removeRecord(computer, id);
+    this.app.saveLocalStorage(UNKEPT, null);
   }
 
   /** Of what is kept on this computer. */
@@ -660,19 +692,29 @@ export default class KibakoPlugin extends Plugin {
 
   async keepChats(keepChats: boolean): Promise<void> {
     const saved = this.saveSettings({ keepChats });
-    this.asking?.keepsChanged();
+    this.chats?.keepsChanged();
+    await saved;
+  }
+  async usePowers(powers: Partial<Pick<Settings, "askWeb" | "askSubagents">>): Promise<void> {
+    const saved = this.saveSettings(powers);
+    this.chats?.powersChanged();
     await saved;
   }
   deleteChats(): void {
-    if (!this.asking?.past.length) new Notice("There are no chats to delete.");
+    if (!this.chats?.past.length) new Notice("There are no chats to delete.");
     else
       deleteChats(
-        this.asking,
-        this.asking.past.map(({ id }) => id),
+        this.chats,
+        this.chats.past.map(({ id }) => id),
       );
   }
 
-  private async connectClaude(to: Listener, session: string | null): Promise<Connection> {
+  private async connectClaude(
+    to: Listener,
+    session: string | null,
+    powers: Powers,
+    addresses: Addresses,
+  ): Promise<Connection> {
     const { adapter } = this.app.vault;
     const computer = thisComputer();
     if (!computer || !(adapter instanceof FileSystemAdapter))
@@ -691,10 +733,14 @@ export default class KibakoPlugin extends Plugin {
         server,
         vault: adapter.getBasePath(),
         allNotesBut: this.allNotesBut(),
-        instructions: instructionsFor(this.settings.askAllNotes),
+        instructions: instructionsFor(this.settings.askAllNotes, powers),
+        powers,
+        addresses,
+        instructionsForSubagents: subagentInstructionsFor(powers),
         model: modelOf(this.app.loadLocalStorage(MODEL)),
         folder: adapter.getFullPath(this.manifest.dir ?? this.app.vault.configDir),
         session,
+        unkept: (id) => this.app.saveLocalStorage(UNKEPT, [...this.unkept(), id].slice(-100)),
       },
       to,
     );
@@ -1526,9 +1572,27 @@ class KibakoSettings extends PluginSettingTab {
           .onChange((askAllNotes) => void plugin.saveSettings({ askAllNotes })),
       );
     new Setting(containerEl)
+      .setName("Web access")
+      .setDesc(
+        "Claude can search the web and open pages to answer you. The words of a search go to a search engine. This counts in every chat, unless you turned it on or off there with the + in the box.",
+      )
+      .addToggle((t) =>
+        t.setValue(plugin.settings.askWeb).onChange((askWeb) => void plugin.usePowers({ askWeb })),
+      );
+    new Setting(containerEl)
+      .setName("Subagents")
+      .setDesc(
+        "For a large question, Claude can start helpers that each look into a part of it. They use more of your Claude plan. This too can be changed in one chat.",
+      )
+      .addToggle((t) =>
+        t
+          .setValue(plugin.settings.askSubagents)
+          .onChange((askSubagents) => void plugin.usePowers({ askSubagents })),
+      );
+    new Setting(containerEl)
       .setName("Keep chats")
       .setDesc(
-        "On: you can go back to your last 100 chats, and the one you had open is there when Obsidian opens again. They are kept on this computer, outside your vault. Off: nothing more is kept, also not what you add to an earlier chat. Chats from before stay until you delete them.",
+        "On: you can go back to your last 100 chats, and each note’s last chat is there when you open the note again, also after Obsidian was closed. They are kept on this computer, outside your vault. Off: nothing more is kept, also not what you add to an earlier chat. Chats from before stay until you delete them.",
       )
       .addToggle((t) =>
         t.setValue(plugin.settings.keepChats).onChange((keep) => void plugin.keepChats(keep)),

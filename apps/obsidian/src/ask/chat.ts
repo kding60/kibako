@@ -1,12 +1,26 @@
 // One chat in Kibako AI: what was asked, what came back so far, and the program that answers. Knows nothing
 // of Obsidian or of how the program is started.
-import { type Abilities, abilitiesOf, type Connection, type Line, type Listener } from "./claude.ts";
+import {
+  type Abilities,
+  abilitiesOf,
+  type Connection,
+  isRefused,
+  type Line,
+  type Listener,
+  OPENED_AS,
+} from "./claude.ts";
 import type { Attached, FileBlock } from "./files.ts";
 
 /** What the assistant did. */
 export type Did =
   | { kind: "searched"; words: string }
   | { kind: "read"; note: string }
+  /** On the web. */
+  | { kind: "online"; words: string }
+  /** `failed`: it was asked for, and didn't come. */
+  | { kind: "opened"; address: string; failed?: true }
+  /** A subagent did. */
+  | { kind: "helped"; task: string }
   | { kind: "saved"; note: string; isNew: boolean }
   /** Waits for the person in `file`. `decided` once it doesn't: "elsewhere" when that was not in this chat. */
   | { kind: "suggested"; note: string; file: string; deletes: boolean; decided?: Decided };
@@ -20,6 +34,10 @@ export type Part = { kind: "said"; text: string } | { kind: "summed" } | Did;
 export type Doing =
   | { kind: "searched"; words: string }
   | { kind: "read"; note: string }
+  | { kind: "online"; words: string }
+  | { kind: "opened"; address: string }
+  /** What each subagent that is at work looks into. */
+  | { kind: "helping"; tasks: string[] }
   | { kind: "writing" }
   | { kind: "summing" };
 
@@ -101,6 +119,10 @@ type Block = { type?: string; text?: string; id?: string; name?: string; input?:
 
 const WRITES = /^(?:create|change|delete)_note$/;
 const TOOL = "mcp__kibako__";
+/** Claude Code's own that it can have. The last was called Task before. */
+const OTHER_TOOLS = /^(?:WebSearch|WebFetch|Agent|Task)$/;
+const isSubagent = (tool: string) => tool === "Agent" || tool === "Task";
+const wordsOf = (value: unknown) => (typeof value === "string" ? value.trim() : "");
 const textIn = (content: unknown): string =>
   typeof content === "string"
     ? content
@@ -110,6 +132,16 @@ const textIn = (content: unknown): string =>
 
 /** What a finished tool call comes to for the person; null for one that did nothing they would miss. */
 function didOf(tool: string, input: Record<string, unknown>, result: string, failed: boolean): Did | null {
+  // The web has heard of these, and a subagent was at work, whatever came of it.
+  if (tool === "WebFetch" || isSubagent(tool)) {
+    if (isRefused(result) || /^REDIRECT DETECTED/.test(result)) return null;
+    if (isSubagent(tool))
+      return { kind: "helped", task: wordsOf(input.description) || "a part of the question" };
+    const address = wordsOf(input.url);
+    if (!/^https?:\/\//i.test(address)) return null;
+    const isGone = failed || /^The server returned HTTP [45]/.test(result);
+    return { kind: "opened", address, ...(isGone && { failed: true as const }) };
+  }
   if (failed) return null;
   const path = typeof input.path === "string" ? input.path : "";
   switch (tool) {
@@ -119,6 +151,10 @@ function didOf(tool: string, input: Record<string, unknown>, result: string, fai
       return typeof input.query === "string" && input.query.trim() !== ""
         ? { kind: "searched", words: input.query.trim() }
         : null;
+    case "WebSearch": {
+      const words = wordsOf(input.query);
+      return words === "" ? null : { kind: "online", words };
+    }
     case "create_note":
     case "change_note":
     case "delete_note": {
@@ -133,11 +169,11 @@ function didOf(tool: string, input: Record<string, unknown>, result: string, fai
 }
 
 function doingOf(tool: string, input: Record<string, unknown>): Doing | undefined {
-  if (tool === "read_note" || tool === "search_notes") {
-    const did = didOf(tool, input, "", false);
-    return did?.kind === "read" || did?.kind === "searched" ? did : undefined;
-  }
-  return WRITES.test(tool) ? { kind: "writing" } : undefined;
+  if (WRITES.test(tool)) return { kind: "writing" };
+  const did = didOf(tool, input, "", false);
+  return did?.kind === "read" || did?.kind === "searched" || did?.kind === "online" || did?.kind === "opened"
+    ? did
+    : undefined;
 }
 
 /** What went wrong, as the person can act on it. */
@@ -170,7 +206,7 @@ export class Chat {
   /** Of the connection that is wanted now: one that was closed has nothing more to say. */
   private run = 0;
   /** Tool calls that have not come back. */
-  private calls = new Map<string, { tool: string; input: Record<string, unknown> }>();
+  private calls = new Map<string, { tool: string; input: Record<string, unknown>; isSub: boolean }>();
   /** Text of this message came in pieces, so the whole of it that follows is known. */
   private inPieces = false;
   private stopping = false;
@@ -402,6 +438,12 @@ export class Chat {
       if (subtype === "success" && request_id?.startsWith("start-")) this.news.can?.(abilitiesOf(response));
       return;
     }
+    if (line.type === OPENED_AS) {
+      for (const [id, call] of this.calls)
+        if (call.tool === "WebFetch" && call.input.url === line.asked)
+          this.calls.set(id, { ...call, input: { ...call.input, url: line.url } });
+      return;
+    }
     if (line.uuid !== undefined && (line.type === "assistant" || line.type === "user")) {
       if (this.seen.has(line.uuid)) return;
       this.seen.add(line.uuid);
@@ -411,7 +453,14 @@ export class Chat {
       this.summedUp = true;
       if (this.answering) this.add({ kind: "summed" });
     }
-    if (!this.answering || line.parent_tool_use_id) return;
+    if (!this.answering) return;
+    if (line.parent_tool_use_id) {
+      // What a subagent looks at, and not what it says: that is for the assistant.
+      const { content } = (line.message ?? {}) as { content?: unknown };
+      if (line.type === "assistant" && Array.isArray(content)) this.called(content, true);
+      else if (line.type === "user") this.results(content);
+      return;
+    }
     if (line.type === "system" && line.subtype === "init") {
       const servers = (line.mcp_servers ?? []) as { name?: string; status?: string }[];
       if (servers.some((s) => s.name === "kibako" && s.status === "failed")) {
@@ -454,19 +503,33 @@ export class Chat {
     }
   }
 
+  private called(blocks: Block[], isSub = false): void {
+    for (const { type, id, name = "", input = {} } of blocks) {
+      const isOwn = name.startsWith(TOOL);
+      if (type !== "tool_use" || !id || !(isOwn || OTHER_TOOLS.test(name))) continue;
+      const tool = isOwn ? name.slice(TOOL.length) : name;
+      this.calls.set(id, { tool, input, isSub });
+      const wrote = WRITES.test(tool);
+      this.change((turn) => ({ ...turn, wrote: turn.wrote || wrote, doing: this.busyWith() }));
+      // At once: the words have left the computer, also when nothing comes back.
+      const searched = tool === "WebSearch" && didOf(tool, input, "", false);
+      if (searched) this.add(searched);
+      this.tellSoon();
+    }
+  }
+
+  /** With its subagents while there are any: what they do in turn goes by too fast to read. */
+  private busyWith(): Doing | undefined {
+    const own = [...this.calls.values()].filter(({ isSub }) => !isSub);
+    const tasks = own.filter(({ tool }) => isSubagent(tool)).map(({ input }) => wordsOf(input.description));
+    if (tasks.length > 0) return { kind: "helping", tasks };
+    const last = own.at(-1);
+    return last && doingOf(last.tool, last.input);
+  }
+
   private whole(blocks: Block[]): void {
+    this.called(blocks);
     for (const block of blocks) {
-      if (block.type === "tool_use" && block.id && block.name?.startsWith(TOOL)) {
-        const call = { tool: block.name.slice(TOOL.length), input: block.input ?? {} };
-        this.calls.set(block.id, call);
-        const wrote = WRITES.test(call.tool);
-        this.change((turn) => ({
-          ...turn,
-          wrote: turn.wrote || wrote,
-          doing: doingOf(call.tool, call.input),
-        }));
-        this.tellSoon();
-      }
       if (block.type !== "text") continue;
       if (this.inPieces) this.inPieces = false;
       else this.add({ kind: "said", text: block.text ?? "" });
@@ -475,13 +538,17 @@ export class Chat {
 
   private results(content: unknown): void {
     if (!Array.isArray(content)) return;
-    this.change((turn) => ({ ...turn, doing: undefined }));
     for (const block of content as (Block & { is_error?: boolean })[]) {
       const call = block.tool_use_id ? this.calls.get(block.tool_use_id) : undefined;
-      if (!call) continue;
-      const did = didOf(call.tool, call.input, textIn(block.content), block.is_error === true);
+      if (!call || !block.tool_use_id) continue;
+      this.calls.delete(block.tool_use_id);
+      const did =
+        call.tool !== "WebSearch" &&
+        didOf(call.tool, call.input, textIn(block.content), block.is_error === true);
       if (did) this.add(did);
     }
+    this.change((turn) => ({ ...turn, doing: this.busyWith() }));
+    this.tellSoon();
   }
 
   private change(next: (turn: Turn) => Turn): void {

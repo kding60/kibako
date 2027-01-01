@@ -5,12 +5,15 @@ import { cn } from "cn";
 import { Menu, Notice } from "obsidian";
 import {
   type DragEvent,
+  Fragment,
   type KeyboardEvent,
+  type MouseEvent,
   type ReactNode,
   type RefObject,
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -22,11 +25,13 @@ import { Answer } from "./answer.tsx";
 import type { Asking, Queued } from "./asking.ts";
 import { ToSend, WentAlong } from "./attached.tsx";
 import { type Did, type Part, questionsIn, type Turn, turnOf } from "./chat.ts";
+import type { Chats } from "./chats.ts";
+import type { Powers } from "./claude.ts";
 import { answerTo, type Command, commandIn, matching } from "./commands.ts";
 import { deleteChats } from "./delete-chats.ts";
 import { pastedFiles } from "./files.ts";
 import { titleOf as chatTitleOf } from "./history.ts";
-import type { OpenNow } from "./open-now.ts";
+import { type OpenNow, titleAt } from "./open-now.ts";
 import { Past } from "./past.tsx";
 import { lookedFor, offeredFor, type Place, placesIn, without } from "./places.ts";
 
@@ -43,7 +48,21 @@ type Row =
   | { kind: "said"; text: string }
   | { kind: "summed" }
   | { kind: "looks"; searched: string[]; read: string[] }
-  | Exclude<Did, { kind: "searched" | "read" }>;
+  | { kind: "web"; searched: string[]; opened: string[]; tried: string[] }
+  | { kind: "helpers"; tasks: string[] }
+  | Exclude<Did, { kind: "searched" | "read" | "online" | "opened" | "helped" }>;
+type Looking = Extract<Row, { kind: "looks" | "web" | "helpers" }>;
+const isActivity = (row: Row): row is Looking =>
+  row.kind === "looks" || row.kind === "web" || row.kind === "helpers";
+/** Where it goes, and into which list. Subagents look at many things at once, so each kind has one line. */
+function lineFor(rows: Row[], made: Looking): Looking {
+  for (const row of rows.toReversed()) {
+    if (!isActivity(row)) break;
+    if (row.kind === made.kind) return row;
+  }
+  rows.push(made);
+  return made;
+}
 
 export function rowsOf(parts: readonly Part[]): Row[] {
   const rows: Row[] = [];
@@ -51,35 +70,51 @@ export function rowsOf(parts: readonly Part[]): Row[] {
     if (part.kind === "said") {
       if (part.text.trim() !== "") rows.push(part);
     } else if (part.kind === "searched" || part.kind === "read") {
-      let last = rows.at(-1);
-      if (last?.kind !== "looks") {
-        last = { kind: "looks", searched: [], read: [] };
-        rows.push(last);
-      }
-      const [list, one] = part.kind === "read" ? [last.read, part.note] : [last.searched, part.words];
-      if (!list.includes(one)) list.push(one);
+      const row = lineFor(rows, { kind: "looks", searched: [], read: [] });
+      if (row.kind !== "looks") continue;
+      if (part.kind === "read") addOnce(row.read, part.note);
+      else addOnce(row.searched, part.words);
+    } else if (part.kind === "online" || part.kind === "opened") {
+      const row = lineFor(rows, { kind: "web", searched: [], opened: [], tried: [] });
+      if (row.kind !== "web") continue;
+      if (part.kind === "opened") addOnce(part.failed ? row.tried : row.opened, part.address);
+      else addOnce(row.searched, part.words);
+    } else if (part.kind === "helped") {
+      const row = lineFor(rows, { kind: "helpers", tasks: [] });
+      if (row.kind === "helpers") row.tasks.push(part.task);
     } else if (!rows.some((row) => isSame(row, part))) rows.push(part);
   }
   return rows;
 }
+const addOnce = (list: string[], one: string) => {
+  if (!list.includes(one)) list.push(one);
+};
 const isSame = (a: Row, b: Row): boolean =>
   (a.kind === "saved" && b.kind === "saved" && a.note === b.note && a.isNew === b.isNew) ||
   (a.kind === "suggested" && b.kind === "suggested" && a.file === b.file);
 
-/** The first two, and how many more. */
+/** The first two, and how many more, which are there when that is pressed. */
 function Some({ of, one }: { of: string[]; one: (item: string) => ReactNode }) {
-  const [first = "", second] = of;
-  const more = of.length - 2;
+  const [isAll, setAll] = useState(false);
+  const shown = isAll ? of : of.slice(0, 2);
+  const more = of.length - shown.length;
   return (
     <>
-      {one(first)}
-      {second === undefined ? null : (
+      {shown.map((item, at) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: items are only ever added at the end
+        <Fragment key={at}>
+          {at === 0 ? "" : at === of.length - 1 ? " and " : ", "}
+          {one(item)}
+        </Fragment>
+      ))}
+      {more > 0 ? (
         <>
-          {more > 0 ? ", " : " and "}
-          {one(second)}
+          {" and "}
+          <button type="button" className="link" aria-expanded={false} onClick={() => setAll(true)}>
+            {more} more
+          </button>
         </>
-      )}
-      {more > 0 ? ` and ${more} more` : null}
+      ) : null}
     </>
   );
 }
@@ -102,6 +137,51 @@ function Looked({ searched, read }: { searched: string[]; read: string[] }) {
   );
 }
 
+const PageLink = ({ address, name }: { address: string; name: string }) => (
+  <a className="link" href={address} title={address} target="_blank" rel="noopener noreferrer nofollow">
+    {name}
+  </a>
+);
+
+/** Its site, and the end of its address too when there is another page of that site. */
+function nameOfPage(address: string, all: readonly string[]): string {
+  const site = siteOf(address);
+  if (all.filter((one) => siteOf(one) === site).length < 2) return site;
+  const end = address.replace(/^https?:\/\/[^/?#]*|\/+$/gi, "").replace(/^.*\/(?=.)/, "");
+  return end === "" ? site : `${site}/…/${end.length > 30 ? `${end.slice(0, 29)}…` : end}`;
+}
+
+function Browsed({ searched, opened, tried }: Extract<Row, { kind: "web" }>) {
+  const pages = (of: string[]) => (
+    <Some
+      of={of}
+      one={(address) => <PageLink address={address} name={nameOfPage(address, [...opened, ...tried])} />}
+    />
+  );
+  const parts = [
+    searched.length > 0 && (
+      <Fragment key="searched">
+        searched the web for <Some of={searched} one={(words) => `“${words}”`} />
+      </Fragment>
+    ),
+    opened.length > 0 && <Fragment key="opened">opened {pages(opened)}</Fragment>,
+    tried.length > 0 && <Fragment key="tried">could not open {pages(tried)}</Fragment>,
+  ].filter(Boolean);
+  return (
+    <Line icon="globe">
+      <span className="inline-block first-letter:uppercase">
+        {parts.map((part, at) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: three at most, always in this order
+          <Fragment key={at}>
+            {at > 0 ? ", " : ""}
+            {part}
+          </Fragment>
+        ))}
+      </span>
+    </Line>
+  );
+}
+
 function Line({ icon, children }: { icon: string; children: ReactNode }) {
   return (
     <p className="flex gap-2 text-muted-foreground text-xs">
@@ -111,6 +191,13 @@ function Line({ icon, children }: { icon: string; children: ReactNode }) {
   );
 }
 
+/** What can be turned on in a chat, as its menu calls it. */
+const POWERS: Record<keyof Powers, { icon: string; name: string; off: string }> = {
+  web: { icon: "globe", name: "Web access", off: "No web access" },
+  subagents: { icon: "network", name: "Subagents", off: "No subagents" },
+};
+const ALL_POWERS = ["web", "subagents"] as const;
+
 const DECIDED = {
   approved: { icon: "check", word: "Approved" },
   rejected: { icon: "x", word: "Rejected" },
@@ -119,6 +206,14 @@ const DECIDED = {
 
 function Deed({ did }: { did: Exclude<Row, { kind: "said" }> }) {
   if (did.kind === "looks") return <Looked searched={did.searched} read={did.read} />;
+  if (did.kind === "web") return <Browsed {...did} />;
+  if (did.kind === "helpers")
+    return (
+      <Line icon={POWERS.subagents.icon}>
+        {did.tasks.length === 1 ? "A subagent" : `${did.tasks.length} subagents`} looked into{" "}
+        <Some of={did.tasks} one={(task) => `“${task}”`} />
+      </Line>
+    );
   if (did.kind === "summed")
     return <Line icon="check">Summed up what was said, so there is room for more</Line>;
   if (did.kind === "saved")
@@ -144,11 +239,20 @@ const busyWith = (doing: Turn["doing"]): string =>
     ? `Reading ${titleOf(doing.note)}…`
     : doing?.kind === "searched"
       ? `Searching for “${doing.words}”…`
-      : doing?.kind === "writing"
-        ? "Writing it in your notes…"
-        : doing?.kind === "summing"
-          ? "Summing up the chat…"
-          : "Thinking…";
+      : doing?.kind === "online"
+        ? `Searching the web for “${doing.words}”…`
+        : doing?.kind === "opened"
+          ? `Opening ${siteOf(doing.address)}…`
+          : doing?.kind === "helping"
+            ? `${doing.tasks.length === 1 ? "A subagent is" : `${doing.tasks.length} subagents are`} at work: ${doing.tasks.map((task) => `“${task}”`).join(", ")}…`
+            : doing?.kind === "writing"
+              ? "Writing it in your notes…"
+              : doing?.kind === "summing"
+                ? "Summing up the chat…"
+                : "Thinking…";
+
+/** Such as example.com. */
+const siteOf = (address: string) => address.replace(/^https?:\/\/(?:www\.)?/i, "").replace(/[/?#].*$/, "");
 
 const UNDER = "h-6 w-7 px-0 sm:h-6 [&_svg]:size-3.5";
 
@@ -197,7 +301,6 @@ function Exchange({
   toBox: () => void;
   askAgain: () => void;
 }) {
-  const chatId = asking.id;
   const turn = asking.shownOf(answers);
   const newest = answers.at(-1) ?? turn;
   const command = commandIn(turn.asked)?.name;
@@ -271,7 +374,7 @@ function Exchange({
         brief
         onNone={toBox}
         onDecided={({ file, note, change }, approved) =>
-          asking.decided({ file, note, deletes: !change }, approved ? "approved" : "rejected", chatId)
+          asking.decided({ file, note, deletes: !change }, approved ? "approved" : "rejected")
         }
       />
       {state === "answering" && (turn.stopping || turn.doing || rows.at(-1)?.kind !== "said") ? (
@@ -489,10 +592,33 @@ function useCovered(within: RefObject<HTMLElement | null>): number {
 
 const ICON_BUTTON = "size-8 px-0 sm:h-8 [&_svg]:size-4";
 
-export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: OpenNow | null }) {
+interface Shown {
+  host: Host;
+  chats: Chats;
+  open: OpenNow | null;
+}
+/** Another page begins anew with its own chat: what was being chosen, and how far it was scrolled, is of the one before. */
+export function Ask(props: Shown) {
+  const visit = useSyncExternalStore(props.chats.onChange, () => props.chats.visit);
+  return <Panel key={visit} {...props} />;
+}
+
+function Panel({ host: plugin, chats, open }: Shown) {
+  // A note's name on a suggestion is a button. What is suggested stays beside the note, to be decided.
+  const host = useMemo(
+    (): Host => ({
+      ...plugin,
+      openPage: (path, pane) => {
+        chats.follow();
+        plugin.openPage(path, pane);
+      },
+    }),
+    [plugin, chats],
+  );
+  const asking = useSyncExternalStore(chats.onChange, () => chats.shown);
   const { chat } = asking;
   const turns = useSyncExternalStore(chat.subscribe, chat.shown);
-  const [words, setWords] = useState("");
+  const words = useSyncExternalStore(asking.onChange, () => asking.words);
   const [, redraw] = useState(0);
   const box = useRef<HTMLTextAreaElement>(null);
   const { all, away, toEnd, toTop } = useEnd();
@@ -511,15 +637,20 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
   useSyncExternalStore(asking.onChange, () => asking.showing);
   const questions = questionsIn(turns);
   const queue = useSyncExternalStore(asking.onChange, () => asking.queue);
-  const past = useSyncExternalStore(asking.onChange, () => asking.past);
+  const past = useSyncExternalStore(chats.onChange, () => chats.past);
+  useSyncExternalStore(chats.onChange, () => chats.answering);
+  const { elsewhere } = chats;
   const files = useSyncExternalStore(asking.onChange, () => asking.files);
   const reading = useSyncExternalStore(asking.onChange, () => asking.reading);
+  const powers = useSyncExternalStore(asking.onChange, () => asking.powers);
+  /** Said only when it is not as the settings have it. */
+  const unusual = ALL_POWERS.filter((power) => powers[power] !== asking.usual[power]);
+  /** What was turned on or off last, for a screen reader: the keyboard stays in the box. */
+  const [turned, setTurned] = useState("");
   const isReading = reading.length > 0;
   const picker = useRef<HTMLInputElement>(null);
   /** Files are held over the panel. */
   const [isOver, setOver] = useState(false);
-  /** Sent in this chat while a file was still being read: what is in the box, or the words of a button. */
-  const due = useRef<{ chat: string; say: string | null } | null>(null);
   const [isLooking, setLooking] = useState(false);
   useLayoutEffect(() => {
     if (isLooking) toTop();
@@ -533,6 +664,7 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
       model,
       commands: asking.commands,
       hasChat: turns.length > 0,
+      powers,
     });
   const sought = isHidden ? null : lookedFor(words, caret, asking.known);
   /** Read once for each @, not at every key. */
@@ -573,12 +705,10 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
     if (chosen === null && first !== undefined && !isModels) setChosen(first);
   }, [chosen, first, isModels]);
   const write = (text: string, to = text.length) => {
-    setWords(text);
+    asking.write(text);
     setCaret(to);
     setChosen(null);
     setHidden(false);
-    // Not half of what is still being written.
-    if (due.current?.say === null) due.current = null;
     // It takes a second to start: by the time the question is written it is there.
     if (text !== "") void chat.warm();
   };
@@ -608,9 +738,14 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
     putIn(`${from}@${words.slice(caret)}`, from.length + 1);
     toBox();
   };
+  const turn = (power: keyof Powers, isOn: boolean) => {
+    asking.allow(power, isOn);
+    setTurned(`${POWERS[power].name}: ${isOn ? "on" : "off"} in this chat`);
+    toBox();
+  };
   const chooseWhat = (button: HTMLElement) => {
     const { left, top } = button.getBoundingClientRect();
-    new Menu()
+    const menu = new Menu()
       // The computer's own menu doesn't count as a press, without which no files can be chosen.
       .setUseNativeMenu(false)
       .addItem((item) => item.setTitle("Notes or folders").setIcon("at-sign").onClick(typeAt))
@@ -620,7 +755,16 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
           .setIcon("paperclip")
           .onClick(() => picker.current?.click()),
       )
-      .showAtPosition({ x: left, y: top }, button.ownerDocument);
+      .addSeparator();
+    for (const power of ALL_POWERS)
+      menu.addItem((item) =>
+        item
+          .setTitle(`${POWERS[power].name} in this chat`)
+          .setIcon(POWERS[power].icon)
+          .setChecked(powers[power])
+          .onClick(() => turn(power, !powers[power])),
+      );
+    menu.showAtPosition({ x: left, y: top }, button.ownerDocument);
   };
   const toBox = useCallback(() => box.current?.focus(), []);
 
@@ -630,11 +774,7 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
     toBox();
     void chat.warm();
     const wrong: string[] = [];
-    await asking.attach(given, (why) => {
-      wrong.push(why);
-      // It was to go with this one.
-      due.current = null;
-    });
+    await asking.attach(given, (why) => void wrong.push(why));
     if (wrong.length > 0) {
       const more = wrong.length - 3;
       const last = more > 0 ? [`${more} more could not be added.`] : [];
@@ -667,12 +807,17 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
     toEnd();
     void asking.say(asked.trim());
   };
+  const sendWhenRead = (say: string | null) => {
+    toEnd();
+    asking.sayWhenRead(say);
+  };
   const pick = (command: Command) => {
     write("");
     if (command.kind === "say") start(command.starter, "");
     else if (command.kind === "new") restart();
     else if (command.kind === "history") return setLooking(true);
     else if (command.kind === "use") asking.use(command.model.id);
+    else if (command.kind === "power") turn(command.power, !command.isOn);
     else if (command.kind === "run") send(`/${command.name}`);
     else {
       putIn("/model ");
@@ -680,7 +825,7 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
     toBox();
   };
   const restart = () => {
-    asking.clear(words);
+    chats.startAnew();
     toEnd();
     toBox();
   };
@@ -698,8 +843,22 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
       (c) => c.kind !== "use" && (written === `/${c.name}` || (c.kind === "new" && written === "/clear")),
     );
     if (whole) return pick(whole);
+    // "/web who made this?" is a question for which it is turned on.
+    const [, power, question] = /^\/(web|subagents)\s+(\S[\s\S]*)$/i.exec(words.trim()) ?? [];
+    if (power && question) {
+      turn(power.toLowerCase() as keyof Powers, true);
+      // Files that are still being read go with it.
+      if (isReading) {
+        putIn(question);
+        sendWhenRead(null);
+        return;
+      }
+      send(question);
+      write("");
+      return;
+    }
     if (isReading) {
-      due.current = { chat: asking.id, say: null };
+      sendWhenRead(null);
       return;
     }
     if (isEmpty) return;
@@ -707,24 +866,13 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
     write("");
     toBox();
   };
-  const goOn = useRef(submit);
-  goOn.current = () => {
-    const { chat: id, say } = due.current ?? {};
-    due.current = null;
-    if (id !== asking.id) return;
-    if (say) send(say);
-    else submit();
-  };
-  useEffect(() => {
-    if (!isReading) goOn.current();
-  }, [isReading]);
   const askAgain = () => {
     toEnd();
     void asking.askAgain();
     toBox();
   };
   const start = ({ say, finish }: Starter, written = words) => {
-    if (!finish && isReading) due.current = { chat: asking.id, say };
+    if (!finish && isReading) sendWhenRead(say);
     else if (!finish) send(say);
     else {
       // Also before what is written already, such as an answer that was pasted first.
@@ -769,25 +917,36 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
       submit();
     }
   };
+  const onLink = (event: MouseEvent) => {
+    if ((event.target as Element).closest?.("a:not([target])")) chats.follow();
+  };
   if (isLooking)
     return (
       <div ref={all} className="min-h-full px-4 text-foreground">
         <Past
           chats={past}
-          now={{ id: asking.id, answering }}
+          now={asking.id}
+          isAnswering={(id) => chats.isAnswering(id)}
           covered={covered}
           open={(id) => {
-            asking.open(id, words);
+            chats.open(id);
             back();
           }}
-          remove={(id) => deleteChats(asking, [id], words)}
-          settings={asking.keeps ? null : host.openSettings}
+          remove={(id) => deleteChats(chats, [id])}
+          settings={chats.keeps ? null : host.openSettings}
           close={back}
         />
       </div>
     );
   return (
-    <div ref={all} className="flex min-h-full flex-col px-4 text-foreground" {...dropping}>
+    <div
+      ref={all}
+      className="flex min-h-full flex-col px-4 text-foreground"
+      // Before the link is followed.
+      onClickCapture={onLink}
+      onAuxClickCapture={onLink}
+      {...dropping}
+    >
       <div className="kibako-ask-paper kibako-ask-top sticky top-0 z-10 -mx-4 flex h-11 shrink-0 items-center gap-0.5 pr-2.5 pl-4">
         {/* Before a question there is a heading below. */}
         {turns.length === 0 ? null : (
@@ -857,6 +1016,9 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
         </>
       )}
       <p role="status" className="sr-only">
+        {turned}
+      </p>
+      <p role="status" className="sr-only">
         {/* What went wrong says so itself. */}
         {answering
           ? `Claude is answering${queue.length > 0 ? `, ${queue.length} more to go` : ""}`
@@ -882,6 +1044,21 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
           >
             <Icon name="arrow-down" />
           </button>
+        ) : null}
+        {elsewhere && turns.length > 0 ? (
+          <p className="mb-2 px-1 text-muted-foreground text-xs">
+            This chat began {asking.page === null ? "with no page open" : `on ${titleAt(asking.page)}`}.{" "}
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                chats.showOwn();
+                toBox();
+              }}
+            >
+              {elsewhere.to === null ? "Open the chat without a page" : `Open the chat of ${elsewhere.to}`}
+            </button>
+          </p>
         ) : null}
         {starters.length > 0 ? (
           <div className="mb-2 flex flex-wrap gap-1.5">
@@ -919,6 +1096,32 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
               at={at}
               point={setChosen}
             />
+          ) : null}
+          {unusual.length > 0 || asking.isLater ? (
+            <ul aria-label="Only in this chat" className="m-0 flex list-none flex-wrap gap-1 p-1.5 pb-0">
+              {unusual.map((power) => (
+                <li key={power} className="flex min-w-0">
+                  <button
+                    type="button"
+                    className={cn(
+                      CHIP,
+                      powers[power]
+                        ? "border-transparent bg-foreground/6 text-foreground hover:bg-foreground/10"
+                        : "border-input border-dashed text-muted-foreground hover:text-foreground",
+                    )}
+                    aria-label={`${POWERS[power].name}: ${powers[power] ? "on in this chat. Turn off" : "off in this chat. Turn on"}`}
+                    onClick={() => turn(power, !powers[power])}
+                  >
+                    <Icon name={POWERS[power].icon} className="[&>svg]:size-3.5" />
+                    <span className="truncate">{powers[power] ? POWERS[power].name : POWERS[power].off}</span>
+                    <Icon name="x" className="text-muted-foreground [&>svg]:size-3.5" />
+                  </button>
+                </li>
+              ))}
+              {asking.isLater ? (
+                <li className="self-center px-1 text-muted-foreground text-xs">From your next question</li>
+              ) : null}
+            </ul>
           ) : null}
           <ToSend
             files={files}
@@ -988,13 +1191,13 @@ export function Ask({ host, asking, open }: { host: Host; asking: Asking; open: 
               <button
                 type="button"
                 className={cn(buttonClass.quiet, "size-7 shrink-0 px-0 sm:h-7")}
-                aria-label="Add to your question"
+                aria-label="Add to your question, or turn something on"
                 aria-haspopup="menu"
                 // Or the box loses the focus, and with it where the caret was.
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={(event) => chooseWhat(event.currentTarget)}
               >
-                <Icon name="paperclip" className="[&>svg]:size-3.5" />
+                <Icon name="plus" className="[&>svg]:size-4" />
               </button>
               <input
                 ref={picker}
