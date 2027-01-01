@@ -31,16 +31,27 @@ describe("attached files", () => {
       },
     });
     expect(await contentOf(await from(["crème"], "a.txt"))).toEqual({ text: "crème" });
+    expect(
+      await contentOf(await from([new Uint8Array([0xff, 0xfe, 0xe8, 0, 9, 0, 49, 0])], "a.txt")),
+    ).toEqual({
+      text: "è\t1",
+    });
     // Some programs write something before it, and a text can be about PDFs.
     expect((await from([new Uint8Array([0xff, 0]), "\n%PDF-1.7"], "Menu")).kind).toBe("pdf");
     expect((await from(["# PDFs\nThey begin with %PDF-1.7."], "format.md")).kind).toBe("text");
   });
 
   it("say why they can't be added", async () => {
-    await expect(from([new Uint8Array([80, 75, 3, 4, 0, 0])], "Costs.xlsx")).rejects.toThrow(
-      "“Costs.xlsx” can’t be added: only pictures, PDFs and text files can be read.",
+    await expect(from([new Uint8Array([0, 1, 2])], "Song.mp3")).rejects.toThrow(
+      "“Song.mp3” can’t be added: only pictures, PDFs, text files and Word, Excel and PowerPoint files can be read.",
     );
-    await expect(from([new Uint8Array([0xff, 0xfe, 0x41])], "odd.txt")).rejects.toThrow("Save it as a PDF");
+    await expect(from([new Uint8Array([80, 75, 3, 4, 0, 0])], "Costs.xlsx")).rejects.toThrow(
+      "may be damaged",
+    );
+    const old = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+    await expect(from([old], "Costs.xls")).rejects.toThrow("has a password or is in an old format");
+    // "Crème" as Windows wrote it before UTF-8.
+    await expect(from([new Uint8Array([67, 114, 0xe8, 109, 101])], "a.csv")).rejects.toThrow("CSV UTF-8");
     // Named by what it is, though the system gives no type for it.
     const heic = new File(["x"], "IMG_1.HEIC");
     await expect(attachedFrom(heic, heic.name, async () => null)).rejects.toThrow("Save it as a JPEG or PNG");
