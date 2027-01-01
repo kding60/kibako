@@ -1567,6 +1567,103 @@ describe("the chat of each page", () => {
     expect(box().value).toBe("");
   });
 
+  describe("with a file that is still being read", () => {
+    const attach = (name: string) =>
+      void fireEvent.drop(box(), {
+        dataTransfer: { types: ["Files"], files: [new File(["%PDF-1.7"], name)] },
+      });
+    const settled = () => act(() => new Promise((done) => setTimeout(done, 50)));
+
+    it("is sent from the chat that it was moved to", async () => {
+      const panel = setUp(PIE);
+      await answered(panel, "One", "A pie");
+      type_("What is this?");
+      attach("Menu.pdf");
+      fireEvent.click(screen.getByRole("button", { name: "New chat" }));
+      fireEvent.keyDown(box(), { key: "Enter" });
+      await settled();
+      expect([panel.sent.length, panel.sentFiles[1], box().value]).toEqual([2, ["Menu.pdf"], ""]);
+      expect(text()).toContain("What is this?");
+    });
+
+    it("is not sent from a chat that was deleted or left meanwhile", async () => {
+      const panel = setUp(PIE);
+      await answered(panel, "One", "A pie");
+      type_("And this?");
+      attach("Menu.pdf");
+      fireEvent.keyDown(box(), { key: "Enter" });
+      fireEvent.click(screen.getByRole("button", { name: "Chats" }));
+      const { id } = panel.asking;
+      await act(async () => {
+        void panel.chats.goTo(TART);
+        panel.chats.remove([id]);
+      });
+      await settled();
+      expect(panel.sent).toHaveLength(1);
+      expect(panel.chats.isAnswering(id)).toBe(false);
+    });
+
+    it("knows a note that was renamed meanwhile", async () => {
+      const panel = setUp(PIE);
+      attach("Menu.pdf");
+      fireEvent.click(screen.getByRole("button", { name: "Explain this" }));
+      panel.chats.moved(PIE.path, "dishes/Plum.md");
+      await settled();
+      expect(panel.sent).toHaveLength(1);
+      expect(panel.chats.past[0]).toMatchObject({
+        page: "dishes/Plum.md",
+        about: { open: "dishes/Plum.md" },
+      });
+    });
+  });
+
+  it("knows an added note that was renamed after a reload", async () => {
+    const before = setUp(PIE);
+    for (const place of PLACES) before.asking.pick(place);
+    await answered(before, "Like @Tart?", "Yes");
+    before.chats.close();
+    cleanup();
+    const panel = setUp(PIE, before.on);
+    await act(() => panel.chats.restore());
+    await act(async () => panel.chats.moved("dishes/Tart.md", "dishes/Flan.md"));
+    await act(async () => panel.asking.allow("web", true));
+    expect([...panel.on.chats.values()][0]?.about?.places.map(({ path }) => path)).toEqual([
+      "dishes/Flan.md",
+    ]);
+  });
+
+  it("keeps what was written in an empty one when another with words in its box is opened", async () => {
+    const panel = setUp(PIE);
+    await answered(panel, "One", "A pie");
+    type_("first draft");
+    const { id } = panel.asking;
+    await panel.goTo(TART);
+    await answered(panel, "Two", "A tart");
+    await panel.follow(PIE);
+    await press("New chat");
+    type_("second draft");
+    await act(async () => panel.chats.open(id));
+    const drafts = new Set([box().value]);
+    await panel.goTo(CAKE);
+    await panel.goTo(PIE);
+    drafts.add(box().value);
+    expect(drafts).toEqual(new Set(["first draft", "second draft"]));
+  });
+
+  it("says in the list when one that is not kept has answered", async () => {
+    const panel = setUp(PIE);
+    await answered(panel, "One", "A pie");
+    panel.on.set(false);
+    await act(async () => panel.chats.keepsChanged());
+    await ask("Two");
+    await panel.goTo(TART);
+    await press("Chats");
+    const list = () => screen.getByRole("list", { name: "Chats" }).textContent;
+    expect(list()).toContain("Answering now");
+    await done(panel);
+    expect(list()).not.toContain("Answering now");
+  });
+
   it("few programs wait at once, and one that waits answers with the model chosen elsewhere", async () => {
     const panel = setUp(PIE);
     await answered(panel, "One", "A pie");

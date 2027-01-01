@@ -370,6 +370,9 @@ const NOT_A_HELPER = 'Kibako starts only subagents of the type "helper".';
 /** Nothing came of what was asked for: no site heard of it, and nothing was started. */
 export const isRefused = (result: string): boolean => result === NOT_GIVEN || result === NOT_A_HELPER;
 
+/** A line of Kibako's own among those of Claude Code: a page is opened at another address than was asked for. */
+export const OPENED_AS = "kibako_opened_as";
+
 /** One line of what Claude Code writes. */
 export type Line = { type: string } & Record<string, unknown>;
 
@@ -482,6 +485,8 @@ export function connect(
         : isHelper
           ? { behavior: "allow", updatedInput: input }
           : { behavior: "deny", message: tool_name === "Agent" ? NOT_A_HELPER : NOT_GIVEN };
+    // What the person sees is the one that is really opened.
+    if (url !== null && url !== input.url) to.line({ type: OPENED_AS, asked: input.url, url });
     write({ type: "control_response", response: { subtype: "success", request_id, response } });
   };
   let asked = 0;

@@ -48,6 +48,10 @@ export class Chats {
   get elsewhere(): { to: string | null } | null {
     return this.now.page === this.page ? null : { to: this.title };
   }
+  /** The ids of those that are being answered, which is the same until that changes. */
+  get answering(): string {
+    return [...this.opened.keys()].filter((id) => this.isAnswering(id)).join(" ");
+  }
   isAnswering(id: string): boolean {
     return this.opened.get(id)?.chat.answering === true;
   }
@@ -113,8 +117,7 @@ export class Chats {
   }
   /** What is in the box stays there, unless something is in that of the other. */
   private replace(next: Asking): void {
-    // Nothing more is saved by an answer that the person left: its chat is there as far as it got.
-    this.now.close();
+    this.now.leave();
     next.takeDraft(this.now);
     this.setOwn(next);
     this.show(next);
@@ -122,11 +125,13 @@ export class Chats {
   /** From now on this is the one that its page shows. */
   private setOwn(next: Asking): void {
     const before = this.own.get(next.page);
+    if (before && before !== next && before.chat.shown().length === 0) {
+      next.takeDraft(before);
+      // Nobody could find what is in its box, as it is in no list: the page keeps it, and the other is in the list.
+      if (!before.isBlank && next.chat.shown().length > 0) return;
+      this.opened.delete(before.id);
+    }
     this.own.set(next.page, next);
-    if (!before || before === next) return;
-    // Nobody could find what is in the box of one in which nothing was said.
-    if (before.chat.shown().length === 0) next.takeDraft(before);
-    if (before.isBlank) this.opened.delete(before.id);
   }
 
   /** Those chats, and Claude Code's records of them. What was removed, to put it back. */
@@ -135,7 +140,7 @@ export class Chats {
       const one = this.opened.get(id);
       if (!one) continue;
       // Before its record is removed, or it would write some more of it.
-      one.close();
+      one.leave();
       one.isGone = true;
       this.opened.delete(id);
       this.seen = this.seen.filter((other) => other !== one);

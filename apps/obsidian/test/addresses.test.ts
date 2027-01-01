@@ -77,6 +77,13 @@ describe("the addresses of pages that may be opened", () => {
     expect(again.given("https://a.example/")).toBeNull();
   });
 
+  it("are not half of one that is longer than an address can be", () => {
+    const long = `https://a.example/?q=${"x".repeat(3000)}/b.example`;
+    const addresses = new Addresses();
+    addresses.addFrom(`${long} https://c.example https://d.example/${"y".repeat(1900)}`);
+    expect(addresses.all()).toEqual(["https://c.example", `https://d.example/${"y".repeat(1900)}`]);
+  });
+
   it("take no time to find in a large file that has none", () => {
     const began = performance.now();
     new Addresses().addFrom(`${"a.".repeat(100_000)} ${"a-".repeat(100_000)} ${"x,".repeat(100_000)}`);

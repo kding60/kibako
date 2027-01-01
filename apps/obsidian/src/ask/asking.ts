@@ -22,7 +22,7 @@ import {
   namesOf,
   thatFit,
 } from "./files.ts";
-import { type About, asLeft, isWorthKeeping, type Kept, pageOf, placesMoved } from "./history.ts";
+import { type About, aboutMoved, asLeft, isWorthKeeping, type Kept, pageOf, placesMoved } from "./history.ts";
 import {
   AGAIN,
   attachedInWords,
@@ -139,8 +139,10 @@ interface Draft {
   reading: readonly File[];
   /** The places the person has chosen after an @, by the name they have there. */
   picked: Map<string, Place>;
-  /** The chat that it is in now heard of a change. */
-  tell: () => void;
+  /** Sent while a file is still being read: itself, or the words of a button. About what was open then. */
+  due: ({ say: string | null } & Pick<Along, "open" | "seen">) | null;
+  /** The chat that it is in now. */
+  owner: Asking;
 }
 const isNothing = ({ words, files, reading }: Draft) =>
   words.trim() === "" && files.length === 0 && reading.length === 0;
@@ -154,7 +156,6 @@ export class Asking {
   /** What the assistant was told last, so that it is not told again with every question. */
   private told = NOTHING;
   private draft: Draft = this.newDraft();
-  private due: ({ say: string | null } & Pick<Along, "open" | "seen">) | null = null;
   private decisions: string[] = [];
   /** Those that went with the last question. */
   private toldOf: string[] = [];
@@ -199,6 +200,7 @@ export class Asking {
   private kept: ReadonlyMap<number, number> = new Map();
   /** What went along with the last question. */
   private last: Along | null = null;
+  private wasAnswering = false;
   private choosing = new Set<() => void>();
   /** The one that answers for certain, while another is asked for. */
   private accepted: string;
@@ -259,6 +261,11 @@ export class Asking {
     });
     if (kept) this.goOnWith(kept);
     this.chat.subscribe(() => {
+      // The list of chats says so, also of one that is not kept.
+      if (this.wasAnswering !== this.chat.answering) {
+        this.wasAnswering = this.chat.answering;
+        shelf.tell();
+      }
       const turns = this.chat.shown();
       if (turns === this.written) return;
       if (!this.chat.answering || turns.length !== shelf.find(this.id)?.turns.length) this.keepNow();
@@ -460,15 +467,16 @@ export class Asking {
   // ---- What is in the box ----
 
   private newDraft(): Draft {
-    return { words: "", files: [], reading: [], picked: new Map(), tell: () => this.tell() };
+    return { words: "", files: [], reading: [], picked: new Map(), due: null, owner: this };
   }
   /** From the chat that this one takes the place of, unless something is in the box here already. */
   takeDraft(from: Asking): void {
     if (!isNothing(this.draft) || isNothing(from.draft)) return;
     const { draft } = from;
     from.draft = from.newDraft();
-    from.due = null;
-    draft.tell = () => this.tell();
+    // It was to be sent in that one.
+    draft.due = null;
+    draft.owner = this;
     const named = placesIn(draft.words, [...draft.picked.values()]);
     draft.picked = new Map(named.map((place) => [place.name, place]));
     this.draft = draft;
@@ -479,7 +487,7 @@ export class Asking {
   write(words: string): void {
     this.draft.words = words;
     // Not half of what is still being written.
-    if (this.due?.say === null) this.due = null;
+    if (this.draft.due?.say === null) this.draft.due = null;
     this.tell();
   }
   /** For the next question. */
@@ -503,7 +511,7 @@ export class Asking {
     // It can be in the box of another chat by the time they are read.
     const { draft } = this;
     draft.reading = [...draft.reading, ...files];
-    draft.tell();
+    draft.owner.tell();
     for (const file of files) {
       try {
         const one = await attachedFrom(file, nameFor(file, draft.files));
@@ -511,15 +519,19 @@ export class Asking {
         draft.files = [...draft.files, one];
       } catch (error) {
         // It was to go with this one.
-        this.due = null;
+        draft.due = null;
         cannot(error instanceof CantAttach ? error.message : `“${file.name}” could not be read.`);
       }
       draft.reading = draft.reading.filter((one) => one !== file);
-      draft.tell();
+      draft.owner.tell();
     }
-    const { due } = this;
-    if (!due || draft.reading.length > 0) return;
-    this.due = null;
+    if (draft.reading.length === 0) await draft.owner.sayDue();
+  }
+  private async sayDue(): Promise<void> {
+    const { draft } = this;
+    const { due } = draft;
+    draft.due = null;
+    if (!due || this.isGone) return;
     const asked = (due.say ?? draft.words).trim();
     if (asked === "" && draft.files.length === 0) return;
     const sent = this.say(asked, due);
@@ -531,7 +543,7 @@ export class Asking {
    * what is open now, also when the person looks at something else by then.
    */
   sayWhenRead(say: string | null): void {
-    this.due = { say, ...this.openWith() };
+    this.draft.due = { say, ...this.openWith() };
   }
   detach(id: string): void {
     this.draft.files = this.files.filter((file) => file.id !== id);
@@ -866,17 +878,26 @@ export class Asking {
   moved(from: string, to: string): void {
     keysMoved(this.shared, from, to);
     if (this.page === from) this.page = to;
-    if (this.about?.open === from) this.about = { ...this.about, open: to };
-    const along = <Of extends Along>(one: Of): Of => {
+    if (this.about) this.about = aboutMoved(this.about, from, to);
+    const openMoved = (open: OpenNow | null | undefined) => {
       // The plugin knows its file by this very object.
-      if (one.open?.path === from)
-        Object.assign(one.open, { path: to, ...(one.open.kind !== "collection" && { title: titleAt(to) }) });
+      if (open?.path === from)
+        Object.assign(open, { path: to, ...(open.kind !== "collection" && { title: titleAt(to) }) });
+    };
+    openMoved(this.draft.due?.open);
+    const along = <Of extends Along>(one: Of): Of => {
+      openMoved(one.open);
       return { ...one, places: [...placesMoved(one.places, from, to)] };
     };
     if (this.last) this.last = along(this.last);
     this.queue = this.queue.map(along);
     for (const [name, place] of this.draft.picked)
       if (place.path === from) this.draft.picked.set(name, { ...place, path: to });
+  }
+  /** The person goes to another chat in its place: nothing more is saved by an answer that nobody reads. */
+  leave(): void {
+    this.draft.due = null;
+    this.close();
   }
   /** An answer that is being written ends here, and is kept as far as it got. */
   close(): void {

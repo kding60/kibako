@@ -7,6 +7,7 @@ import {
   isRefused,
   type Line,
   type Listener,
+  OPENED_AS,
 } from "./claude.ts";
 import type { Attached, FileBlock } from "./files.ts";
 
@@ -435,6 +436,12 @@ export class Chat {
         if (model !== undefined) this.news.changed?.(model, subtype === "success");
       }
       if (subtype === "success" && request_id?.startsWith("start-")) this.news.can?.(abilitiesOf(response));
+      return;
+    }
+    if (line.type === OPENED_AS) {
+      for (const [id, call] of this.calls)
+        if (call.tool === "WebFetch" && call.input.url === line.asked)
+          this.calls.set(id, { ...call, input: { ...call.input, url: line.url } });
       return;
     }
     if (line.uuid !== undefined && (line.type === "assistant" || line.type === "user")) {

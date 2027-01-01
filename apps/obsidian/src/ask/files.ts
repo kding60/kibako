@@ -1,6 +1,6 @@
 // Pictures, PDFs, Office files and text files that the person adds to a question: what they are, and how they go to
 // the assistant. No Obsidian here.
-import { type OfficeText, officeText, TooLong } from "./office.ts";
+import { encodingOf, type OfficeText, officeText, TooLong } from "./office.ts";
 
 export interface Attached {
   id: string;
@@ -123,12 +123,10 @@ async function textOf(file: Blob): Promise<string | null> {
   // No letter takes more than four bytes. The last one may be cut in two.
   const most = LONGEST_TEXT * 4 + 4;
   const bytes = await file.slice(0, most).arrayBuffer();
-  const [first, second] = new Uint8Array(bytes);
-  // What Excel saves as Unicode text begins like this.
-  const encoding =
-    first === 0xff && second === 0xfe ? "utf-16le" : first === 0xfe && second === 0xff ? "utf-16be" : "utf-8";
   try {
-    const text = new TextDecoder(encoding, { fatal: true }).decode(bytes, { stream: file.size > most });
+    const text = new TextDecoder(encodingOf(new Uint8Array(bytes)), { fatal: true }).decode(bytes, {
+      stream: file.size > most,
+    });
     return text.includes("\0") ? null : text;
   } catch {
     return null;

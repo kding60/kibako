@@ -5,13 +5,13 @@ import { describe, expect, it } from "vitest";
 import { attachedFrom, contentOf, LONGEST_TEXT } from "../src/ask/files.ts";
 import { officeText } from "../src/ask/office.ts";
 
-/** A zip file, each second part packed and all long ones. */
-function zipOf(parts: Record<string, string>): File {
+/** A zip file, each second part packed and all long ones, except what is given as bytes. */
+function zipOf(parts: Record<string, string | Buffer>): File {
   const files: Buffer[] = [];
   const list: Buffer[] = [];
   let at = 0;
   for (const [n, [name, text]] of Object.entries(parts).entries()) {
-    const isPacked = n % 2 === 1 || text.length > 1000;
+    const isPacked = typeof text === "string" && (n % 2 === 1 || text.length > 1000);
     const data = isPacked ? deflateRawSync(text) : Buffer.from(text);
     const head = Buffer.alloc(30);
     head.writeUInt32LE(0x04034b50, 0);
@@ -41,7 +41,7 @@ const links = (...of: [id: string, type: string, target: string][]) =>
         `<Relationship Id="${id}" Type="${R}/${type}" Target="${target}"${/^https?:/.test(target) ? ' TargetMode="External"' : ""}/>`,
     )
     .join("")}</Relationships>`;
-const textOf = async (parts: Record<string, string>) =>
+const textOf = async (parts: Record<string, string | Buffer>) =>
   (await officeText(zipOf(parts), LONGEST_TEXT))?.text ?? "";
 
 /** More ways to write a number, from the eighth style on. */
@@ -127,6 +127,51 @@ describe("an Excel file", () => {
     expect(await said(13, 0)).toBe("1,0");
     expect(await said(13, -3)).toBe("1,-3");
     expect(await said(14, 1200)).toBe("1,1200");
+  });
+
+  it("reads a day until midnight, and what is a time in one language and a date in another", async () => {
+    const said = async (format: number, value: number) => {
+      const parts = workbook(`<row><c s="0"><v>${value}</v></c></row>`);
+      const styles = `<styleSheet><cellXfs><xf numFmtId="${format}"/></cellXfs></styleSheet>`;
+      return (await textOf({ ...parts, "xl/styles.xml": styles })).split("\n")[5];
+    };
+    expect(await said(14, 46381.999999)).toBe("1,2026-12-25");
+    for (const format of [34, 35, 55, 56]) {
+      expect(await said(format, 0.5)).toBe("1,12:00");
+      expect(await said(format, 46381)).toBe("1,2026-12-25");
+      expect(await said(format, 46381.5)).toBe("1,2026-12-25 12:00");
+    }
+  });
+
+  it("finds the address of a cell that doesn't say its place, and refuses a place that can't be", async () => {
+    const link = '<hyperlinks><hyperlink ref="B1" r:id="r1"/></hyperlinks>';
+    const cells = '<row><c><v>1</v></c><c t="str"><v>site</v></c></row>';
+    expect(await textOf(workbook(cells, link))).toContain("\n1,1,site (https://example.com/a)\n");
+    expect(await textOf(workbook('<row><c r="XFD1"><v>1</v></c></row>'))).toContain("row,XFD");
+    for (const ref of ["XFE1", `${"Z".repeat(300)}1`, "1"])
+      await expect(textOf(workbook(`<row><c r="${ref}"><v>1</v></c></row>`))).rejects.toThrow("no column");
+  });
+
+  it("reads parts in UTF-16, and no more of a long one than it needs", async () => {
+    const parts = workbook('<row><c t="str"><v>é 箱</v></c></row>');
+    const sheet = "xl/worksheets/sheet1.xml";
+    for (const mark of ["", "\ufeff"])
+      expect(await textOf({ ...parts, [sheet]: Buffer.from(mark + parts[sheet], "utf16le") })).toContain(
+        "\n1,é 箱\n",
+      );
+    const row = `<row><c t="str"><v>${"a".repeat(1000)}</v></c></row>`;
+    // Not packed, so that what is read of the file is what is read of the sheet.
+    const long = Buffer.from(parts[sheet].replace(/<row>.*<\/row>/, row.repeat(14_000)));
+    const file = zipOf({ ...parts, [sheet]: long });
+    let read = 0;
+    const slice = file.slice.bind(file);
+    file.slice = (from = 0, to = file.size) => {
+      read += Math.min(to, file.size) - from;
+      return slice(from, to);
+    };
+    expect((await officeText(file, LONGEST_TEXT))?.isCut).toBe(true);
+    expect(read).toBeLessThan(11_000_000);
+    expect(file.size).toBeGreaterThan(14_000_000);
   });
 
   it("keeps the address in a formula, and a formula that was never counted", async () => {

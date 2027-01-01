@@ -44,7 +44,9 @@ function foundIn(result: unknown, text: unknown, query: string): unknown[] {
 /** What can come after an address without a space: the next cell of a table, or the end of a sentence. */
 const AFTER = /[,;)\]}']/g;
 /** As people write them too, such as example.com/jobs. No longer than an address is, whatever a file has in it. */
-const ADDRESS = /(?:https?:\/\/|\b(?:[\p{L}\p{N}-]{1,63}\.){1,8}\p{L}{2,24}\b)[^\s<>"`|]{0,2000}/giu;
+const ADDRESS = /(?:https?:\/\/|\b(?:[\p{L}\p{N}-]{1,63}\.){1,8}\p{L}{2,24}\b)[^\s<>"`|]{0,2001}/giu;
+const LONGEST = 2000;
+const REST = /[^\s<>"`|]*/y;
 const MOST_KEPT = 2000;
 /** Of one address: a line can be a long list of them without a space. */
 const MOST_CUTS = 20;
@@ -79,7 +81,9 @@ export class Addresses {
       const ends = [...found.matchAll(AFTER)].map(({ index }) => index).slice(0, MOST_CUTS);
       const scheme = /^https?:/i.test(found) ? "" : "https://";
       let shorter = 0;
-      for (const end of [...ends, found.length]) {
+      // Half of one that is longer was given by nobody.
+      const isHalf = found.length > LONGEST;
+      for (const end of [...ends, ...(isHalf ? [] : [found.length])]) {
         for (let to = end; to > shorter; to--) {
           this.add(scheme + found.slice(0, to));
           if (!/[.,;:!?)\]}*_”’']/u.test(found[to - 1] ?? "")) break;
@@ -88,6 +92,11 @@ export class Addresses {
       }
       // Another can begin right after it.
       if (ends[0] !== undefined) ADDRESS.lastIndex = match.index + ends[0];
+      else if (isHalf) {
+        REST.lastIndex = ADDRESS.lastIndex;
+        REST.exec(words);
+        ADDRESS.lastIndex = REST.lastIndex;
+      }
     }
   }
 

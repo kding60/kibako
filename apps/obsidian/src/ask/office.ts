@@ -8,6 +8,13 @@ const MOST_OF_SHEET = 10_000_000;
 /** Of what is packed, at a time: one piece can unpack to a thousand times as much before its size is known. */
 const PIECE = 16_384;
 
+/** By how it begins: what Excel saves as Unicode text does so with a mark, and XML always with a "<". */
+export function encodingOf([first, second]: Uint8Array): string {
+  if ((first === 0xff && second === 0xfe) || (first === 0x3c && second === 0)) return "utf-16le";
+  if ((first === 0xfe && second === 0xff) || (first === 0 && second === 0x3c)) return "utf-16be";
+  return "utf-8";
+}
+
 /** More than can be read here. */
 export class TooLong extends Error {}
 
@@ -96,19 +103,21 @@ class Zip {
     if (!part) throw new Error(`no ${name}`);
     const head = await viewOf(this.file, part.at, part.at + 30);
     const from = part.at + 30 + head.getUint16(26, true) + head.getUint16(28, true);
-    const bytes = new Uint8Array(await this.file.slice(from, from + part.size).arrayBuffer());
-    let at = 0;
+    const end = Math.min(from + part.size, this.file.size);
+    const { file } = this;
+    let at = from;
     const stream = new ReadableStream<BufferSource>({
-      pull(to) {
-        if (at >= bytes.length) return to.close();
-        to.enqueue(bytes.slice(at, at + PIECE));
+      async pull(to) {
+        if (at >= end) return to.close();
+        // Not more than is wanted: the first rows of a sheet can be enough.
+        to.enqueue(new Uint8Array(await file.slice(at, Math.min(at + PIECE, end)).arrayBuffer()));
         at += PIECE;
       },
     });
     const reader = (
       part.isPacked ? stream.pipeThrough(new DecompressionStream("deflate-raw")) : stream
-    ).getReader();
-    const decoder = new TextDecoder();
+    ).getReader() as ReadableStreamDefaultReader<Uint8Array<ArrayBuffer>>;
+    let decoder: TextDecoder | null = null;
     let text = "";
     let size = 0;
     for (;;) {
@@ -120,10 +129,11 @@ class Zip {
         this.left = Math.max(0, this.left - most);
         return { text, isCut: true };
       }
+      decoder ??= new TextDecoder(encodingOf(value));
       text += decoder.decode(value, { stream: true });
     }
     this.left -= size;
-    return { text: text + decoder.decode(), isCut: false };
+    return { text: text + (decoder?.decode() ?? ""), isCut: false };
   }
 
   /** What a part points to, by the name it has for it. Of the whole file with "". */
@@ -263,7 +273,8 @@ async function sheetText(zip: Zip, part: string, read: Reading, longest: number)
     for (const cell of childrenOf(row, "c")) {
       const ref = cell.getAttribute("r");
       column = ref ? numberOf(ref) : column + 1;
-      const text = withAddress(cellText(cell, read), ref ? addresses.get(ref) : undefined);
+      if (!(column >= 1 && column <= LAST_COLUMN)) throw new Error(`no column ${ref}`);
+      const text = withAddress(cellText(cell, read), addresses.get(ref ?? `${lettersOf(column)}${at}`));
       if (text === "") continue;
       cells.set(column, text);
       used.add(column);
@@ -282,6 +293,8 @@ async function sheetText(zip: Zip, part: string, read: Reading, longest: number)
 
 const inCsv = (text: string): string => (/[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text);
 
+/** XFD, the last one Excel has. */
+const LAST_COLUMN = 16_384;
 /** B12 is in column 2. */
 const numberOf = (ref: string): number =>
   [...ref.replace(/[^A-Z]/gi, "").toUpperCase()].reduce((sum, c) => sum * 26 + c.charCodeAt(0) - 64, 0);
@@ -319,7 +332,7 @@ function cellText(cell: Element, { shared, formats, from1904 }: Reading): string
   return withAddress(unescaped(value), /^HYPERLINK\("([^"]+)"/i.exec(formula)?.[1]);
 }
 
-type Kind = "number" | "percent" | "date" | "time" | "date and time" | "hours";
+type Kind = "number" | "percent" | "date" | "time" | "date and time" | "date or time" | "hours";
 interface Format {
   kind: Kind;
   /** How it is written, when Excel doesn't know it by number. */
@@ -334,11 +347,15 @@ const OWN_FORMATS: [from: number, to: number, Kind][] = [
   [22, 22, "date and time"],
   [27, 31, "date"],
   [32, 33, "time"],
-  [34, 36, "date"],
+  // A time in Chinese and a date in Japanese, and the file doesn't say which.
+  [34, 35, "date or time"],
+  [36, 36, "date"],
   [45, 45, "time"],
   [46, 46, "hours"],
   [47, 47, "time"],
-  [50, 58, "date"],
+  [50, 54, "date"],
+  [55, 56, "date or time"],
+  [57, 58, "date"],
 ];
 
 function formatsIn(styles: Document): Format[] {
@@ -435,11 +452,13 @@ function numberText(written: string, { kind, code }: Format = { kind: "number" }
     `${two(hours)}:${two((seconds / 60) % 60)}${seconds % 60 ? `:${two(seconds % 60)}` : ""}`;
   if (kind === "hours") return clock(seconds / 3600);
   const time = clock((seconds / 3600) % 24);
-  if (kind === "time") return time;
+  if (kind === "time" || (kind === "date or time" && value < 1)) return time;
   // Excel has a 29 February 1900, which never was.
-  const days = Math.floor(seconds / 86_400) + (from1904 ? 1462 : value < 60 ? 1 : 0);
+  // A day is not over before midnight, however little is missing.
+  const isDay = kind === "date" || (kind === "date or time" && Number.isInteger(value));
+  const days = Math.floor(isDay ? value : seconds / 86_400) + (from1904 ? 1462 : value < 60 ? 1 : 0);
   const day = new Date(Date.UTC(1899, 11, 30 + days)).toISOString().slice(0, 10);
-  return kind === "date" ? day : `${day} ${time}`;
+  return isDay ? day : `${day} ${time}`;
 }
 
 // --- Word and PowerPoint, which name a paragraph, a table and its rows the same ---

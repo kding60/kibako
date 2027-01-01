@@ -638,6 +638,7 @@ function Panel({ host: plugin, chats, open }: Shown) {
   const questions = questionsIn(turns);
   const queue = useSyncExternalStore(asking.onChange, () => asking.queue);
   const past = useSyncExternalStore(chats.onChange, () => chats.past);
+  useSyncExternalStore(chats.onChange, () => chats.answering);
   const { elsewhere } = chats;
   const files = useSyncExternalStore(asking.onChange, () => asking.files);
   const reading = useSyncExternalStore(asking.onChange, () => asking.reading);

@@ -45,19 +45,18 @@ export const placesMoved = (places: readonly Place[], from: string, to: string):
   places.some(({ path }) => path === from)
     ? places.map((place) => (place.path === from ? { ...place, path: to } : place))
     : places;
+/** The same when it has nothing to do with it. */
+export function aboutMoved(about: About, from: string, to: string): About {
+  const places = placesMoved(about.places, from, to);
+  if (about.open !== from && places === about.places) return about;
+  return { open: about.open === from ? to : about.open, places };
+}
 /** A note, a folder or a collection is somewhere else now. The same chat when it has nothing to do with it. */
 export function chatMoved(chat: Kept, from: string, to: string): Kept {
-  const aboutMoved = <Of extends About | null>(about: Of): Of => {
-    if (!about) return about;
-    const places = placesMoved(about.places, from, to);
-    return about.open !== from && places === about.places
-      ? about
-      : { ...about, open: about.open === from ? to : about.open, places };
-  };
   const page = pageOf(chat);
-  const about = aboutMoved(chat.about);
+  const about = chat.about && aboutMoved(chat.about, from, to);
   const queue = chat.queue.map((one) => {
-    const moved = aboutMoved(one.about);
+    const moved = aboutMoved(one.about, from, to);
     return moved === one.about ? one : { ...one, about: moved };
   });
   return page !== from && about === chat.about && queue.every((one, at) => one === chat.queue[at])

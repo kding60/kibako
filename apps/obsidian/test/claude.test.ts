@@ -255,6 +255,8 @@ describe("a chat with the program", () => {
     addresses.addFrom("See https://a.example/jobs.");
     expect(await fetched("https://a.example/jobs")).toEqual(opened("https://a.example/jobs"));
     expect(await fetched("https://a.example/jobs?q=secret")).toEqual([]);
+    // Said as it was opened.
+    expect(await fetched("http://A.example/jobs//#more")).toEqual(opened("https://a.example/jobs"));
     // What a search found.
     expect(await fetched("https://found.example/page")).toEqual([]);
     await ask(chat, "search");
