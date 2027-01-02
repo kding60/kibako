@@ -46,3 +46,27 @@ it("has notes without a type only when it is started with them, and not those in
   expect(all.client.getInstructions()).toContain("without a type");
   await Promise.all([few.client.close(), all.client.close()]);
 });
+
+it("changes what is there at once only when it is started so, and suggests it when the user wants to see it", async () => {
+  const note = join(root, "life/Plan.md");
+  const [asks, named, direct] = await Promise.all([
+    started("Claude", "--all-notes"),
+    started("Claude", "--direct", "--all-notes", "my archive"),
+    started("--direct"),
+  ]);
+  const change = { path: "life/Plan.md", old_text: "- Press", new_text: "- Row" };
+  expect(await asks.call("change_note", change)).toMatch(/^Not changed yet/);
+  expect(readFileSync(note, "utf8")).toBe(PLAN);
+  expect(asks.client.getInstructions()).not.toContain("lets you change");
+
+  const added = { path: "life/Plan.md", old_text: "- Squat", new_text: "- Squat\n- Rest" };
+  expect(await named.call("change_note", { ...added, wait_for_approval: true })).toMatch(/^Not changed yet/);
+  expect(await named.call("change_note", change)).toBe("Changed life/Plan.md.");
+  expect(readFileSync(note, "utf8")).toBe(PLAN.replace("- Press", "- Row"));
+  expect(await named.call("search_notes", { query: "old" })).toBe("No notes match.");
+
+  // Without a name too, as another app starts it.
+  expect(direct.client.getInstructions()).toContain("lets you change");
+  expect(await direct.call("search_notes", { query: "row" })).toBe("No notes match.");
+  await Promise.all([asks, named, direct].map(({ client }) => client.close()));
+});

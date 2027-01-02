@@ -59,6 +59,8 @@ export interface NoteSummary {
 
 export type Saved =
   | { status: "saved"; path: string }
+  /** What was there is not all there any more. */
+  | { status: "changed"; path: string }
   | { status: "suggested"; path: string; because: string };
 
 export interface PinnedNote {
@@ -82,6 +84,11 @@ export interface LibraryOptions {
   askAboutWeb?: boolean;
   /** Notes without a type too, except those in these folders. Only for an assistant the person lets have them. */
   allNotes?: { leaveOut: readonly string[] };
+  /**
+   * Changes to what is there are made at once. Only for an assistant the person lets do that. Deletions, changes that
+   * load something from the web and what every assistant is told still wait.
+   */
+  direct?: boolean;
 }
 
 function ordinary(path: string, text: string): Entry {
@@ -114,6 +121,11 @@ export class VaultLibrary {
   /** Whether notes without a type are here too. */
   get hasAllNotes(): boolean {
     return this.options.allNotes !== undefined;
+  }
+
+  /** Whether it changes what is there without asking. */
+  get isDirect(): boolean {
+    return this.options.direct === true;
   }
 
   private async load() {
@@ -323,6 +335,8 @@ export class VaultLibrary {
     newText: string;
     from: string;
     why?: string;
+    /** The person wants to see it first, whatever it is. */
+    wait?: boolean;
   }): Promise<Outcome<Saved>> {
     const { entries, notes, keysOf, parse } = await this.load();
     const entry = entries.find((e) => e.path === input.path);
@@ -345,30 +359,35 @@ export class VaultLibrary {
     if (next === now) return no("Nothing would change.");
     if (next.length > MAX_NOTE) return no("The note would be too long.");
     const { own, pictures } = keysOf(type);
-    const judged = judge(type, now, next, own);
+    const judged = judge(type, now, next, own, this.isDirect);
     if (judged.kind === "refuse") return no(judged.message);
-    const verdict =
-      judged.kind === "apply" && this.options.askAboutWeb && loadsMore(pictures, now, next)
-        ? { kind: "suggest" as const, because: "it loads something from the web" }
-        : judged;
+    const isChange = judged.kind === "apply" && judged.changes === true;
+    const because =
+      judged.kind === "suggest"
+        ? judged.because
+        : (this.options.askAboutWeb || isChange) && loadsMore(pictures, now, next)
+          ? "it loads something from the web"
+          : input.wait
+            ? "the user wants to approve it first"
+            : null;
     const known = new Set(entry.note.problems.map((p) => p.message));
     const wrong = type ? errorsIn(parse(type, input.path, next), known) : [];
     if (wrong.length > 0) return no(`Not saved. Fix this and try again:\n${wrong.join("\n")}`);
-    if (verdict.kind === "suggest")
-      return this.suggest(
-        notes,
-        { note: input.path, change: changedLines(now, next) },
-        input,
-        verdict.because,
+    // A suggestion is found again by the lines it is about, and here there are none.
+    if (because !== null && isEmpty)
+      return no(
+        `Not saved: ${because}, and a change to an empty note can't wait. Show the user what you would write.`,
       );
+    if (because !== null)
+      return this.suggest(notes, { note: input.path, change: changedLines(now, next) }, input, because);
     return this.store(
       {
         path: input.path,
         text: splice(text, at, old.length, words),
         previous: text,
-        message: `Add to ${input.path} (${input.from})`,
+        message: `${isChange ? "Change" : "Add to"} ${input.path} (${input.from})`,
       },
-      { status: "saved", path: input.path },
+      { status: isChange ? "changed" : "saved", path: input.path },
     );
   }
 

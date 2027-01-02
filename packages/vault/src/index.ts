@@ -1,5 +1,5 @@
 // @core/vault: Kibako types and records as markdown files. Pure: no file system, no Obsidian.
-export { isAddition } from "./access.ts";
+export { isAddition, withoutLoading } from "./access.ts";
 export { firstLine, firstWords, wordsAround } from "./first-line.ts";
 export { folderKey, INBOX, isLeftOut, isScratchpad, SCRATCHPAD } from "./folders.ts";
 export { imageFinder } from "./images.ts";
@@ -34,6 +34,7 @@ export {
   applyChange,
   canDelete,
   changeInWords,
+  languageAt,
   parseSuggestion,
   SUGGESTIONS_FOLDER,
   type Suggestion,

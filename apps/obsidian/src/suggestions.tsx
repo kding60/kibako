@@ -1,13 +1,14 @@
 // Changes assistants want to make to what is already there, each to approve or reject.
 
 import { changeInWords } from "@core/vault";
-import { buttonClass } from "@core/views";
+import { buttonClass, LineChange } from "@core/views";
 import { cn } from "cn";
+import { Keymap } from "obsidian";
 import { useEffect, useRef, useState } from "react";
 import type { WaitingSuggestion } from "./store.ts";
 import type { Host } from "./ui.tsx";
 
-const day = (iso: string) => {
+export const day = (iso: string) => {
   const date = new Date(iso);
   return Number.isNaN(date.getTime())
     ? ""
@@ -33,6 +34,72 @@ function Lines({ label, text, old, quiet }: { label: string; text: string; old?:
   );
 }
 
+const isLong = (text: string) => text.includes("\n");
+
+/** What is different: of one line both versions, of several only the lines that are. */
+export function Changed({
+  item: { change, language },
+  fields,
+  was = "Now",
+  quiet = false,
+  className,
+}: {
+  item: WaitingSuggestion;
+  fields: Parameters<typeof changeInWords>[1];
+  /** What the lines before are called. */
+  was?: string;
+  /** In a narrow place, without saying which is which. */
+  quiet?: boolean;
+  className?: string;
+}) {
+  if (!change) return null;
+  if (language !== undefined)
+    return (
+      <LineChange
+        before={change.before}
+        after={change.after}
+        language={language}
+        brief
+        className={className}
+      />
+    );
+  const { before, after } = changeInWords(change, fields);
+  if (isLong(before) || isLong(after))
+    return <LineChange before={before} after={after} brief className={className} />;
+  return (
+    <div className={cn(quiet ? "space-y-0.5 text-sm" : "grid gap-x-8 gap-y-3 sm:grid-cols-2", className)}>
+      <Lines label={was} text={before} old quiet={quiet} />
+      <Lines label="Suggested" text={after} quiet={quiet} />
+    </div>
+  );
+}
+
+/** Approving or rejecting one, and why that could not be done. */
+export function useDecision(
+  host: Host,
+  item: WaitingSuggestion,
+  onDecided?: (item: WaitingSuggestion, approved: boolean) => void,
+) {
+  const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  const decide = async (approve: boolean) => {
+    setBusy(true);
+    setRefused(null);
+    try {
+      if (approve) {
+        const result = await host.store.approve(item);
+        if (!result.ok) return setRefused(result.message);
+      } else await host.store.reject(item);
+      onDecided?.(item, approve);
+    } catch {
+      setRefused("That didn't work. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, refused, decide };
+}
+
 function Item({
   host,
   item,
@@ -48,26 +115,12 @@ function Item({
   onDecide: () => void;
   onDecided?: (item: WaitingSuggestion, approved: boolean) => void;
 }) {
-  const [busy, setBusy] = useState(false);
-  const [refused, setRefused] = useState<string | null>(null);
+  const { busy, refused, decide: start } = useDecision(host, item, onDecided);
   const { change } = item;
-  const decide = async (approve: boolean) => {
-    setBusy(true);
-    setRefused(null);
+  const decide = (approve: boolean) => {
     onDecide();
-    try {
-      if (approve) {
-        const result = await host.store.approve(item);
-        if (!result.ok) return setRefused(result.message);
-      } else await host.store.reject(item);
-      onDecided?.(item, approve);
-    } catch {
-      setRefused("That didn't work. Try again.");
-    } finally {
-      setBusy(false);
-    }
+    return start(approve);
   };
-  const shown = change && changeInWords(change, host.store.typeAt(item.note)?.fields);
   const what = change ? "suggests a change" : "suggests deleting this note";
   const note = (
     <button type="button" className="link" onClick={() => host.openPage(item.note, false)}>
@@ -103,23 +156,20 @@ function Item({
       )}
       <div className={`flex flex-col ${brief ? "gap-2 px-3.5 pt-2 pb-3.5" : "gap-3 px-4 pt-3 pb-4"}`}>
         {item.why && !brief ? <p>{item.why}</p> : null}
-        {shown && brief ? (
-          <div className="space-y-0.5 text-sm">
-            <Lines label="Now" text={shown.before} old quiet />
-            <Lines label="Suggested" text={shown.after} quiet />
-          </div>
-        ) : shown ? (
-          <div className="grid gap-x-8 gap-y-3 border-rule border-t pt-3 first:border-t-0 first:pt-0 sm:grid-cols-2">
-            <Lines label="Now" text={shown.before} old />
-            <Lines label="Suggested" text={shown.after} />
-          </div>
+        {change ? (
+          <Changed
+            item={item}
+            fields={host.store.typeAt(item.note)?.fields}
+            quiet={brief}
+            className={brief ? "text-sm" : "border-rule border-t pt-3 first:border-t-0 first:pt-0"}
+          />
         ) : null}
         {refused ? (
           <p role="alert" className="text-destructive text-sm">
             {refused}
           </p>
         ) : null}
-        <div className="mt-1 flex gap-2">
+        <div className="mt-1 flex flex-wrap gap-2">
           <button
             type="button"
             disabled={busy}
@@ -136,6 +186,15 @@ function Item({
           >
             Reject
           </button>
+          {change ? (
+            <button
+              type="button"
+              onClick={(event) => host.openChange(item, Keymap.isModEvent(event.nativeEvent))}
+              className={cn("link ml-1.5", small ? "text-[0.8125rem]" : "text-sm")}
+            >
+              See in note
+            </button>
+          ) : null}
         </div>
       </div>
     </li>

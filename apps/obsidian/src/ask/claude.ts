@@ -268,6 +268,8 @@ export interface Place {
   vault: string;
   /** Null when it has only notes with a type; otherwise the folders whose other notes it doesn't get. */
   allNotesBut: readonly string[] | null;
+  /** The person lets it change what is in their notes without asking. */
+  direct: boolean;
   instructions: string;
   powers: Powers;
   /** The pages that may be opened in this chat. */
@@ -307,13 +309,23 @@ export function removeRecord(sys: System, session: string): void {
 
 const WEB = ["WebSearch", "WebFetch"];
 /**
- * Only Kibako's own tools, which add to notes and leave every other change to the person: no commands, no
- * files, and none of the person's other servers, settings or skills. The web and subagents only in a chat in which
+ * Only Kibako's own tools, which add to notes and leave every other change to the person unless they said
+ * otherwise in the settings: no commands, no files, and none of the person's other servers, settings or skills. The web and subagents only in a chat in which
  * the person turned them on; each page and each subagent is asked for then, and `connect` answers.
  */
 export const argumentsFor = (
   node: string,
-  { server, vault, allNotesBut, instructions, powers, instructionsForSubagents, model, session }: Place,
+  {
+    server,
+    vault,
+    allNotesBut,
+    direct,
+    instructions,
+    powers,
+    instructionsForSubagents,
+    model,
+    session,
+  }: Place,
   goesOn = false,
 ): string[] => [
   "-p",
@@ -328,7 +340,12 @@ export const argumentsFor = (
       mcpServers: {
         kibako: {
           command: node,
-          args: [server, vault, NAME, ...(allNotesBut ? ["--all-notes", ...allNotesBut] : [])],
+          args: [
+            ...[server, vault, NAME],
+            ...(direct ? ["--direct"] : []),
+            // Last: every name after it is a folder.
+            ...(allNotesBut ? ["--all-notes", ...allNotesBut] : []),
+          ],
         },
       },
     }),

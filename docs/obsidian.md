@@ -164,6 +164,8 @@ Each `_types/<id>.md` holds one yaml block naming the fields and sections, plus 
 
 - It runs the Claude Code on your computer, signed in as you, so it counts towards your Claude usage. It needs Node too.
 - It has Kibako's own tools: it can't run programs or open other files, and it has none of your Claude Code skills, settings or other MCP servers. It can also search the web and start subagents, unless you turn those off, see below. Additions are saved at once. Every other change waits, with Approve and Reject right in the chat, and so does a picture from the web, which would be loaded when you open the note.
+- **Change notes directly**, in Kibako's settings, lets it make changes without asking; it is off until you turn it on. What it changes, and what it archives, is then saved at once, and the chat says **Changed** and the note's name. Nothing in Kibako undoes such a change, so keep a backup of your vault, or Obsidian's own File recovery. Deletions still wait, and so do changes that would leave a note empty, pictures from the web, notes with `always_know` ticked and notes whose properties can't be read. It counts from your next question.
+- Ask it to wait for your approval, such as “suggest it first”, and it suggests the change instead, with that setting on or off. An addition then waits too. A new note can't wait: Claude shows you what it would write.
 - What you have open, the notes that it reads and the files you attach go to Anthropic. The name in the box is what goes along with your question. Press it to leave it out; Claude can still find the note when it searches. Your ticked `always_know` memories go with every chat.
 - It has your notes without a type too, such as days of the journal: it can find and read them, add to them, and make new ones, in the inbox unless you name a folder. It never gives a note a type. Your [scratchpad](#scratchpad), your templates and the **Folders to hide** in Kibako's settings are left out, so name a folder there to keep its notes without a type from it. Turn off **Use all notes** in the settings, and a note without a type goes only when you add it with `@`, or open it and press **Share** in the box, which holds for that chat. Either change counts from your next question, and stops an answer that is being written.
 - A type can put buttons there, such as "Quiz me" for problems: see `ask` in [the skill](../packages/vault/skill/SKILL.md).
@@ -191,7 +193,7 @@ node .claude/skills/kibako/check.mjs
 
 It lists every line it could not read, dates that don't exist and photos that aren't there, and exits with an error if there are any. The same problems appear at the top of the note's page.
 
-**Desktop apps** (Claude Desktop and similar) start a small server on your computer. Add this to the app's MCP settings, with your vault's path in both places:
+**Desktop apps** (Claude Desktop and similar) start a small server on your computer. Add this to the app's MCP settings, with your vault's path in both places. To let the app change notes directly, put `"--direct"` after the second path; the setting in Obsidian is for Kibako AI alone.
 
 ```json
 {
@@ -206,11 +208,13 @@ It lists every line it could not read, dates that don't exist and photos that ar
 
 **Phone and web apps** (claude.ai, ChatGPT) need a server they can reach. It reads and writes the vault's private GitHub repo; see [Hosting the server](#hosting-the-server).
 
-Through either server an assistant sees only notes that have a type and are saved as UTF-8. It is told your ticked `always_know` memories, except archived ones, at the start of each conversation. New notes and additions are saved at once. Changes and deletions wait for you. It can never set `always_know`.
+Through either server an assistant sees only notes that have a type and are saved as UTF-8. It is told your ticked `always_know` memories, except archived ones, at the start of each conversation. New notes and additions are saved at once. Changes and deletions wait for you, unless you let it change notes directly, and then deletions still do. It can never set `always_know`.
 
 ## Suggestions
 
 A change or deletion that waits is a file in `_suggestions/`. Approve or reject each one at the top of the [Inbox](#inbox). It shows three until you press **Show all**. Obsidian's status bar shows how many there are; click it, or run "Kibako: Review suggestions", to go there. If the lines it is about have changed since, or for a deletion anything in the note, it can't be approved, so newer words are never overwritten or deleted.
+
+**See in note**, beside Approve and Reject, opens the note with the change in its place: what would go is struck through, and what would come is underlined. A block of code is there once, with a minus before each line that would go and a plus before each that would come. A suggestion of several lines looks like that in the Inbox and the chat too. Approve and Reject stay at the top while you scroll. With several changes to one note, the arrows there go from one to the next, and after you decide on one the next is shown. The cross leaves them for later. What the page doesn't show in full, such as a picture, a comment, where a link goes or a property the type doesn't know, is written out at the top too, and a picture from the web is not loaded until you approve it. While you look at a change the note can't be edited.
 
 ## Hosting the server
 
@@ -224,6 +228,7 @@ A change or deletion that waits is a file in `_suggestions/`. Approve or reject 
 | `KIBAKO_KEY` | What you type to connect an assistant: 32 characters or more, from `openssl rand -base64 32` |
 | `VAULT_REPO` | `owner/name` |
 | `GITHUB_TOKEN` | The token from step 1 |
+| `KIBAKO_DIRECT` | Optional: `on` lets every assistant that connects change notes without asking you first; `off` otherwise. Deletions always wait |
 | `VAULT_BRANCH` | Optional; the repo's default branch otherwise |
 | `KIBAKO_REDIRECT_HOSTS` | Optional, comma separated: apps other than Claude and ChatGPT that may connect |
 

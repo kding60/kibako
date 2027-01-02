@@ -90,7 +90,11 @@ const addOnce = (list: string[], one: string) => {
   if (!list.includes(one)) list.push(one);
 };
 const isSame = (a: Row, b: Row): boolean =>
-  (a.kind === "saved" && b.kind === "saved" && a.note === b.note && a.isNew === b.isNew) ||
+  (a.kind === "saved" &&
+    b.kind === "saved" &&
+    a.note === b.note &&
+    a.isNew === b.isNew &&
+    a.changed === b.changed) ||
   (a.kind === "suggested" && b.kind === "suggested" && a.file === b.file);
 
 /** The first two, and how many more, which are there when that is pressed. */
@@ -219,7 +223,7 @@ function Deed({ did }: { did: Exclude<Row, { kind: "said" }> }) {
   if (did.kind === "saved")
     return (
       <Line icon="check">
-        {did.isNew ? "Saved " : "Added to "}
+        {did.isNew ? "Saved " : did.changed ? "Changed " : "Added to "}
         <NoteLink path={did.note} />
       </Line>
     );
@@ -611,6 +615,10 @@ function Panel({ host: plugin, chats, open }: Shown) {
       openPage: (path, pane) => {
         chats.follow();
         plugin.openPage(path, pane);
+      },
+      openChange: (suggestion, pane) => {
+        chats.follow();
+        plugin.openChange(suggestion, pane);
       },
     }),
     [plugin, chats],

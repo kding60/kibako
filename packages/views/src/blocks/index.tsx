@@ -2,6 +2,7 @@ import type { DetailBlock, SignalClock, StripBlock } from "@core/vault/view";
 import { evaluateSignalStrip, getField, isOwnPlace, todayNumber } from "@core/vault/view";
 import { useContext } from "react";
 import { isoDay } from "../fields/review.tsx";
+import { MarkedSection, MarksContext } from "../marked.tsx";
 import type { PatchFieldFn } from "../types.ts";
 import { normalizeChecklist } from "../utils/checklist.ts";
 import { isPresent, toStringList } from "../utils/format.ts";
@@ -69,8 +70,11 @@ export interface BlockRendererProps {
 export function BlockRenderer(props: BlockRendererProps) {
   const { block, now, timeZone, level } = props;
   const writing = useContext(WritingContext);
+  const marks = useContext(MarksContext);
   const open = writing?.open;
   if (block.type === "key_value" || block.type === "tag_list") return <Drawn {...props} />;
+  const marked = marks?.sections.get(block.field);
+  if (marked) return <MarkedSection field={block.field} title={block.title} level={level} {...marked} />;
   const label = block.title ?? "opening words";
   if (open?.field !== block.field)
     return (

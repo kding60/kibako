@@ -99,6 +99,23 @@ function runsOf(prism: Prism, language: string, code: string, view: Window & typ
   return at === code.length ? runs : [];
 }
 
+/** The same for code that is only looked at: of each line by itself, from where that line starts. */
+export async function coloursOf(
+  load: () => Promise<Prism>,
+  code: string,
+  language: string,
+): Promise<Run[][]> {
+  const runs = runsOf(await load(), language, code, window);
+  let start = 0;
+  return code.split("\n").map((line) => {
+    const [from, to] = [start, start + line.length];
+    start = to + 1;
+    return runs.flatMap(([a, z, style]): Run[] =>
+      a < to && z > from ? [[Math.max(a - from, 0), Math.min(z, to) - from, style]] : [],
+    );
+  });
+}
+
 const arrived = StateEffect.define<null>();
 
 export const codeColours = (load: () => Promise<Prism>) =>

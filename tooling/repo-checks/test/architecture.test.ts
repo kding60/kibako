@@ -85,6 +85,15 @@ describe("programs on the person's computer", () => {
   });
 });
 
+describe("changes without asking", () => {
+  it("are off until the person turns them on, in the plugin and on a server", () => {
+    expect(read("apps/obsidian/src/main.ts")).toContain("askDirect: false");
+    expect(read("apps/vault-server/src/node.ts")).toContain(
+      'KIBAKO_DIRECT: z.enum(["on", "off"]).default("off")',
+    );
+  });
+});
+
 describe("@core/vault/view", () => {
   it("imports nothing from outside its folder: the views draw without the code that reads notes", () => {
     const dir = "packages/vault/src/view";

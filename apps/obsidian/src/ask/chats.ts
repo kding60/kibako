@@ -189,6 +189,10 @@ export class Chats {
   powersChanged(): void {
     if (this.shelf.powersChanged()) for (const one of this.opened.values()) one.usualChanged();
   }
+  /** What one of them suggested was approved or rejected, in the note itself. */
+  decided(suggestion: Parameters<Asking["decided"]>[0], how: "approved" | "rejected"): void {
+    for (const one of this.opened.values()) one.decided(suggestion, how);
+  }
   /** A note, a folder or a collection was renamed or moved. */
   moved(from: string, to: string): void {
     this.shelf.moved(from, to);

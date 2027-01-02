@@ -19,6 +19,8 @@ const envSchema = z.object({
   VAULT_REPO: z.string().regex(/^[\w.-]+\/[\w.-]+$/, "Write owner/name"),
   VAULT_BRANCH: z.string().min(1).optional(),
   GITHUB_TOKEN: z.string().min(1),
+  /** Whether assistants change what is there without asking. */
+  KIBAKO_DIRECT: z.enum(["on", "off"]).default("off"),
   KIBAKO_REDIRECT_HOSTS: z
     .string()
     .optional()
@@ -38,6 +40,7 @@ function fromEnv(): (request: Request) => Promise<Response> {
     url: e.KIBAKO_URL,
     key: e.KIBAKO_KEY,
     redirectHosts: e.KIBAKO_REDIRECT_HOSTS,
+    direct: e.KIBAKO_DIRECT === "on",
     files: gitHubFiles({
       repo: e.VAULT_REPO,
       token: e.GITHUB_TOKEN,

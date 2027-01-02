@@ -14,6 +14,7 @@ import { PracticeStars } from "./fields/practice.tsx";
 import { ReviewDay } from "./fields/review.tsx";
 import { Title } from "./fields/title.tsx";
 import { FollowAlongScope, FollowAlongToggle } from "./follow-along.tsx";
+import { MarksContext, type PageMarks } from "./marked.tsx";
 import { Outline } from "./outline.tsx";
 import type { PatchFieldFn, ViewRecord } from "./types.ts";
 import { type CoverFace, subtitleFields } from "./utils/card.ts";
@@ -27,6 +28,8 @@ export interface DetailPageRendererProps {
   patchField?: PatchFieldFn;
   /** Lets the person write in the title and the sections too. */
   writing?: PageWriting;
+  /** What a suggestion would change, to be marked in the page. */
+  marks?: PageMarks | null;
   /** Page-level controls (the bookmark), beside the title or under it where there is no room. */
   toolbar?: React.ReactNode;
   /** The card's avatar, left of the title. Ignored when `cover` is given. */
@@ -97,6 +100,7 @@ export function DetailPageRenderer({
   config,
   patchField,
   writing: pageWriting,
+  marks = null,
   toolbar,
   leading,
   cover,
@@ -114,7 +118,10 @@ export function DetailPageRenderer({
   const badges = (config.header.badges ?? [])
     .map((ref) => ({ ref, value: getField(data, ref) }))
     .filter((b) => isPresent(b.value));
-  const strip = (config.strip ?? []).filter((b) => stripHasContent(b, data, { now, timeZone }));
+  const strip = (config.strip ?? []).filter(
+    // Nothing can be done to a note while a change to it is looked at.
+    (b) => stripHasContent(b, data, { now, timeZone }) && !(marks && b.type === "days"),
+  );
   const {
     main,
     sidebar,
@@ -131,7 +138,7 @@ export function DetailPageRenderer({
   const onTop = config.sidebar_position === "top";
   const leads = config.sidebar_position === "start";
   const followLabel =
-    config.follow_along && main.some((b) => b.type === "numbered_steps")
+    !marks && config.follow_along && main.some((b) => b.type === "numbered_steps")
       ? config.follow_along.label
       : undefined;
   const mainNotes = main.filter(isNote);
@@ -172,7 +179,9 @@ export function DetailPageRenderer({
           {i > 0 ? separator : null}
           <Editable field={field}>
             {(now) => (
-              <span className={cn(i === 0 && "inline-block first-letter:uppercase")}>{now ?? text}</span>
+              <span className={cn(i === 0 && "inline-block first-letter:uppercase")}>
+                {Array.isArray(now) ? now.join(", ") : (now ?? text)}
+              </span>
             )}
           </Editable>
         </span>
@@ -228,7 +237,7 @@ export function DetailPageRenderer({
                   save={patchField && ((value) => patchField(block.field, value))}
                   size="page"
                 />
-                {block.review ? (
+                {block.review && !marks ? (
                   <ReviewDay
                     spec={block.review}
                     rating={(toFiniteNumber(getField(data, block.field)) ?? 0) / block.max}
@@ -445,7 +454,9 @@ export function DetailPageRenderer({
   return (
     <WritingContext value={writing}>
       <EditsContext value={edits}>
-        {followLabel ? <FollowAlongScope>{body}</FollowAlongScope> : body}
+        <MarksContext value={marks}>
+          {followLabel ? <FollowAlongScope>{body}</FollowAlongScope> : body}
+        </MarksContext>
       </EditsContext>
     </WritingContext>
   );

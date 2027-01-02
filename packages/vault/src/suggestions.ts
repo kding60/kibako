@@ -5,6 +5,7 @@ import { isScratchpad } from "./folders.ts";
 import type { EditResult } from "./note.ts";
 import { slug, splice, splitNote } from "./text.ts";
 import type { FieldDef } from "./type-file.ts";
+import { fenceTracker } from "./view/fence.ts";
 import { readProperties } from "./yaml.ts";
 
 export const SUGGESTIONS_FOLDER = "_suggestions";
@@ -176,6 +177,26 @@ export function changeInWords(
       .join("\n"),
   ) as [string, string];
   return from === to ? { before, after } : { before: from, after: to };
+}
+
+/** What the code is written in that these lines of a note are part of: "" when it doesn't say, null for other words. */
+export function languageAt(text: string, part: string): string | null {
+  const now = text.replaceAll("\r\n", "\n");
+  const at = onlyLines(now, part);
+  if (at < 0) return null;
+  const isCode = fenceTracker();
+  let language: string | null = null;
+  for (const line of now.slice(0, at).split("\n").slice(0, -1)) {
+    const fence = /^.*?(?:`{3,}|~{3,})\s*([\w-]*)/.exec(line);
+    if (!isCode(line)) language = null;
+    // The first line of a block, and after it only a bare fence ends it.
+    else if (language === null) language = fence?.[1]?.toLowerCase() ?? "";
+    else if (/^[\s>]*(?:`{3,}|~{3,})\s*$/.test(line)) language = null;
+  }
+  const lines = part.split("\n");
+  return language !== null && lines.every((line) => isCode(line) && !/^[\s>]*(?:`{3,}|~{3,})/.test(line))
+    ? language
+    : null;
 }
 
 /** Whether the note a deletion is about is still the one the assistant saw. */

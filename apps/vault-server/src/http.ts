@@ -26,7 +26,7 @@ export function createHttpServer(
   options: OAuthOptions & { files: VaultFiles },
 ): (request: Request) => Promise<Response> {
   const oauth = createOAuth(options);
-  const library = new VaultLibrary(options.files);
+  const library = new VaultLibrary(options.files, { direct: options.direct === true });
   const logError = (error: unknown) => console.error("[vault]", error);
 
   async function mcp(request: Request): Promise<Response> {

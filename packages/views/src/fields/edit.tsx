@@ -6,6 +6,7 @@ import { ChevronDownIcon, PlusIcon } from "lucide-react";
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { buttonClass } from "../chrome/button.ts";
 import { ViewHostContext } from "../host.ts";
+import { MarkedValue, MarksContext } from "../marked.tsx";
 import type { PatchFieldFn, PatchResult } from "../types.ts";
 import { usePress } from "../use-press.ts";
 import { humanize, isPresent } from "../utils/format.ts";
@@ -84,6 +85,13 @@ export function Editable({
   children: Shown;
 }) {
   const edits = useContext(EditsContext);
+  const mark = useContext(MarksContext)?.values.get(field);
+  if (mark)
+    return (
+      <MarkedValue field={field} {...mark}>
+        {children}
+      </MarkedValue>
+    );
   const edit = edits?.of.get(field);
   if (!edits || !edit) return children();
   const save = (value: Value) => edits.save(field, value);

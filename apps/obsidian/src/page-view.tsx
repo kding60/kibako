@@ -1,8 +1,18 @@
 import { isArchived } from "@core/vault/view";
-import { FileView, type Menu, setIcon, setTooltip, type TFile, type WorkspaceLeaf } from "obsidian";
+import {
+  FileView,
+  type Menu,
+  setIcon,
+  setTooltip,
+  type TFile,
+  type ViewStateResult,
+  type WorkspaceLeaf,
+} from "obsidian";
 import { createRoot, type Root as ReactRoot } from "react-dom/client";
+import { ChangeInNote } from "./change-in-note.tsx";
 import { InJournal, LinkedFrom } from "./linked-from.tsx";
 import { Redraw } from "./redraw.ts";
+import type { WaitingSuggestion } from "./store.ts";
 import { BrokenType, type Host, NotePage, Root } from "./ui.tsx";
 
 export const PAGE_VIEW = "kibako-page";
@@ -25,6 +35,10 @@ export class PageView extends FileView {
   private linkedShown = LINKED_SHOWN;
   private daysShown = DAYS_SHOWN;
   private archiveButton: HTMLElement;
+  /** The file of the suggestion that is marked in the note; null: the page as always. Ordinary notes are here only for that. */
+  private change: string | null = null;
+  /** Decided here, and perhaps not gone from the list yet. */
+  private decided = new Set<string>();
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -54,6 +68,38 @@ export class PageView extends FileView {
   override onPaneMenu(menu: Menu, source: string): void {
     super.onPaneMenu(menu, source);
     if (this.file) this.app.workspace.trigger("file-menu", menu, this.file, source, this.leaf);
+  }
+
+  override getState(): Record<string, unknown> {
+    return { ...super.getState(), ...(this.change === null ? {} : { change: this.change }) };
+  }
+
+  override async setState(state: unknown, result: ViewStateResult): Promise<void> {
+    const { change } = (state ?? {}) as { change?: unknown };
+    const next = typeof change === "string" ? change : null;
+    const isNew = next !== this.change;
+    this.change = next;
+    const { file } = this;
+    await super.setState(state, result);
+    // Obsidian loads only another file.
+    if (isNew && file !== null && this.file === file) await this.refresh();
+  }
+
+  /** The change to show, and all that wait for this note. When it was decided the next one takes its place. */
+  private reviewed(file: TFile): { item: WaitingSuggestion; all: WaitingSuggestion[] } | null {
+    if (this.change === null) return null;
+    const all = this.host().store.suggestions.filter(
+      (s) => s.note === file.path && s.change && !this.decided.has(s.file),
+    );
+    const item = all.find((s) => s.file === this.change) ?? all[0];
+    this.change = item?.file ?? null;
+    return item ? { item, all } : null;
+  }
+
+  private show(change: string | null): void {
+    this.change = change;
+    this.contentEl.scrollTop = 0;
+    void this.refresh();
   }
 
   protected override async onOpen(): Promise<void> {
@@ -98,6 +144,31 @@ export class PageView extends FileView {
     const host = this.host();
     const newest = host.store.ready ? this.redraw.start(this.contentEl) : null;
     if (!newest) return;
+    const reviewed = this.reviewed(file);
+    const compared = reviewed && (await host.store.compare(file, reviewed.item));
+    if (reviewed && compared) {
+      if (!newest() || this.file !== file || !this.root) return;
+      const { item, all } = reviewed;
+      this.archiveButton.toggle(false);
+      this.root.render(
+        <Root host={host} path={file.path}>
+          <ChangeInNote
+            key={item.file}
+            host={host}
+            item={item}
+            all={all}
+            note={compared}
+            show={(next) => this.show(next?.file ?? null)}
+            onDecided={(approved) => {
+              this.decided.add(item.file);
+              host.decided(item, approved);
+              void this.refresh();
+            }}
+          />
+        </Root>,
+      );
+      return;
+    }
     const [note, linked, days] = await Promise.all([
       host.store.read(file),
       host.store.linkedTo(file, this.linkedShown),

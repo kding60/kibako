@@ -11,6 +11,7 @@ import {
   isLeftOut,
   isScratchpad,
   labelOf,
+  languageAt,
   noteTypeOf,
   type Part,
   type Problem,
@@ -75,6 +76,8 @@ export interface Unreadable {
 /** A change an assistant suggested, and the file that holds it. */
 export interface WaitingSuggestion extends Suggestion {
   file: string;
+  /** When it is about lines of code: what they are written in, "" when the note doesn't say. */
+  language?: string;
 }
 
 /** A type and the notes that name it, by title. */
@@ -144,6 +147,16 @@ const namesIn = (value: unknown): string[] =>
     .map((name) => name.trim())
     .filter(Boolean);
 
+/** A note as it is and as it would be. Without a type both are null, and there are only the words. */
+export interface Compared {
+  before: string;
+  after: string;
+  was: LoadedNote | null;
+  is: LoadedNote | null;
+  /** Why the change can't be made any more; then `after` is the note as it is. */
+  refused: string | null;
+}
+
 export class Store {
   /** Types and suggestions have been read once; before that, views draw nothing rather than something wrong. */
   ready = false;
@@ -189,7 +202,15 @@ export class Store {
   async loadSuggestions(): Promise<void> {
     const files = this.app.vault.getMarkdownFiles().filter((f) => this.isSuggestionFile(f.path));
     const read = await Promise.all(
-      files.map(async (f) => ({ path: f.path, s: parseSuggestion(await this.app.vault.cachedRead(f)) })),
+      files.map(async (f) => {
+        const s = parseSuggestion(await this.app.vault.cachedRead(f));
+        const note = s?.change ? this.app.vault.getAbstractFileByPath(s.note) : null;
+        const language =
+          s?.change && note instanceof TFile
+            ? languageAt(await this.app.vault.cachedRead(note), s.change.before)
+            : null;
+        return { path: f.path, s: s && { ...s, ...(language === null ? {} : { language }) } };
+      }),
     );
     this.suggestions = read
       .flatMap(({ path, s }) => (s ? [{ ...s, file: path }] : []))
@@ -212,6 +233,16 @@ export class Store {
     }
     await this.reject(suggestion);
     return { ok: true, text: "" };
+  }
+
+  /** What a suggested change would make of its note. */
+  async compare(file: TFile, { change }: WaitingSuggestion): Promise<Compared> {
+    const before = await this.app.vault.cachedRead(file);
+    const result = change ? applyChange(before, change) : { ok: true as const, text: before };
+    const after = result.ok ? result.text : before;
+    const [was, is] = [this.parse(file, before), this.parse(file, after)];
+    const typed = was?.type && is?.type ? { was, is } : { was: null, is: null };
+    return { before, after, ...typed, refused: result.ok ? null : result.message };
   }
 
   async reject(suggestion: WaitingSuggestion): Promise<void> {
