@@ -123,6 +123,7 @@ describe("a chat with the program", () => {
     home = "",
     powers: Powers = NO_POWERS,
     addresses = new Addresses(),
+    direct = false,
   ) => {
     const sys: System = {
       platform: process.platform,
@@ -146,6 +147,7 @@ describe("a chat with the program", () => {
       server: "/vault with a space/mcp.mjs",
       vault: HERE,
       allNotesBut: ["templates", "my archive"],
+      direct,
       instructions: 'Say "hi"\n& be brief',
       powers,
       addresses,
@@ -207,6 +209,17 @@ describe("a chat with the program", () => {
     expect(Object.keys(config.mcpServers)).toEqual(["kibako"]);
     expect(config.mcpServers.kibako.args).toEqual([
       ...["/vault with a space/mcp.mjs", HERE, "Claude"],
+      ...["--all-notes", "templates", "my archive"],
+    ]);
+  });
+
+  it("lets it change what is there only when it is told to, before the folders that are left out", async () => {
+    const turn = await ask(open(undefined, null, "", NO_POWERS, new Addresses(), true), "arguments");
+    const [said] = turn?.parts ?? [];
+    const { config } = JSON.parse(said?.kind === "said" ? said.text : "");
+    expect(config.mcpServers.kibako.args.slice(2)).toEqual([
+      "Claude",
+      "--direct",
       ...["--all-notes", "templates", "my archive"],
     ]);
   });

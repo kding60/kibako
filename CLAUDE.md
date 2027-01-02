@@ -11,7 +11,7 @@ A second brain in an Obsidian vault: typed markdown notes, drawn as cards and pa
 ## Judgment calls the checks can't make
 
 - Rules about what may be written go in `packages/vault`; the plugin, servers and checker only call it. A new rule must hold for all of them.
-- Add freely, never destroy: any new assistant path that overwrites or removes must become a suggestion in `_suggestions/`. Refuse what an assistant may not set (`always_know`) with a message, never strip it silently.
+- Add freely, never destroy: any new assistant path that overwrites or removes must become a suggestion in `_suggestions/`, unless the person lets that assistant change notes directly (`direct`, off by default; deletions always wait). Refuse what an assistant may not set (`always_know`) with a message, never strip it silently.
 - Change a note by editing the lines that hold the value. Never rewrite a file from parsed data: comments, spacing and headings Kibako doesn't know belong to the person.
 - A note that doesn't fit its type still opens; say which line to fix.
 - Types are data. A new kind of note must need only a file in `_types/`, never a component or a branch on a type's name.

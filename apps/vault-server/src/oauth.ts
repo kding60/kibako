@@ -39,6 +39,8 @@ export interface OAuthOptions {
   key: string;
   /** More hosts an assistant may sign in from. */
   redirectHosts?: readonly string[];
+  /** Assistants change what is there without asking, which the person is told before they let one in. */
+  direct?: boolean;
   now?: () => number;
 }
 
@@ -163,7 +165,7 @@ export function createOAuth(options: OAuthOptions) {
       .join("");
     return page(
       `<h1>Let ${escapeHtml(asked.client.name)} use your notes?</h1>
-<p>It will be able to read your Kibako notes, add to them, and suggest changes. You will be sent back to <strong>${escapeHtml(to.host)}</strong>.</p>
+<p>It will be able to read your Kibako notes, add to them, and ${options.direct ? "change what is in them without asking you first" : "suggest changes"}. You will be sent back to <strong>${escapeHtml(to.host)}</strong>.</p>
 <p>Only continue if you just asked to connect it.</p>
 <form method="post" action="${escapeHtml(`${url}/authorize`)}">${hidden}
 <label>Your server key<br><input type="password" name="key" autocomplete="current-password" required autofocus></label>

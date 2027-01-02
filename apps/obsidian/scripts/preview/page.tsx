@@ -28,6 +28,7 @@ import type { OpenNow } from "../../src/ask/open-now.ts";
 import { named } from "../../src/ask/places.ts";
 import { byCategory, placeOfNote } from "../../src/categories.ts";
 import { CategoryView } from "../../src/category-view.tsx";
+import { ChangeInNote } from "../../src/change-in-note.tsx";
 import { commonHeadings, dayName, type Entry, entriesOf } from "../../src/daily-notes.ts";
 import { HomeView } from "../../src/home-view.tsx";
 import { InboxPage } from "../../src/inbox-page.tsx";
@@ -36,7 +37,7 @@ import { linkOffers } from "../../src/link-offers.ts";
 import { InJournal, LinkedFrom } from "../../src/linked-from.tsx";
 import { NoteList, OtherView } from "../../src/other-view.tsx";
 import { Sidebar } from "../../src/sidebar-view.tsx";
-import type { Day, LoadedNote, Store, WaitingSuggestion } from "../../src/store.ts";
+import { type Day, type LoadedNote, Store, type WaitingSuggestion } from "../../src/store.ts";
 import { Collection, type Host, NotePage, noteHref, Root } from "../../src/ui.tsx";
 
 export interface Vault {
@@ -165,6 +166,96 @@ function suggested(count: number): WaitingSuggestion[] {
     file: `_suggestions/${i}.md`,
     made: new Date(2026, 11, 20, 9 + i).toISOString(),
   }));
+}
+
+/** What is suggested in one note, by what it shows. */
+const CHANGES: Record<string, [note: string, ...[before: string, after: string][]]> = {
+  value: [
+    "people/Priya Raman.md",
+    ['location: "Bristol, UK"', 'location: "Bath, UK"'],
+    ["- [ ] Ultra-light running vest", "- [ ] Ultra-light running vest\n- [ ] Trail map of the Mendips"],
+  ],
+  words: [
+    "memory/The boiler loses pressure in cold weather.md",
+    [
+      "Top it up to 1.5 bar.",
+      "Top it up to 1.2 bar.\nClose both valves again afterwards.\nCall the engineer if it drops twice in a week.",
+    ],
+  ],
+  list: [
+    "cooking/Beef Pho.md",
+    [
+      "- 1 onion (halved)\n- 1 thumb ginger (halved lengthways)\n- 4 star anise\n- 1 cinnamon stick",
+      "- 2 onions (halved)\n- 1 thumb ginger (halved lengthways)\n- 4 star anise\n- 2 cloves",
+    ],
+  ],
+  plain: [
+    "Things to borrow.md",
+    [
+      "Tom: ladder, long drill bits. Hannah: tent, the good cool box.",
+      "Tom: ladder, long drill bits, sander. Hannah: tent.\n\n| Who | What |\n| --- | --- |\n| Sam | Van |",
+    ],
+  ],
+  picture: [
+    "cooking/Beef Pho.md",
+    ['rating: 4\nbookmarked: true\nphoto: "[[Beef Pho.webp]]"', "rating: 5\nbookmarked: true\nsource: Mum"],
+  ],
+  label: [
+    "cooking/Beef Pho.md",
+    [
+      "cuisine: Vietnamese\ntags: [soup, weekend, batch-cooking]",
+      "cuisine: Thai\ntags: [soup, weekend]\nsource: https://example.com/pho",
+    ],
+  ],
+  code: [
+    "study/patterns/Backtracking.md",
+    [
+      "        for i, item in enumerate(items):\n            if i in used:\n                continue\n            used.add(i)  # choose\n            path.append(item)\n            extend()  # explore\n            path.pop()  # undo\n            used.remove(i)",
+      "        for i, item in enumerate(items):\n            if i in taken:\n                continue\n            taken.add(i)  # choose\n            path.append(item)\n            extend()  # explore\n            path.pop()  # undo\n            taken.discard(i)",
+    ],
+  ],
+  old: ["people/Priya Raman.md", ['location: "Leeds, UK"', 'location: "Bath, UK"']],
+};
+
+/** A suggestion marked in its note. It can be looked at, not decided. */
+async function drawChange(host: Host, vault: Vault, types: VaultType[], what: string): Promise<ReactNode> {
+  const [note, ...changes] = CHANGES[what] ?? CHANGES.value ?? [""];
+  const find = imageFinder(vault.others);
+  const store = new Store({
+    vault: {
+      cachedRead: async () => vault.texts.find(([path]) => path === note)?.[1] ?? "",
+      getResourcePath: ({ path }: TFile) => vault.base + encodeURI(path),
+    },
+    metadataCache: {
+      getFirstLinkpathDest: (target: string, from: string) => {
+        const [path] = find(target, from);
+        return path ? fileOf(path) : null;
+      },
+    },
+  } as unknown as App);
+  store.types = new Map(types.map((t) => [t.id, t]));
+  const all = changes.map(
+    ([before, after], n): WaitingSuggestion => ({
+      note,
+      from: n === 0 ? "ChatGPT" : "Claude",
+      why: "You said so this morning.",
+      change: { before, after },
+      file: `_suggestions/${n}.md`,
+      made: new Date(2026, 11, 20, 9 + n).toISOString(),
+    }),
+  );
+  const [item] = all;
+  if (!item) return null;
+  return (
+    <ChangeInNote
+      host={host}
+      item={item}
+      all={all}
+      note={await store.compare(fileOf(note) as TFile, item)}
+      show={() => {}}
+      onDecided={() => {}}
+    />
+  );
 }
 
 /** The inbox of the made-up vault. A suggestion that is decided goes, but no note changes. */
@@ -453,6 +544,20 @@ async function drawAsk(host: Host, vault: Vault, types: VaultType[], words: stri
       },
     ];
   }
+  if (words === "code") {
+    await asking.ask("Suggest a clearer name for what was used.");
+    call(
+      "change_note",
+      { path: CHANGES.code?.[0] },
+      "Not changed yet: it waits for the user in _suggestions/ask.md. ",
+    );
+    say("The new name waits for you below.");
+    to.line({ type: "result", is_error: false });
+    const [note, [before, after] = ["", ""]] = CHANGES.code as [string, [string, string]];
+    const made = new Date(Date.now() + 1000).toISOString();
+    const change = { before, after };
+    suggestions = [{ file: "_suggestions/ask.md", note, from: "Claude", made, change, language: "py" }];
+  }
   const store = { ...host.store, suggestions, typeAt: () => own };
   return (
     <Ask host={{ ...host, store, openSettings: () => {} } as unknown as Host} chats={chats} open={open} />
@@ -651,7 +756,7 @@ window.draw = async (vault, what) => {
   if (
     !own &&
     !note &&
-    !["journal", "sidebar", "inbox", "home", "category", "other", "ask"].includes(page ?? "")
+    !["journal", "sidebar", "inbox", "home", "category", "other", "ask", "change"].includes(page ?? "")
   )
     throw new Error(`"${what}" is not a type, nor the path of a note that has one`);
 
@@ -701,6 +806,14 @@ window.draw = async (vault, what) => {
   const root = createRoot(document.getElementById("pane") as HTMLElement);
   if (page === "sidebar")
     return root.render(<SidebarPreview host={overAll()} words={chosen?.split("+") ?? []} />);
+  if (page === "change") {
+    const drawn = await drawChange(host, vault, types, chosen ?? "");
+    return root.render(
+      <Root host={host} path="">
+        {drawn}
+      </Root>,
+    );
+  }
   if (page === "ask") {
     const drawn = await drawAsk(host, vault, types, chosen ?? "");
     if (["past", "none", "off"].includes(chosen ?? ""))

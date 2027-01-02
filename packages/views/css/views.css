@@ -386,6 +386,103 @@
   .prose-note code {
     font-size: 0.875em;
   }
+  /* What a suggestion takes out and puts in, where it stands. Never by colour alone. */
+  [data-change] del {
+    background-color: color-mix(in oklch, var(--destructive) 10%, transparent);
+    color: var(--muted-foreground);
+    text-decoration: line-through;
+  }
+  [data-change] ins {
+    background-color: color-mix(in oklch, var(--primary) 16%, transparent);
+    text-decoration: underline;
+    text-decoration-color: var(--primary);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  /* Muted words can't be read on a picture. */
+  .on-photo [data-change] del {
+    background-color: color-mix(in oklch, var(--destructive) 45%, transparent);
+    color: inherit;
+  }
+  /* A line goes through words, not through what has a shape of its own. */
+  [data-change] del .inline-block {
+    text-decoration: line-through;
+  }
+  [data-change] ins .inline-block {
+    text-decoration: underline;
+    text-decoration-color: var(--primary);
+  }
+  [data-change] :is(del, ins):has([role="img"])::before {
+    padding-inline: 0.25em;
+    content: "\2212";
+  }
+  [data-change] ins:has([role="img"])::before {
+    content: "+";
+  }
+  [data-change] ins :is(td, th) {
+    border-color: color-mix(in oklch, var(--primary) 40%, transparent);
+  }
+  [data-change] del + ins {
+    margin-left: 0.2em;
+  }
+  [data-change] :is(del, ins) {
+    border-radius: 2px;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+  /* Lines that go or come: a sign and a tint for the line, and a stronger one for the words in it. */
+  .line-change.line-change pre {
+    overflow-x: auto;
+    min-height: 0;
+    padding: 0.75rem 0;
+    border-radius: 0.5rem;
+    background: var(--card);
+  }
+  .line-change-rows {
+    display: block;
+    width: max-content;
+    min-width: 100%;
+  }
+  .line-change .line-change-row {
+    display: grid;
+    grid-template-columns: 1.25rem minmax(0, 1fr);
+    background: none;
+    border-radius: 0;
+    margin: 0;
+    text-decoration: none;
+  }
+  .line-change del.line-change-row {
+    --line-change: var(--destructive);
+    color: inherit;
+  }
+  .line-change ins.line-change-row {
+    --line-change: var(--primary);
+  }
+  .line-change :is(del, ins).line-change-row {
+    background-color: color-mix(in oklch, var(--line-change) 12%, transparent);
+  }
+  .line-change-words {
+    border-radius: 2px;
+    background-color: color-mix(in oklch, var(--line-change) 30%, transparent);
+  }
+  .line-change-sign {
+    user-select: none;
+    text-align: center;
+    color: var(--line-change);
+  }
+  .line-change-brief .line-change-rows {
+    width: auto;
+  }
+  .line-change.line-change-brief pre {
+    padding: 0;
+    border-radius: 0.25rem;
+    background: none;
+  }
+  .line-change.line-change-brief pre,
+  .line-change.line-change-brief pre :is(code, code *, span) {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,

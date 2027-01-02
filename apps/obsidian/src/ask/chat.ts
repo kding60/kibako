@@ -21,7 +21,8 @@ export type Did =
   | { kind: "opened"; address: string; failed?: true }
   /** A subagent did. */
   | { kind: "helped"; task: string }
-  | { kind: "saved"; note: string; isNew: boolean }
+  /** `changed`: something that was there is different now, or gone. */
+  | { kind: "saved"; note: string; isNew: boolean; changed?: true }
   /** Waits for the person in `file`. `decided` once it doesn't: "elsewhere" when that was not in this chat. */
   | { kind: "suggested"; note: string; file: string; deletes: boolean; decided?: Decided };
 export type Decided = "approved" | "rejected" | "elsewhere";
@@ -158,8 +159,14 @@ function didOf(tool: string, input: Record<string, unknown>, result: string, fai
     case "create_note":
     case "change_note":
     case "delete_note": {
-      const saved = /^Saved (.+\.md)\.$/m.exec(result)?.[1];
-      if (saved) return { kind: "saved", note: saved, isNew: tool === "create_note" };
+      const [, how, saved] = /^(Saved|Changed) (.+\.md)\.$/m.exec(result) ?? [];
+      if (saved)
+        return {
+          kind: "saved",
+          note: saved,
+          isNew: tool === "create_note",
+          ...(how === "Changed" && { changed: true as const }),
+        };
       const file = /^Not changed yet: .* waits for the user in (.+?\.md)\. /m.exec(result)?.[1];
       return file ? { kind: "suggested", note: path, file, deletes: tool === "delete_note" } : null;
     }

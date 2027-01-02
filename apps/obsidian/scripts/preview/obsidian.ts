@@ -119,7 +119,12 @@ function callout(quote: HTMLQuoteElement): void {
 export const MarkdownRenderer = {
   async render(_app: unknown, markdown: string, el: HTMLElement): Promise<void> {
     const linked = markdown.replace(/\[\[(?:[^\]|]*\|)?([^\]]+)\]\]/g, "[$1](#)");
-    el.innerHTML = micromark(linked, { extensions: [gfmTable()], htmlExtensions: [gfmTableHtml()] });
+    // Obsidian draws tags too, as those around what a suggestion changes.
+    el.innerHTML = micromark(linked, {
+      allowDangerousHtml: true,
+      extensions: [gfmTable()],
+      htmlExtensions: [gfmTableHtml()],
+    });
     for (const quote of el.querySelectorAll("blockquote")) callout(quote);
     for (const code of el.querySelectorAll("code[class*=language-]")) {
       Prism.highlightElement(code);
@@ -127,3 +132,7 @@ export const MarkdownRenderer = {
     }
   },
 };
+
+export const normalizePath = (path: string): string => path;
+/** The store asks for the day of a daily note with it, which nothing that is drawn here does. */
+export const moment = () => ({ isValid: () => false });

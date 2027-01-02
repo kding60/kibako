@@ -93,6 +93,14 @@ describe("sign-in", () => {
     expect(res.headers.get("access-control-allow-origin")).toBeNull();
   });
 
+  it("says what the person lets in: one that only suggests, or one that changes notes itself", async () => {
+    const asked = async () =>
+      (await handle(new Request(`${URL_}/authorize?${new URLSearchParams(await request())}`))).text();
+    expect(await asked()).toContain("suggest changes");
+    handle = createHttpServer({ url: URL_, key: KEY, files, now: () => clock, direct: true });
+    expect(await asked()).toContain("change what is in them without asking you first");
+  });
+
   it("gives nothing without the owner's key", async () => {
     const res = await post("/authorize", { ...(await request()), key: "wrong" });
     expect(res.status).toBe(401);

@@ -98,7 +98,9 @@ export function CoverBand({
           className={cn("absolute font-heading italic first-letter:uppercase", photo && "on-photo", v.label)}
         >
           {variant === "hero" && face.labelField ? (
-            <Editable field={face.labelField}>{() => humanize(label)}</Editable>
+            <Editable field={face.labelField}>
+              {(now) => humanize(now === undefined ? label : [now].flat().join(", "))}
+            </Editable>
           ) : (
             humanize(label)
           )}

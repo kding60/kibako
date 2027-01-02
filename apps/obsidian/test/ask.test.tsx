@@ -143,6 +143,7 @@ function setUp(first: OpenNow | null, on = computer()) {
     },
   };
   const chats = new Chats(vault);
+  const openChange = vi.fn();
   const gone = new Set<string>();
   const store = {
     suggestions: [] as object[],
@@ -154,6 +155,7 @@ function setUp(first: OpenNow | null, on = computer()) {
     store,
     app: { workspace: { openLinkText: () => {} } },
     openPage: () => {},
+    openChange,
     actions: {},
     openSettings: () => {},
   } as unknown as Parameters<typeof Root>[0]["host"];
@@ -186,6 +188,7 @@ function setUp(first: OpenNow | null, on = computer()) {
     },
     sent,
     sentFiles,
+    openChange,
     store,
     connection,
     line: (line: object) => act(async () => to.line(line as Parameters<Listener["line"]>[0])),
@@ -709,6 +712,36 @@ describe("what comes back", () => {
     await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Copy the answer" })));
     expect(writeText).toHaveBeenCalledWith("**Two** of [[Pie]]");
     expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
+  });
+
+  it("says what it changed at once, apart from what it added", async () => {
+    const panel = setUp(PIE);
+    await ask("Four stars, and add salt");
+    await calls(panel, "change_note", { path: "dishes/Pie.md" }, "Changed dishes/Pie.md.");
+    await calls(panel, "change_note", { path: "dishes/Pie.md" }, "Saved dishes/Pie.md.");
+    await done(panel);
+    expect(screen.getByText(/^Changed/).textContent).toBe("Changed Pie");
+    expect(screen.getByText(/^Added to/).textContent).toBe("Added to Pie");
+    // Done twice, it would be there twice.
+    expect(again()).toBeNull();
+  });
+
+  it("the note of a suggestion opens with the change in it, and the chat stays and hears of it", async () => {
+    const panel = setUp(PIE);
+    await ask("Four stars");
+    await calls(panel, "change_note", { path: "dishes/Pie.md" }, waitsIn(1));
+    const made = new Date().toISOString();
+    const change = { before: "stars: 3", after: "stars: 4" };
+    const waits = { file: "_suggestions/1.md", note: "dishes/Pie.md", from: "Claude", made, change };
+    panel.store.suggestions = [waits];
+    await panel.redraw();
+    await done(panel);
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "See in note" })));
+    expect(panel.openChange).toHaveBeenCalledWith(waits, false);
+    act(() => panel.chats.decided({ file: waits.file, note: waits.note, deletes: false }, "approved"));
+    panel.store.suggestions = [];
+    await panel.redraw();
+    expect(screen.getByText(/Approved/).textContent).toBe("Approved a change to Pie");
   });
 
   it("a change waits right there, and the assistant hears what became of it", async () => {

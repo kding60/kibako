@@ -2,10 +2,11 @@
 //   pnpm preview recipe "cooking/Beef Pho.md" sidebar journal journal:Learned journal:calendar
 //   pnpm preview inbox:4 inbox:2+nofolder sidebar:0+pinned   (so many suggestions wait; no inbox folder; notes pinned)
 //   pnpm preview home:2 category:Study other
-//   pnpm preview ask ask:left ask:busy ask:queue ask:chat ask:again ask:failed ask:files ask:sent ask:web ask:helpers ask:other ask:past ask:none ask:off ask:/ "ask:/model " ask:@
+//   pnpm preview change:value change:words change:list change:plain change:picture change:label change:old change:code   (a suggestion, in its note)
+//   pnpm preview ask ask:left ask:busy ask:queue ask:chat ask:code ask:again ask:failed ask:files ask:sent ask:web ask:helpers ask:other ask:past ask:none ask:off ask:/ "ask:/model " ask:@
 //   pnpm preview recipe:list+compact stock:compact shelf:small recipe:bare recipe:display   (what Display can do)
 // Takes each from the made-up vault, wide and narrow, light and dark, and prints where the pictures are.
-// Without suggestions on a note's own page, and with tables and callouts only roughly as Obsidian draws them.
+// Without suggestions at the top of a note's own page, and with tables and callouts only roughly as Obsidian draws them.
 // Everything Obsidian draws itself needs `pnpm pictures`. Needs Google Chrome.
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -45,7 +46,7 @@ const vault: Vault = {
 // A mistake in the type or the note being worked on is the likeliest thing to go wrong: say it with its line.
 const types = new Map(readdirSync(TYPES).map((f) => [f.replace(/\.md$/, ""), join(TYPES, f)]));
 const wrong = wanted.flatMap((what) => {
-  if (/^(journal|sidebar|inbox|home|category|other|ask)(:|$)/.test(what)) return [];
+  if (/^(journal|sidebar|inbox|home|category|other|ask|change)(:|$)/.test(what)) return [];
   const [named = ""] = what.split(":");
   const id = types.has(named) ? named : noteTypeOf(notes.get(what) ?? "");
   const file = id && types.get(id);

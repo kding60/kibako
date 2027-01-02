@@ -21,6 +21,9 @@ export interface EditorProps {
   onBeside?: (isBeside: boolean) => void;
 }
 
+/** A part of a line of code in one colour, by its class; one inside another comes after it. */
+export type ColourRun = readonly [from: number, to: number, style: string];
+
 /** What Obsidian does for the views, which know nothing of it. */
 export interface ViewHost {
   /** Draws a note's prose. */
@@ -29,6 +32,8 @@ export interface ViewHost {
   words: (prose: string) => string;
   /** Says that something the person did was not saved. */
   notify: (message: string) => void;
+  /** The colours of code, line by line. */
+  colours?: (code: string, language: string) => Promise<ColourRun[][]>;
   /** Without it a note's words can only be read. */
   Editor?: ComponentType<EditorProps>;
 }

@@ -1,6 +1,6 @@
 // What an assistant that reaches the vault through a server may do to a note on its own. Adding is
-// fine; anything that changes or removes what is there waits as a suggestion for the person, and one
-// choice is theirs alone: what every assistant is told.
+// fine; anything that changes or removes what is there waits as a suggestion for the person, unless they
+// let this assistant make changes itself. One choice is theirs alone: what every assistant is told.
 import { sameValue } from "./equal.ts";
 import { ARCHIVED_PROPERTY, imageTarget, noteTypeOf, parseNote } from "./note.ts";
 import { splitNote } from "./text.ts";
@@ -9,7 +9,8 @@ import { fenceTracker } from "./view/fence.ts";
 import { readProperties } from "./yaml.ts";
 
 export type Verdict =
-  | { kind: "apply" }
+  /** `changes`: not only an addition. */
+  | { kind: "apply"; changes?: true }
   | { kind: "suggest"; because: string }
   | { kind: "refuse"; message: string };
 
@@ -147,6 +148,22 @@ export function loadsMore(pictures: readonly string[], before: string | null, af
   return loaded(after).some((one) => !had.has(one));
 }
 
+/**
+ * `text`, part of a note that now reads `before`, with each picture that would be loaded anew as a link or as words
+ * instead: what is still to be approved is shown without loading it.
+ */
+export function withoutLoading(before: string, text: string): string {
+  const had = new Set(before.match(LOADS) ?? []);
+  for (let now = text; ; ) {
+    // As entities they can't be read as markdown again, whatever stands before them.
+    const next = now.replace(LOADS, (one) =>
+      had.has(one) ? one : `${one.startsWith("!") ? "&#33;" : "&lt;"}${one.slice(1)}`,
+    );
+    if (next === now) return now;
+    now = next;
+  }
+}
+
 /** Properties only the person sets: the type's pin checkboxes. */
 export const ownKeys = (type: VaultType): string[] => type.fields.filter((f) => f.pin).map((f) => f.key);
 
@@ -163,12 +180,25 @@ function staysOrdinary(before: string | null, after: string): string | null {
     : 'Leave out "kibako": the user turns a note into one with a type, in Obsidian.';
 }
 
-/** `before` is null for a new note, and `type` for a note without one. `own` are the properties only the person sets. */
+/** The body had words, and now has none but its headings. */
+function isEmptied(before: string, after: string): boolean {
+  const hasWords = (text: string) => {
+    const { lines, bodyStart } = splitNote(text);
+    return lines.slice(bodyStart).some((l) => l.trim() !== "" && !HEADING.test(l) && !BLANK_ITEM.test(l));
+  };
+  return after.trim() === "" || (hasWords(before) && !hasWords(after));
+}
+
+/**
+ * `before` is null for a new note, and `type` for a note without one. `own` are the properties only the person sets.
+ * `direct`: the person lets this assistant change what is there without asking.
+ */
 export function judge(
   type: VaultType | null,
   before: string | null,
   after: string,
   own: readonly string[],
+  direct = false,
 ): Verdict {
   const typed = type ? null : staysOrdinary(before, after);
   if (typed !== null) return { kind: "refuse", message: typed };
@@ -181,7 +211,8 @@ export function judge(
     return { kind: "refuse", message: "The properties (between the two --- lines) are not valid yaml." };
   if (type && (noteTypeOf(after) !== type.id || next.kibako !== type.id))
     return { kind: "refuse", message: `Keep "kibako: ${type.id}" in the properties.` };
-  const old = before === null ? {} : (readProperties(splitNote(before).yaml) ?? {});
+  const had = before === null ? {} : readProperties(splitNote(before).yaml);
+  const old = had ?? {};
   for (const key of own) {
     const was = old[key] ?? false;
     const is = next[key] ?? false;
@@ -192,16 +223,23 @@ export function judge(
     return next[ARCHIVED_PROPERTY] === true
       ? { kind: "refuse", message: "Leave out archived: the user would not come across the new note." }
       : { kind: "apply" };
+  // What they said, such as that every assistant is told this note, can't be known.
+  if (had === null) return { kind: "suggest", because: "the note's properties can't be read" };
   // Nothing is lost, but the person would no longer come across it.
   const away = next[ARCHIVED_PROPERTY] === true;
-  if (away !== (old[ARCHIVED_PROPERTY] === true))
+  const moves = away !== (old[ARCHIVED_PROPERTY] === true);
+  if (moves && !direct)
     return {
       kind: "suggest",
       because: away ? "it archives the note" : "it takes the note out of the archive",
     };
+  // Also when it may change others: words that got in here would reach every later conversation.
   if (type && own.some((key) => old[key] === true))
     return { kind: "suggest", because: "every assistant is told this note" };
-  if (!isAddition(type, before, after))
-    return { kind: "suggest", because: "it changes what is already there" };
-  return { kind: "apply" };
+  if (!moves && isAddition(type, before, after)) return { kind: "apply" };
+  // As good as deleting it.
+  if (isEmptied(before, after)) return { kind: "suggest", because: "it empties the note" };
+  return direct
+    ? { kind: "apply", changes: true }
+    : { kind: "suggest", because: "it changes what is already there" };
 }

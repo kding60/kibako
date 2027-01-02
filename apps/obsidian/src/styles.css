@@ -26,6 +26,9 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.kibako-wrap-code .kibako .line-change-rows {
+  width: auto;
+}
 /* Room for the buttons, so that no words are ever under them: past the end of a line, or beside the first one. */
 @media (hover: hover) {
   .kibako-pane .prose-note pre:has(> .kibako-code-bar) > code {

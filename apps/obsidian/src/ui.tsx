@@ -19,12 +19,23 @@ import {
   type ViewRecord,
 } from "@core/views";
 import { cn } from "cn";
-import { type App, Keymap, Menu, Notice, type PaneType, Platform, TFile, type WorkspaceLeaf } from "obsidian";
+import {
+  type App,
+  Keymap,
+  loadPrism,
+  Menu,
+  Notice,
+  type PaneType,
+  Platform,
+  TFile,
+  type WorkspaceLeaf,
+} from "obsidian";
 import { Component, type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Arrangement } from "./arrangement.ts";
 import type { Bar } from "./bases-bar.ts";
 import { folderOfCategory, folderOfType, isKeptIn } from "./categories.ts";
+import { coloursOf } from "./code-colours.ts";
 import { NoteContext } from "./context.ts";
 import { headingGone } from "./heading-gone.ts";
 import { Icon } from "./icon.tsx";
@@ -44,6 +55,10 @@ export interface Host {
   actions: ViewActions;
   matchTheme: boolean;
   openPage: (path: string, pane: PaneType | boolean) => void;
+  /** The note of a suggested change, with the change marked in it. */
+  openChange: (suggestion: WaitingSuggestion, pane: PaneType | boolean) => void;
+  /** A change was approved or rejected in its note: the chat that it came from says so too. */
+  decided: (suggestion: WaitingSuggestion, approved: boolean) => void;
   /** Turns this pane into the note's markdown. `quietly`: without bringing it forward. */
   openMarkdown: (leaf: WorkspaceLeaf, path: string, line?: number, quietly?: boolean) => void;
   openCollection: (type: VaultType, pane: PaneType | boolean) => void;
@@ -135,6 +150,7 @@ const viewHost: ViewHost = {
   Markdown,
   Editor,
   words: firstWords,
+  colours: (code, language) => coloursOf(loadPrism, code, language),
   notify: (message) => {
     new Notice(message);
   },
@@ -581,6 +597,27 @@ function useWritten(host: Host, latest: LoadedNote): { note: LoadedNote; writing
   return { note, writing };
 }
 
+/** How a note's page fills its pane. */
+export function pageLook({ type, detail, record, title }: LoadedNote) {
+  const { cards } = type.view.collection;
+  const face = cards?.cover && coverFace(cards.cover, record.data, title);
+  // A big empty poster would say nothing about the note.
+  const cover = face?.tall && !face.photo ? undefined : face;
+  // One column holds words and code alike, as wide as Obsidian's own readable line.
+  const { two } = pageColumns(detail, record.data);
+  const className = cn(
+    // With nothing beside them, words are as wide as the page.
+    "mx-auto px-4 py-6 outline-none [--measure:none] min-[26rem]:px-6 sm:px-8 sm:py-8",
+    cover ? "max-w-[70rem]" : "max-w-[48rem]",
+    // Until there is room for the second column, it stands under the first.
+    two && "lg:max-w-[70rem] lg:[--measure:62ch]",
+  );
+  const leading = cards?.header.left?.some((e) => e.type === "avatar") ? (
+    <RecordMark cards={cards} record={record} size="xl" />
+  ) : undefined;
+  return { cover, leading, className };
+}
+
 export function NotePage({
   host,
   note: latest,
@@ -598,11 +635,7 @@ export function NotePage({
   const { type, record } = note;
   const { cards } = type.view.collection;
   const suggested: WaitingSuggestion[] = host.store.suggestions.filter((s) => s.note === record.id);
-  const face = cards?.cover && coverFace(cards.cover, record.data, note.title);
-  // A big empty poster would say nothing about the note.
-  const cover = face?.tall && !face.photo ? undefined : face;
-  // One column holds words and code alike, as wide as Obsidian's own readable line.
-  const { two } = pageColumns(note.detail, record.data);
+  const { cover, leading, className } = pageLook(note);
   const page = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // The button that brought the person here went with the page before.
@@ -610,17 +643,7 @@ export function NotePage({
     if (doc && doc.activeElement === doc.body) page.current?.focus({ preventScroll: true });
   }, []);
   return (
-    <div
-      ref={page}
-      tabIndex={-1}
-      className={cn(
-        // With nothing beside them, words are as wide as the page.
-        "mx-auto px-4 py-6 outline-none [--measure:none] min-[26rem]:px-6 sm:px-8 sm:py-8",
-        cover ? "max-w-[70rem]" : "max-w-[48rem]",
-        // Until there is room for the second column, it stands under the first.
-        two && "lg:max-w-[70rem] lg:[--measure:62ch]",
-      )}
-    >
+    <div ref={page} tabIndex={-1} className={className}>
       <Problems problems={note.problems} open={edit} />
       {isArchived(record) ? (
         <p className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground text-sm">
@@ -649,11 +672,7 @@ export function NotePage({
         patchField={(ref, value, index) => host.store.patch(record, ref, value, index)}
         writing={writing}
         cover={cover}
-        leading={
-          cards?.header.left?.some((e) => e.type === "avatar") ? (
-            <RecordMark cards={cards} record={record} size="xl" />
-          ) : undefined
-        }
+        leading={leading}
         now={now()}
         timeZone={timeZone()}
         toolbar={

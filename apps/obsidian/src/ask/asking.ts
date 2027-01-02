@@ -120,7 +120,7 @@ const saidIn = (parts: readonly Part[]): string =>
       part.kind === "said"
         ? [part.text.trim()]
         : part.kind === "saved"
-          ? [`[you saved ${part.note}]`]
+          ? [`[you ${part.changed ? "changed" : "saved"} ${part.note}]`]
           : part.kind === "suggested"
             ? [
                 `[you suggested ${part.deletes ? "deleting" : "a change to"} ${part.note}: ${BECAME[part.decided ?? "waits"]}]`,
@@ -357,7 +357,7 @@ export class Asking {
     this.tell();
   }
 
-  /** The person lets it have other notes than before: the program that runs now was started with those. */
+  /** The person lets it have other notes than before, or do other things to them: the program that runs was started without. */
   reachChanged(): void {
     this.chat.close();
     this.tell();

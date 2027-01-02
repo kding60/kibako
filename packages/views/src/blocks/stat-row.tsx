@@ -58,14 +58,20 @@ export function StatRowBlock({ block, data }: StatRowBlockProps) {
             <dd className="tabular font-heading font-medium text-[1.375rem]">
               {s.renderer === "rating" ? (
                 <Editable field={s.field}>
-                  {() => <RatingField value={n} display={s} starClassName="size-[1.125rem]" />}
+                  {(now) => (
+                    <RatingField
+                      value={toFiniteNumber(now) ?? n}
+                      display={s}
+                      starClassName="size-[1.125rem]"
+                    />
+                  )}
                 </Editable>
               ) : null}
               {s.renderer !== "rating" && n !== undefined ? (
                 <Editable field={s.field}>
-                  {() => (
+                  {(now) => (
                     <>
-                      {formatNumber(n, s.decimals)}
+                      {formatNumber(toFiniteNumber(now) ?? n, s.decimals)}
                       {s.unit ? (
                         <span className="font-sans text-muted-foreground text-xs">{unitText(s.unit)}</span>
                       ) : null}

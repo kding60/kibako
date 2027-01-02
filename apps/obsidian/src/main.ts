@@ -104,6 +104,8 @@ interface Settings {
   keepChats: boolean;
   /** Kibako AI has notes without a type too, except those in the folders that are left out. */
   askAllNotes: boolean;
+  /** It changes what is in them without asking. */
+  askDirect: boolean;
   /** What Kibako AI can do in a chat in which the person chose nothing else. */
   askWeb: boolean;
   askSubagents: boolean;
@@ -123,6 +125,7 @@ const DEFAULTS: Settings = {
   linkWithAt: true,
   keepChats: true,
   askAllNotes: true,
+  askDirect: false,
   askWeb: true,
   askSubagents: true,
   hiddenFolders: [],
@@ -297,7 +300,7 @@ export default class KibakoPlugin extends Plugin {
   /** Another device's settings came in with a sync. */
   override async onExternalSettingsChange(): Promise<void> {
     const { keepChats } = this.settings;
-    const reach = this.allNotesBut();
+    const reach = this.reach();
     await this.loadSettings();
     if (keepChats !== this.settings.keepChats) this.chats?.keepsChanged();
     this.chats?.powersChanged();
@@ -341,6 +344,13 @@ export default class KibakoPlugin extends Plugin {
       actions: this.actions,
       matchTheme: this.settings.matchTheme,
       openPage: (path, pane) => void this.open(this.app.workspace.getLeaf(pane), path, PAGE_VIEW),
+      openChange: ({ note, file }, pane) =>
+        void this.open(this.app.workspace.getLeaf(pane), note, PAGE_VIEW, { change: file }),
+      decided: ({ file, note, change }, approved) => {
+        this.chats?.decided({ file, note, deletes: !change }, approved ? "approved" : "rejected");
+        // The next one takes its place at once, and looks much like it.
+        new Notice(approved ? "Approved" : "Rejected");
+      },
       openMarkdown: (leaf, path, line, quietly) => void this.openMarkdown(leaf, path, line, quietly),
       openCollection: (type, pane) => void this.openCollection(type, pane),
       openSuggestions: (pane = false) => void this.openSuggestions(pane),
@@ -438,14 +448,18 @@ export default class KibakoPlugin extends Plugin {
   private allNotesBut(): string[] | null {
     return this.settings.askAllNotes ? this.store.leftOut() : null;
   }
-  /** After the settings changed; `reach` is what `allNotesBut` said before. */
-  private hide(reach: string[] | null): void {
+  /** What its program is started with, and so can't be told later. */
+  private reach(): string {
+    return JSON.stringify([this.allNotesBut(), this.settings.askDirect]);
+  }
+  /** After the settings changed; `reach` is what it was before. */
+  private hide(reach: string): void {
     this.store.hiddenFolders = this.settings.hiddenFolders;
-    if (JSON.stringify(reach) !== JSON.stringify(this.allNotesBut())) this.chats?.reachChanged();
+    if (reach !== this.reach()) this.chats?.reachChanged();
   }
 
   async saveSettings(next: Partial<Settings>): Promise<void> {
-    const reach = this.allNotesBut();
+    const reach = this.reach();
     this.settings = { ...this.settings, ...next };
     this.hide(reach);
     await this.saveData(this.settings);
@@ -733,7 +747,11 @@ export default class KibakoPlugin extends Plugin {
         server,
         vault: adapter.getBasePath(),
         allNotesBut: this.allNotesBut(),
-        instructions: instructionsFor(this.settings.askAllNotes, powers),
+        direct: this.settings.askDirect,
+        instructions: instructionsFor(
+          { hasAllNotes: this.settings.askAllNotes, isDirect: this.settings.askDirect },
+          powers,
+        ),
         powers,
         addresses,
         instructionsForSubagents: subagentInstructionsFor(powers),
@@ -949,11 +967,11 @@ export default class KibakoPlugin extends Plugin {
     leaf: WorkspaceLeaf,
     path: string,
     type: string,
-    { eState, active = true }: { eState?: unknown; active?: boolean } = {},
+    { eState, active = true, change }: { eState?: unknown; active?: boolean; change?: string } = {},
   ): Promise<void> {
     if (type === "markdown") this.editing.set(leaf, path);
     else this.editing.delete(leaf);
-    await leaf.setViewState({ type, state: { file: path }, active }, eState);
+    await leaf.setViewState({ type, state: { file: path, ...(change && { change }) }, active }, eState);
   }
 
   private async openMarkdown(
@@ -1570,6 +1588,16 @@ class KibakoSettings extends PluginSettingTab {
         t
           .setValue(plugin.settings.askAllNotes)
           .onChange((askAllNotes) => void plugin.saveSettings({ askAllNotes })),
+      );
+    new Setting(containerEl)
+      .setName("Change notes directly")
+      .setDesc(
+        "On: Claude changes and archives notes without asking you first. Kibako can’t undo that, so keep a backup. Deletions, pictures from the web, memories that go with every chat and notes with properties that can’t be read still wait for you, and so does anything you ask it to suggest first. Off: only what it adds is saved at once. This counts from your next question.",
+      )
+      .addToggle((t) =>
+        t
+          .setValue(plugin.settings.askDirect)
+          .onChange((askDirect) => void plugin.saveSettings({ askDirect })),
       );
     new Setting(containerEl)
       .setName("Web access")
